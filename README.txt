@@ -1,0 +1,212 @@
+FAULTLINE
+A browser FPS for a private group
+
+PLAY ON THIS PC
+Run Play.cmd from the extracted Faultline folder. The first launch starts
+a Node.js server and opens http://127.0.0.1:8787 in your browser. If the
+host is already running, Play.cmd opens the existing game.
+
+Use a desktop browser with WebGL 2, a mouse and a keyboard. Edge and
+Chrome are good choices. The host needs Node.js 22 or newer. The game
+includes its libraries and assets. No npm install is needed.
+
+RADMIN VPN
+1. Connect all players to the same Radmin VPN network before hosting.
+2. On one PC, open Play.cmd and leave the server running.
+3. Choose a mode and use Invite to copy its link. Share it with your group.
+4. Friends open the link in their browsers and click Join Match or Deploy.
+   They don't need the game folder or Node.js. Only the host runs Play.cmd.
+5. To stop hosting, run Stop Host.cmd in this folder or press Ctrl+C in
+   the server console. Closing a game tab leaves the server running.
+
+The host listens on loopback and the Radmin VPN IPv4 address detected at
+startup. Each mode has one shared room. Anyone who can reach that address
+can join an open slot. Use a trusted VPN group. There are no accounts.
+If you see Local only, connect Radmin VPN and restart the host. If the
+address changes, restart and copy a fresh invite. If a friend can't reach
+the page, check both VPN connections and whether Windows Firewall allows
+the Node.js host on the Radmin adapter for TCP port 8787.
+
+MODES
+1v1         Two humans only. One player waits for a rival. If someone
+            leaves, the duel resets and waits. No bots ever join.
+5v5         Humans only. Starts once both teams have at least one player.
+            Up to five per side. Mid-round arrivals play next round.
+Bot Match   Five per side. Bots fill empty seats. The first person picks
+            the difficulty for that match. Friends can replace bots.
+Practice    A map to yourself, with endless money, ammo and grenades and no
+            rounds. You come back after dying. Bots are optional.
+
+PRACTICE
+Choose Off under Bots before you deploy to start alone. In the match, press
+N to add or remove bots. Press Esc for the other switches: whether bots
+shoot, whether you take damage, endless ammo, and the grenade path. While
+you hold a grenade's pin, dots show its flight and a ring shows where it
+goes off. Press B to buy at any time. Practice earns no cases.
+
+MAPS
+Relay       Mountain radar station.
+Afterglow   Neon district at midnight.
+Dreadhold   Castle of the Iron Monarch. Site B is his throne hall.
+GT FOREST   Treehouse clearing under the cliffs.
+Rotation    Starts on a random map and changes after every match.
+The first person into an empty room picks the map.
+The time of day and the weather change with every match. There can be rain,
+storms, snow or fog. They change how the map looks and sounds, not the rules.
+
+WEAPONS AND LOADOUT
+The game has the full CS2 weapon list: 10 pistols, 7 submachine guns,
+4 shotguns, 2 machine guns, 7 rifles, 4 sniper rifles, a knife and the
+Zeus. Some weapons belong to one side, such as the AK-47 for Raiders and
+the M4A4 for Wardens.
+
+Open Armory to choose what is in your buy menu. Each side has five
+pistols, five mid-tier weapons and five rifles. Click one to change its
+skin or swap it for another weapon. Drag them to change their order, which
+the buy menu follows. The first pistol is the one you start with. Loadouts
+are saved on the host.
+
+Everyone always carries a knife. Left click slashes and right click stabs.
+A stab from behind kills. Kill rewards depend on the weapon: $1500 for a
+knife, $600 for most submachine guns, $100 for the AWP. A vest covers the
+body. Only the helmet covers your head.
+
+KNIVES, GLOVES AND INSPECTING
+Everyone owns a Classic Knife, a Karambit, a Butterfly Knife and the
+Legendary Karambit Astral. Click your knife in the Armory to change it. Knives you
+unbox appear there too.
+Everyone also owns the Legendary Astral Gloves. More gloves drop from
+cases. Click your gloves in the Armory to change them. Everyone sees them.
+Press H or 9 to put everything away and hold nothing.
+Press F to inspect what you are holding. Common skins get a simple look,
+and rarer ones get more. With empty hands you inspect your gloves: you take
+them off, look them over and put them back on. The rarest skins, knives and
+gloves float.
+
+GRENADES
+Buy an HE grenade, up to two flashbangs and a smoke. Take them out with G
+or 5. Press again for the next one, or use 6, 7 and 8 for a certain kind.
+Hold left click to pull the pin and release to throw. Right click tosses it
+underhand for a short throw. HE hurts enemies and you, but not teammates.
+Flashbangs blind everyone who sees them, so look away. Smoke blocks the
+view for 12 seconds where it lands. Bots use grenades too.
+
+CROSSHAIR
+Open Crosshair in the main menu, or press Esc in a match and choose it
+there. Pick a preset, or set the color, parts, length, thickness, gap,
+outline and opacity yourself. Click the preview to see it open as you
+fire. Copy gives you a code to share. To use a friend's code, paste it in
+the box and click Apply code. Your crosshair is saved in your browser.
+
+CASES AND SKINS
+Everyone owns the M4A4 Temukau. It starts equipped.
+Skins change how a weapon looks and nothing else. Everyone can see them.
+Field Case     Free and unlimited, with the lowest odds.
+Relay Case     One for every round you play.
+Monarch Case   One for finishing a match, two if you win it. Best odds.
+Point at a case to see its exact odds. Open cases and equip skins under
+Inventory in the main menu. If you join mid-round, you start earning from
+the next round. Bot matches count too.
+
+Inventories are saved on the host in data\lockers.json. Keep that folder
+when you update or move the game. Your browser holds a private key to your
+inventory, so use the same browser and the same address each time. Clearing
+site data, or a change of Radmin address, starts you on a new inventory.
+
+DEV PAGE
+The PC that hosts the game has a Dev page in the main menu and a Dev tab
+in the buy menu. In a match, press B at any time to open the tab. Click a
+skin there to put it on at once, and click it again to take it off. You can
+also set the time of day and the weather for everyone in the match.
+Start live event works on GT FOREST. It plays a short scene for everyone,
+then ends the match and returns all players to the main menu.
+
+The Dev page in the main menu works from the host's local or Radmin
+address. Click a skin to give it to yourself, or add cases. Friends don't
+see any of this, and the host refuses their requests. It fills the inventory of the address you have open, so use the
+one you play on.
+
+OBJECTIVE
+First team to win five rounds wins the match. A new match follows.
+After a round ends you have 7 seconds to walk around (8 after the last round).
+Nobody can shoot. Stand by a fallen player and press E to swap weapons.
+The weapon keeps its finish into the next round. Everyone sees it until
+you lose or replace the gun. The skin stays in its owner's inventory.
+
+Bought the wrong thing? Click the back arrow on the item for a full refund.
+This works until you close and reopen the buy menu or the round goes live.
+
+Each round starts with a 12-second buy phase. Use B to buy weapons, armor
+and grenades. Press a column number, then a slot number, or click. Point at a
+weapon to see its stats. Survivors keep gear. A primary or sidearm
+purchase replaces the weapon in that slot. Use Return to match to capture
+your mouse.
+
+Raiders can eliminate all Wardens or plant a charge at A or B. Any Raider
+can plant. Stand inside the yellow boundary and hold E still for 3 seconds.
+Wardens win by surviving 100 seconds without a plant or by eliminating all
+Raiders before a plant. Once armed, hold E next to the charge for 5 seconds
+to defuse it before its 35-second timer runs out.
+
+CONTROLS
+W A S D    Move                  Mouse         Look
+Left       Fire                  Right         Aim, scope or stab
+1 / 2      Primary / sidearm     3 / 4         Knife / Zeus
+Wheel      Switch weapon         Q             Last weapon
+F          Inspect weapon        G / 5         Next grenade
+R          Reload                6 / 7 / 8     HE / flash / smoke
+Space      Hold to hop                  Shift         Walk quietly
+C          Crouch                E            Hold to plant or defuse
+B          Buy gear              Tab           Hold for scoreboard
+H / 9      Empty hands           N             Practice: bots on or off
+M          Mute effects          Esc           Match menu
+L          Release or lock mouse (change the key in Settings)
+Left click while spectating cycles living teammates.
+
+Movement has weight, as in CS2. You take a moment to reach full speed and slide
+briefly when you let go. Tap the opposite key to stop at once, since shots are
+accurate only when you are nearly still. In the air, let go of W, hold A or D
+and turn the mouse the same way to curve and gain a little speed. Holding Space
+keeps your speed between hops, up to a tenth faster than running.
+
+Footsteps get quieter with distance and through walls. You can hear someone
+run from about a third of the way across the map, so further on big maps.
+Landing from a jump is louder and carries further, hopping included. Walking
+and crouching are silent.
+
+Music plays in the main menu. Click the speaker at the top to mute it, or
+point at it for a volume slider. Your browser may hold the music back until
+you click something.
+
+MENU MUSIC
+The button beside the speaker, with a gear on it, opens the music panel.
+Pick YouTube or Spotify, then search or paste a song's link.
+The song plays in that service's own player, starts again when it ends, and
+stops when a match starts. Close the panel to hide the player, and open it
+again with the same button. Spotify keeps playing while it is closed. YouTube
+only allows videos to play in view, so the usual music plays until you open
+the panel again. Remove brings back the usual music for good.
+Your choice is saved in your browser. Playing songs needs the internet.
+Spotify plays a short preview unless you are signed in to it in the same
+browser, and it has its own volume. Some songs can't be played outside
+their own site.
+
+Pasting links always works. Search needs keys from each service, which only
+the host adds, once, in music.json in this folder:
+youtubeKey      In Google Cloud, enable YouTube Data API v3 and create an
+                API key. Free, with about 100 searches a day.
+spotifyId and   Create an app at developer.spotify.com. The owner of the
+spotifySecret   app needs Spotify Premium.
+Leave the ones you don't use empty. Changes work without a restart. The keys
+stay on the host, so don't share music.json with anyone.
+
+In Settings you can adjust sensitivity, volume, field of view and
+rendering resolution. Lower resolution for slower graphics.
+The Field Guide contains a map and key bindings. The buy menu shows weapon stats.
+
+TECHNICAL NOTES
+Run node --test tests.mjs in this folder for the local gameplay checks.
+Match rules run in match.mjs. Inventories and cases run in locker.mjs. server.mjs serves the browser game and syncs
+players over WebSockets. Static assets and client modules live in public.
+Three.js, ws and font licenses are in licenses. Original menu art details
+are in Art.txt. The five Sound effects are trimmed and downmixed for play.

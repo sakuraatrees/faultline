@@ -1,0 +1,13 @@
+# Private: the host's API keys and everyone's inventories. Never track these.
+music.json
+data/
+data-dev/
+
+# Personal settings and leftovers
+.claude/settings.local.json
+.env*
+*.log
+*.tmp
+public/_*
+Thumbs.db
+desktop.ini

@@ -1,0 +1,134 @@
+# Faultline
+
+Browser tactical FPS (plant/defuse, first to 5 rounds) hosted from one PC for friends on a Radmin VPN.
+Plain ES modules, no build step, no package.json, no npm install. Needs Node 22+.
+Player-facing rules, controls and hosting steps are in README.txt.
+
+## Before each request
+
+Before editing, back up the game to a new sibling folder named `Faultline-backup-YYYY-MM-DD-vN`. Use today's local date and the next version across all dates. Exclude `data/` and temporary test files. Never overwrite an older backup or print secrets from `music.json`.
+
+The game is also tracked in a local Git repository with no remote. `.gitignore` keeps out `music.json`, `data/` and `data-dev/`. Never force-add those, and don't add a remote or push unless the user asks.
+If `git` isn't on the PATH, use `C:\Program Files\Git\cmd\git.exe`.
+
+## Commands
+
+- Tests: `node --test tests.mjs`
+- One test: `node --test --test-name-pattern "Rifle spray" tests.mjs`
+- Syntax check a client module: `node --check public/game.mjs`
+- Dev server: the `faultline-dev` entry in `.claude/launch.json` (port 8788, inventories in `data-dev`)
+- Real host: `Play.cmd` (port 8787), stopped by `Stop Host.cmd`. Friends may be playing on it, so don't use or stop it for testing.
+
+`PORT` overrides the port and `DATA_DIR` the inventory folder. The server also binds the Radmin adapter's IPv4 address when one exists.
+
+## Layout
+
+- `match.mjs`: authoritative rules. `Match` holds rounds, economy, damage, recoil, lag compensation and bot AI.
+- `server.mjs`: static files, WebSocket protocol, input validation, tick loop. One shared `Match` per mode (`duel`, `squad`, `bots`), plus a private one for each player in `practice`.
+- `locker.mjs`: inventories and loadouts. Opens cases, equips skins, pays round rewards, saves `data/lockers.json`.
+- `jukebox.mjs`: song search and link names for the music panel. Reads the host's keys from `music.json`. Never send those to a browser.
+- `public/songs.mjs`: shared. Reads and checks YouTube and Spotify links.
+- `public/tunes.mjs`: the menu's music panel and the two embedded players. `public/spotify.html` and `spotify.mjs` hold Spotify's player.
+- `public/gloves.mjs`: the hand model, gloved or bare, and the joints that bend it into poses.
+- `public/volume.mjs`: distance volumes and the mesher, used by hands and bodies.
+- `public/materials.mjs`: the surfaces used on maps (concrete, brick, bark and so on), painted in code into one texture array, and the material that shows them.
+- `public/gunfire.mjs`: every gun's shot and reload sounds, made from the numbers in `SOUND`. Also runs as a worker that builds them in the background.
+- `public/weapons.mjs`: shared. Weapon stats (`GUNS`), equipment prices (`EXTRAS`), buy menu slots (`DEFAULTS`, `validSlots`).
+- `public/sim.mjs`: shared by server and browser. `walk` movement, ray tests, objectives.
+- `public/maps.mjs`: shared. Collision boxes, sites, bot posts and place names per map.
+- `public/climate.mjs`: shared. Times of day and weather each map can get, and the live event's map and length.
+- `public/net.mjs`: snapshot changes (shared), smooth playback of other players (`Playback`), and instant flash and sound for your own shots (`Trigger`).
+- `public/skins.mjs`: shared. Skin list, tiers, case odds, `roll`, and the canvas patterns (`skinArt`).
+- `public/game.mjs`: client entry. Input, prediction, networking, menus, shop, audio.
+- `public/world.mjs`: Three.js scene, thrown grenades, effects.
+- `public/sky.mjs`: sky dome, light, fog, rain and snow, lightning, and the wet, snowy or shattering ground shader.
+- `public/ambience.mjs`: background sound and live event sounds, all made with WebAudio.
+- `public/finale.mjs`: the live event's scenes, camera and timing. `public/giant.mjs`: the giant and the dog.
+- `public/viewmodel.mjs`: first-person weapon, hands, firing, reload, knife and inspect animation, plus reload sound `cues`.
+- `public/body.mjs`: player models. Clothes are distance volumes turned into one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
+- `public/forest.mjs`: art for GT FOREST.
+- `public/stages.mjs`: art, sky and lighting for each map. `public/kit.mjs`: mesh helpers, including `batch`.
+- `public/arsenal.mjs`: every weapon and knife model, with the `meta` that places hands and drives animation. `public/rig.mjs`: its drawing kit.
+- `public/guns.mjs`: weapon materials, skins on models, hands, and `Studio`, which renders weapons for the menus.
+- `public/loadout.mjs`: Armory loadout editor and the buy menu.
+- `public/inventory.mjs`: inventory page, case reel, skin inspection, and the host's DEV page.
+- `public/crosshair.mjs`: crosshair settings, drawing (also used by the HUD), share codes and the Crosshair page. Saved in the browser as `prefs.cross`.
+- `public/hud.mjs`: 2D canvas HUD, scoreboard, kill feed. `public/ui.mjs`: icons, radar and guide page.
+- Vendored, don't edit: `socket.cjs` (bundled ws), `public/three.*.min.js` (r180).
+
+## How it fits together
+
+- Simulation and snapshots both run at 60 Hz (`STEP`). `broadcast` in `server.mjs` sends only the fields that changed. A new or lagging player gets a full snapshot. The server does nothing for a room in phase `idle`.
+- Phases: `idle`, `wait` (needs a rival), `buy`, `live`, `armed`, `over`, `event` (live event).
+- Team 0 is Raiders (attack), team 1 is Wardens (defend). Player id is `team * 5 + slot`.
+- Clients send input frames `[seq, yaw, pitch, keys, flags, view]`. `view` is the server time their screen showed, which `past` in `match.mjs` uses to rewind targets, at most a quarter second. They predict with `walk`, then replay unacknowledged inputs on each snapshot.
+- Key bits: 1 forward, 2 back, 4 left, 8 right, 16 walk, 32 crouch, 64 jump. Flags: 1 shoot, 2 use, 4 zoom.
+- Never trust client values. Validate new message types in `server.mjs` and decide outcomes in `match.mjs`.
+
+## Gotchas
+
+- Changing `walk` in `sim.mjs` or boxes in `maps.mjs` affects server and client together. Keep `walk` deterministic or prediction will rubber-band.
+- Anything a client needs must be added to `Match.snapshot()`.
+- Snapshot events are drained by `snapshot()`, so call it once per broadcast.
+- Restart the server after editing `match.mjs`, `server.mjs`, `locker.mjs`, `sim.mjs`, `weapons.mjs`, `maps.mjs` or `skins.mjs`, or after adding a file to `public`, since the file list is read at startup. Other client edits only need a page reload.
+- `public` is served flat, with no subfolders. New file types need an entry in `mime`.
+- The CSP blocks inline scripts and outside resources, except the music panel's players and song pictures. Keep everything else local. Spotify's script needs `unsafe-eval`, so only `spotify.html` allows it.
+- YouTube's rules: its player must be visible while it plays, at least 200 px each way, with nothing on top. Closing the music panel therefore pauses it (`heard` in `tunes.mjs`), while Spotify plays on hidden. Moving a player in the DOM reloads it.
+- Rooms can be on different maps at once, so pass the map to `walk`, `clear`, `blockRay`, `siteAt` and `objective`. There is no global map.
+- Map art is generated from the collision boxes, by each box's kind `k`. Bot path nodes come from them too.
+- Boxes up to `STAIR` tall are walked onto. Anything taller needs a jump or blocks.
+- A new map needs an entry in `maps.mjs` and a builder in `buildStage`. The tests check its spawns, routes, sightlines and bot rounds.
+- The server rolls every case. The client reel is only for show.
+- Skin ids come from weapon and name. Renaming a skin orphans it in saved inventories.
+- Skins with `plain` are extra knife shapes without art. They are never equipped for you, and `coat` must not be called for them.
+- Holding fire pulls a grenade's pin (`p.pin`) and letting go throws it. `cook`, `toss`, `fly` and `burst` in `match.mjs` run the rest.
+- Inspect animations are in `flourish` in `viewmodel.mjs`, chosen by skin tier. Anything it moves must set `h.loose` so it is reset next frame. Only karambits of Legendary tier and up spin. Glove inspects are in `bareHands`.
+- `distant` bakes the right hand into weapons seen on other players. `Body.pose` reaches for `info.rightWrist` and `info.leftWrist`, so a new weapon needs no work there.
+- Menu music is `public/sedated.mp3`. Its volume is separate from effects.
+- Skins with `gift` belong to everyone and never drop from cases.
+- Models are drawn in cm: u forward along the barrel, v up, x right, bore at v 0. A material class ending in `*` takes skins. Skin art gets the same units through `X(u)` and `Y(v)`.
+- `weapon(id,model,low)` builds the full model for first person and menus, or a light one for other players. Geometry is indexed and carries a `surf` attribute (metalness, roughness, edge wear) read by the shader patch in `guns.mjs`.
+- Hands are measured to fit each weapon by `fit`, `grasp` and `support` in `guns.mjs`. `close` curls the fingers until they touch, and `reach` aims one digit. Don't place fingers by hand.
+- One hand mesh is built once and bent for every pose. Bending costs a few ms, so do it once per pose. `flexed` re-bends every frame and is only for short moves such as the butterfly knife. `drifting` is the cheap way for constant movement.
+- The butterfly knife's flicks are in `balisong` in `viewmodel.mjs`. The loose handle must always fall behind the held one, never through the palm.
+- The DEV page is for the host PC only. `hosting` in `server.mjs` checks the connection's address. Never decide it from anything a browser sends.
+- A match's sky is `Match.air` (`{time,weather}`), sent as `r.air`. Stages say which time they were built for in `base`. Fog must stay fair, so don't thicken it much.
+- `weathered` in `sky.mjs` patches every stage material and keeps any `onBeforeCompile` set before it. Set yours before `buildStage` returns.
+- In phase `event` nothing moves and nobody can join. `Match.ended` tells the server to send everyone to the menu. The scene follows `r.left`, so its beats in `finale.mjs` must fit `EVENT.time`. `Finale.stop` must undo everything it changed on the map.
+- `Playback` already smooths other players, so don't ease their positions again in `body.mjs` or `world.mjs`. It only adds delay.
+- `Trigger` is only for show. Ammo, spread and hits come from the server.
+- The DEV tools are one element, `#devBox`, moved between the DEV page and the buy menu by `Inventory.bench`.
+- `pack` in `stages.mjs` merges still scenery by material after a map is built. Anything animated must be returned as `moving`, or it will freeze.
+- `L` (`prefs.lockKey`) frees or captures the mouse in a match. `loose` in `game.mjs` means the player let go on purpose, and `relock` takes it back. The click that recaptures must never fire. `bindable` in `net.mjs` refuses keys the game already uses.
+- `rig.mjs` helpers for guns: `clip` for curved magazines, `seam` for panel lines, `port` for ejection ports, and `bt` in `poly` for deep oval bevels. A bevel wider than its outline folds faces inside out, which the tests catch. The `grip` material gets its checkering from the shader in `guns.mjs`, chosen by roughness.
+- `gather` in `gloves.mjs` draws the fingers together before `close` curls them. Palms and cloth keep `surf` roughness above .7, so the shader dulls their shine.
+- `weight` in `viewmodel.mjs` is the sway and landing dip. It fades out while aiming, so sights stay true.
+- First-person light strength is `hand` in `TIME` in `sky.mjs`. It also scales the reflections, so guns stay dark at night.
+- Raiders wear an olive balaclava, checked shirt with rolled sleeves and khaki vest. Wardens wear a black gas mask and dark kit. Keep the two outlines and tones far apart, since nothing else marks the teams.
+- In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model.
+- Bullet marks are flat decals. `facing` in `world.mjs` finds the surface from the collision boxes.
+- Shot effects are pooled in `world.mjs`. Reuse them through `effect`, since new materials mid-fight cause stutter.
+- `map-*.jpg` are captures of each map, used by the menu and the crosshair preview. A new map needs one.
+- Weapon slots: 1 primary, 2 pistol, 3 knife, 4 Zeus, 5 the grenade in hand, 6 empty hands (`hands`, flag `empty`). Grenades you carry are counted in `p.nades`, and `p.bag[5]` exists only while one is held. `p.bag` is keyed by slot, and a player can only buy what is in `p.loadout[team]`.
+- Glove skins have `gun:'hands'`. `dress(hand,id)` in `guns.mjs` puts them on a hand. The action number for empty hands is 9, because 6 to 8 pick grenades.
+- After a round (`over`) the living can walk and `take` a fallen player's weapon with E, for 7 seconds. `loot` in `sim.mjs` picks it for server and HUD. Nobody can fire. Both guns keep their finish in the bag entry's `skin` (empty string for bare, absent for the current loadout). Refill ammo in place on spawn. Never copy a pickup into `p.skins`.
+- `p.bought` holds what can be refunded. `buy` fills it, and spawning, going live or a `shop` message (menu opened) clears it. `returnable` decides, and the snapshot lists it as `back`.
+- `batch` rounds the edges of cubes in shadow-casting scenery. `litter` in `stages.mjs` adds small ground detail to every map.
+- Corner shading comes from `shadeOf` in `sky.mjs`, baked from the collision boxes. Stains and grime are in `weathered`. Call `spill` on a fixture group before batching to bake its colour into the map with `bounceOf`. The first-person lights follow the camera rotation in `Sky.tick`.
+- Map surfaces: call `as('brick')` in `kit.mjs` before adding shapes, or pass `kind` to `batch`. `KIND` in `materials.mjs` lists them. `batch` writes the `lay` attribute (texture position and layer), and `surfaced` samples it, so one draw call can hold many surfaces. Colour comes from vertices, so keep it natural. Its shader must keep the includes that `weathered` patches.
+- `walk` follows Source: friction, acceleration and air strafing act on `p.vx` and `p.vz`, so set those as well as the position when you place a player. The snapshot sends them for people, and zero for bots. Never leave a field out for some players, since updates can't remove one. `p.motion` (shot spread) comes from real speed, and bots press keys through `steer`.
+- The view you see is your player carried on to the current frame with one extra `walk` on a copy in `game.mjs`. Never do that on `me` itself.
+- A new gun needs an entry in `SOUND`. `level` sets loudness from `vol`, so change that rather than the layers. Keep most energy above 100 Hz, or small speakers lose the shot. The tests check that no two guns sound alike.
+- `headshot.mp3` plays for your own headshot kills. `HEADSHOT` in `game.mjs` is its volume.
+- Footsteps: `stride` in `match.mjs` wraps `walk` and sends `step` events with a loudness `v`. `footfall` in `net.mjs` fades them with distance, scaled to the map's size. Anything slower than `QUIET` and crouching must stay silent.
+- Practice is `Match.free`, its settings object, or null in every other mode. It stays in phase `live` for ever. New rules about rounds, money or rewards must check it.
+- `launch`, `glide` and `spent` in `sim.mjs` are the grenade flight. The server throws with them and practice draws the path with them.
+- Shotguns with `shells` load one shell per reload cycle, so `reload` is the time for one shell.
+- Bot aim is tuned so both sides win about equally often. Small changes to it swing results a lot, so simulate matches after touching weapon damage or bot spread.
+- Never delete or overwrite `data/`. It holds players' real inventories.
+- Reload animation times and sound `cues` in `viewmodel.mjs` are matching fractions of the weapon's reload time. `fit` in `guns.mjs` measures the magazine grip. Both views use `transfer` so the glove follows the magazine as it turns. Keep the magazine seated from .615 onward.
+- When controls or rules change, update README.txt and the guide in `public/index.html` and `ui.mjs`.
+
+## Style
+
+One-space indents, no semicolons, short names, single quotes. Match the surrounding code.

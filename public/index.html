@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faultline • Tactical FPS</title>
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
+<link rel="preload" as="font" type="font/woff2" href="anton.woff2" crossorigin>
+</head>
+<body>
+<canvas id="view"></canvas><canvas id="hud"></canvas>
+<section id="menu">
+ <div class="art"></div><div class="shade"></div><div id="embers"></div>
+ <header>
+  <img class="logo" src="mark.svg" alt="Faultline">
+  <nav><button data-tab="play" class="active">Play</button><button data-tab="locker">Inventory<b id="caseBadge" hidden></b></button><button data-tab="armory">Armory</button><button data-tab="aim">Crosshair</button><button data-tab="guide">Field guide</button><button data-tab="dev" id="devTab" hidden>Dev</button></nav>
+  <div class="push"></div><span class="ping"><i data-i="signal"></i><span id="ping">—</span></span>
+  <div class="tools"><div id="volume"><button class="icon" id="mute" aria-label="Mute music"><i data-i="audio"></i></button><div class="fader"><output id="musicLevel"></output><input id="musicVolume" type="range" min="0" max="100" step="1" aria-label="Music volume" aria-orientation="vertical"></div></div>
+  <button class="icon" id="tunesOpen" title="Menu music" aria-label="Menu music" aria-expanded="false" aria-controls="tunes"><i data-i="tunes"></i></button>
+  <button class="icon" id="full" title="Fullscreen" aria-label="Fullscreen"><i data-i="full"></i></button>
+  <button class="icon" id="settings" title="Settings" aria-label="Settings"><i data-i="gear"></i></button></div>
+ </header>
+ <main id="play">
+  <section class="deck">
+   <h1>FAULTLINE</h1>
+   <div id="modes" role="group" aria-label="Game mode">
+    <button data-mode="duel"><i data-i="duel"></i><span>1v1<small>Two humans. No bots.</small></span><em></em></button>
+    <button data-mode="squad"><i data-i="squad"></i><span>5v5<small>Humans only, five a side.</small></span><em></em></button>
+    <button data-mode="bots"><i data-i="bot"></i><span>Bot match<small>Bots fill the empty seats.</small></span><em></em></button>
+    <button data-mode="practice"><i data-i="target"></i><span>Practice<small>A map to yourself. Bots optional.</small></span><em></em></button>
+   </div>
+   <div class="bar"><span class="label">Map</span><span id="mapNote"></span></div>
+   <div id="maps" role="group" aria-label="Map"></div>
+   <div class="row">
+    <label class="name"><span class="label">Callsign</span><span class="field"><input id="name" spellcheck="false" maxlength="16" autocomplete="off" placeholder="Operator" aria-label="Callsign"><i data-i="pen"></i></span></label>
+    <div class="pick"><span class="label">Team</span><select id="team" aria-label="Team" hidden></select><div class="segments" data-for="team" role="group" aria-label="Team"></div></div>
+    <div class="pick" id="difficulty" hidden><span class="label">Bots</span><select id="level" aria-label="Bot difficulty" hidden></select><div class="segments" data-for="level" role="group" aria-label="Bot difficulty"></div></div>
+   </div>
+   <div class="actions"><button class="cta" id="deploy" disabled><span>Deploy</span><small id="seats"></small><i data-i="arrows"></i></button><button id="invite" class="outline"><i data-i="invite"></i>Invite</button></div>
+  </section>
+  <aside class="links">
+   <button id="gunCard"><span class="shot"></span><span><small>Equipped</small><b></b><em></em></span><i data-i="arrows"></i></button>
+   <button id="caseCard"><span><small>Cases</small><b></b><em></em></span><i data-i="arrows"></i></button>
+  </aside>
+ </main>
+ <section class="page" id="aim" hidden>
+  <div class="kicker"><b></b>Crosshair</div>
+  <div id="crossHome"><div id="crossBox">
+   <div id="crossFields"></div>
+   <div class="crossSide"><canvas id="crossView" title="Click to fire"></canvas>
+    <div class="crossBar"><div class="chips" id="crossScenes"></div><span>Click the picture to fire</span></div>
+    <div class="crossShare"><span class="field"><input id="crossCode" spellcheck="false" autocomplete="off" maxlength="60" aria-label="Crosshair code"></span><button class="outline" id="crossUse">Apply code</button><button class="outline" id="crossCopy"><i data-i="copy"></i>Copy</button><button class="outline" id="crossReset">Reset</button></div>
+   </div>
+  </div></div>
+ </section>
+ <section class="page" id="locker" hidden>
+  <div class="pageTop"><h2>INVENTORY</h2><span class="note" id="owned"></span></div>
+  <div id="cases"></div>
+  <div id="filters" class="filters"></div>
+  <div id="skins" class="cards"></div>
+ </section>
+ <section class="page" id="dev" hidden>
+  <div class="pageTop"><h2>DEV</h2><span class="note">Only this PC can open this page.</span></div>
+  <div id="devBox">
+  <div id="devTools"><div class="pick"><span class="label">Time</span><div class="segments" id="devTime" role="group" aria-label="Time of day"></div></div><div class="pick"><span class="label">Weather</span><div class="segments" id="devSky" role="group" aria-label="Weather"></div></div><div class="pick"><span class="label" id="devNote"></span><button class="cta" id="devEvent" disabled>Start live event</button></div></div>
+  <div id="devCases"></div>
+  <div class="devBar"><div id="devFilters" class="filters"></div><span class="field"><input id="devFind" spellcheck="false" autocomplete="off" maxlength="40" placeholder="Find a skin" aria-label="Find a skin"><i data-i="search"></i></span></div>
+  <div id="devSkins" class="cards"></div>
+  </div>
+ </section>
+ <section class="page" id="guide" hidden>
+   <div class="kicker"><b></b>Field guide</div>
+   <h2 id="atlasName">RELAY</h2>
+   <div class="guideGrid">
+    <div><p><strong class="gold">RAIDERS</strong> Clear the Wardens or plant a charge at A or B. Stand still and hold E for 3 seconds. Guard it for 35 seconds.</p>
+    <p><strong class="blue">WARDENS</strong> Defend both sites for 100 seconds or eliminate the Raiders. After a plant, hold E next to the charge for 5 seconds to defuse.</p>
+    <p>Win five rounds to take the match. Survive to keep your gear. The first 12 seconds of each round are for buying equipment. Time of day and weather change with every match. Set up your aim on the Crosshair page.</p>
+    <p>Every round you play earns a Relay Case. Finishing a match earns a Monarch Case, or two if you win. Field Cases are free. Cases hold weapon skins, knives and gloves. They only change how things look.</p>
+    <p>Pick the weapons in your buy menu on the Armory page. In the buy menu, press a column number, then a slot number. The back arrow on an item refunds it until you reopen the menu. After a round you have 7 seconds to walk around: press E by a fallen player to swap weapons. Everyone sees the original finish until you lose or replace the gun, even next round. The skin stays in its owner’s inventory. Knives kill in one stab from behind.</p>
+    <p>Press G or 5 to take out a grenade and again for the next one. Hold Mouse 1 to pull the pin and let go to throw, or use Mouse 2 for a short underhand toss. Look away from flashbangs.</p>
+    <p>Tap the opposite key to stop at once: shots are accurate only when you are nearly still. In the air, hold A or D and turn the same way to curve. Running can be heard about a third of the way across the map, and hopping carries further. Walk or crouch to stay silent. Practice gives you a map alone, with endless money and grenades. Press N to add or remove bots, and Esc for the other switches. Hold a grenade's pin to see where it will land.</p>
+    <p>Press H to put your weapon away and empty your hands. Press F to inspect whatever you hold, gloves included.</p>
+    <div id="keys"></div></div>
+    <div class="map"><div id="atlasTabs"></div><canvas id="atlas" width="560" height="560"></canvas></div>
+   </div>
+ </section>
+ <section class="page" id="armory" hidden>
+  <div class="pageTop"><h2>ARMORY</h2><div id="sides" class="segments" role="group" aria-label="Side"><button data-side="0">Raiders</button><button data-side="1">Wardens</button></div><button class="quiet" id="resetLoadout">Reset side</button></div>
+  <div class="loadout"><div id="slots"></div>
+   <aside id="chosen"><div class="shot"></div><b id="chosenName"></b><small id="chosenAbout"></small><h3>Skin</h3><div id="finishes" class="tiles"></div><h3 id="swapTitle">Swap for</h3><div id="stock" class="tiles"></div></aside>
+  </div></section>
+<section id="tunes" class="shut" aria-label="Menu music">
+ <div class="tuneHead"><h3>Menu music</h3><button class="icon" id="tunesClose" title="Close" aria-label="Close music panel"><i data-i="close"></i></button></div>
+ <div class="tuneNow"><div id="tunePlayer"></div><div class="tuneBar"><span><b id="tuneName"></b><a id="tuneBy" target="_blank" rel="noopener"></a></span><button id="tuneOff" class="outline" title="Go back to the usual menu music">Remove</button></div><small id="tuneTip"></small></div>
+ <div class="tuneFind">
+  <div id="tuneTabs" class="segments" role="group" aria-label="Music service"></div>
+  <form id="tuneForm"><span class="field"><input id="tuneQuery" spellcheck="false" autocomplete="off" maxlength="300" aria-label="Search for a song or paste a link"></span><button class="outline" type="submit" title="Search" aria-label="Search"><i data-i="search"></i></button></form>
+  <p id="tuneNote" role="status"></p><a id="tuneSite" class="outline" target="_blank" rel="noopener" hidden></a>
+  <div id="tuneList"></div>
+ </div>
+</section>
+ <footer>
+  <span class="network"><em id="dot"></em><span id="status">Connecting</span></span>
+  <button id="address" title="Copy match link"><span id="ip"></span><i data-i="copy"></i></button>
+  <div class="push"></div><span class="slashes"></span>
+ </footer>
+</section>
+<div id="cinema" hidden><i></i><i></i><b></b></div>
+<div id="overlay" hidden>
+ <section class="panel" id="options" hidden>
+  <div class="kicker"><b></b>Preferences</div><h2>SETTINGS</h2>
+  <div id="sliders"></div><h3 class="bindTitle">Keys</h3><div id="binds"></div><button class="cta wide" id="closeSettings">Done</button>
+ </section>
+ <section class="panel" id="pause" hidden>
+  <div class="kicker"><b></b><span id="pauseLabel">Match in progress</span></div><h2>FAULTLINE</h2>
+  <button class="cta wide" id="resume">Resume<i data-i="arrows"></i></button>
+  <div id="drills" hidden></div>
+  <button class="outline wide" id="invitePlay">Invite player</button>
+  <button class="outline wide" id="aimPlay">Crosshair</button>
+  <button class="outline wide" id="prefsPlay">Settings</button>
+  <button class="outline wide" id="leave">Leave match</button>
+ </section>
+ <section class="panel" id="link" hidden>
+  <div class="kicker"><b></b>Radmin VPN</div><h2>INVITE</h2>
+  <p id="shareText"></p><input id="linkInput" readonly aria-label="Match address">
+  <button class="cta wide" id="copy">Copy link<i data-i="copy"></i></button><button class="outline wide" id="closeLink">Back</button>
+ </section>
+ <section class="panel" id="waiting" hidden>
+  <div class="kicker"><b></b><span id="waitLabel">1v1 • Relay</span></div><h2>WAITING FOR RIVAL</h2>
+  <p>Only human players can join. The buy phase starts when an opponent connects.</p>
+  <button class="cta wide" id="shareWait">Invite player<i data-i="invite"></i></button>
+  <button class="outline wide" id="leaveWait">Leave match</button>
+ </section>
+ <section class="panel aimPanel" id="aimBox" hidden>
+  <div class="kicker"><b></b>Crosshair</div><div id="crossPlay"></div><button class="cta wide" id="closeAim">Done</button>
+ </section>
+ <section class="shop" id="shop" hidden>
+  <div class="shopTop"><div><span class="side" id="shopSide"></span><h2 id="shopTitle">BUY MENU</h2></div><div id="shopTabs" class="segments" role="group" aria-label="Menu" hidden><button data-shop="buy">Buy</button><button data-shop="dev">Dev</button></div><div class="clock"><small>Time left</small><b id="shopTime"></b></div><div class="cash"><small>Balance</small><b id="funds"></b></div><span class="fuse"><i id="shopFuse"></i></span></div>
+  <div class="buyMenu"><div class="column" id="buyGear"><h3><kbd>1</kbd>Equipment</h3></div><div id="buyGuns"></div>
+   <aside id="buyInfo"><canvas width="640" height="300"></canvas><small class="type"></small><b class="title"></b><div class="bars"></div><dl></dl></aside></div>
+  <div id="devShop" hidden></div>
+  <div class="shopEnd"><div id="carry"></div><button class="cta" id="ready">Return to match<kbd>B</kbd></button></div>
+ </section>
+</div>
+<section id="drop" hidden>
+ <div class="kicker"><b></b><span id="dropKind"></span></div><h2 id="dropTitle"></h2>
+ <div id="window"><div id="reel"></div><span class="needle"></span></div>
+ <canvas id="inspect" width="1100" height="500"></canvas>
+ <div class="dropRow"><button class="outline" id="dropSkip">Skip</button><button class="cta" id="dropEquip">Equip</button><button class="outline" id="dropAgain">Open another</button><button class="outline" id="dropClose">Close</button></div>
+</section>
+<div id="freeMouse" hidden>Mouse released <span><kbd></kbd> or click to lock</span></div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="game.mjs"></script>
+</body></html>

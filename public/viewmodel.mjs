@@ -1,0 +1,451 @@
+// First-person weapon: hands, firing, bolts, reloads, knife swings, drawing and inspecting.
+// Reload timings are fractions of the server reload, so a weapon change cancels cleanly.
+import {T,V,cone,shape,group,rand} from './kit.mjs'
+import {GUNS} from './weapons.mjs'
+import {SKINS} from './skins.mjs'
+import {assemble,wear,dress,modelOf,fit,loader,transfer,grasp,support,forearm,pose,looseGlove,live,flexed,drifting,poseOf} from './guns.mjs'
+import {relaxed,mixPose} from './gloves.mjs'
+const P=(u,v,x=0)=>V(x/100,v/100,-u/100),clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),smooth=k=>{k=clamp(k,0,1);return k*k*(3-2*k)}
+const ease=(t,a,b)=>smooth((t-a)/(b-a)),bump=(t,a,b,c,d)=>ease(t,a,b)-ease(t,c,d)
+// Eased position along [time, point] keys.
+function track(t,keys){
+ for(let i=1;i<keys.length;i++)if(t<keys[i][0])return keys[i-1][1].clone().lerp(keys[i][1],ease(t,keys[i-1][0],keys[i][0]))
+ return keys.at(-1)[1].clone()
+}
+function around(o,pivot,axis,angle,offset){
+ o.quaternion.setFromAxisAngle(axis,angle);o.position.copy(pivot).sub(pivot.clone().applyQuaternion(o.quaternion));if(offset)o.position.add(offset)
+}
+const X=V(1,0,0),Z=V(0,0,1),ZERO=V(0,0,0),SHELL=new T.CylinderGeometry(.0042,.0046,.026,8)
+// A Raider's shirt is rolled up to the elbow, a Warden wears a navy jacket.
+const sleeves=[0x978881,0x262c3a]
+// Inspecting lasts longer and gets showier with rarity, by skin tier.
+const SHOW=[3.6,4.3,5.3,6.6,7.8],GLOVES=[6.2,6.2,6.2,6.8,7.6]
+const TAU=Math.PI*2
+// When each reload sound lands. Shared with game.mjs. empty adds the rack.
+export function cues(id,empty){
+ const g=GUNS[id]
+ if(g.shells)return [[.66,.8,'shell']]
+ if(id==='r8')return [[.17,.7,'out'],[.62,.85,'in'],[.79,.8,'home']]
+ return [[.23,.75,'out'],[.615,1,'in'],...(empty||g.slot===1&&g.type==='Machine gun'?[[.8,.8,'back'],[.87,.95,'home']]:[])]
+}
+export class Viewmodel{
+ constructor(scene,glow){
+  this.scene=scene;this.glow=glow;this.held={};this.id='';this.age=9;this.since=9;this.kick=0;this.pose=0;this.aim=0;this.look=9;this.swing=1;this.brass=[];this.empty=false;this.flash=0
+  this.light=new T.PointLight(0xff9631,0,2.4);scene.add(this.light)
+  this.shellMat=new T.MeshStandardMaterial({color:0xc79a45,metalness:.9,roughness:.25})
+  this.swayX=this.swayY=this.dip=this.fall=0;this.turned=null;this.airborne=false;this.puffs=[];this.puffAt=0
+  this.hurl=9;this.pull=0;this.span=3.6;this.makeAura()
+  for(let i=0;i<14;i++){const m=new T.Mesh(SHELL,this.shellMat);m.visible=false;scene.add(m);this.brass.push({m,ttl:0,v:V(0,0,0),spin:0})}
+ }
+ // Rings and motes that surround a floating weapon.
+ makeAura(){
+  const g=this.aura=new T.Group(),add=o=>new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,...o});this.ringMat=add();this.burstMat=add();this.moteMat=new T.SpriteMaterial({map:this.glow,transparent:true,depthWrite:false,blending:T.AdditiveBlending});this.haloMat=this.moteMat.clone()
+  const torus=new T.TorusGeometry(1,.006,5,72);this.rings=[0,1,2].map(()=>{const m=new T.Mesh(torus,this.ringMat);g.add(m);return m})
+  this.burst=new T.Mesh(new T.RingGeometry(.93,1,64),this.burstMat);g.add(this.burst)
+  this.halo=new T.Sprite(this.haloMat);g.add(this.halo);this.motes=Array.from({length:26},(_,i)=>{const m=new T.Sprite(this.moteMat);m.userData={a:rand()*TAU,r:.55+rand()*.75,h:rand()*2-1,s:.5+rand()*1.2,z:.35+rand()*.65};g.add(m);return m})
+  g.visible=false;this.scene.add(g)
+ }
+ spare(h,name,side){const k=name+side;if(!h.extra[k]){h.extra[k]=pose(name,side);h.root.add(h.extra[k]);dress(h.extra[k],h.gloves)}return h.extra[k]}
+ // Gloves show on whatever hands this weapon uses.
+ clothe(h,id=''){if(h.gloves===id)return;h.gloves=id;for(const g of [h.left,h.right,h.leftGrab,...(h.empties||[]),...Object.values(h.extra)])if(g)dress(g,id)}
+ get(id,model){
+  const key=id+model
+  if(this.held[key])return this.held[key]
+  if(id==='hands')return this.held[key]=this.nothing()
+  const root=new T.Group(),a=assemble(id,model),{meta}=a,size=fit(id,model),h={root,a,meta,guns:[a],extra:{},feed:size.feed};a.size=size.right
+  root.add(a.root)
+  h.right=grasp(1,size.right);root.add(h.right)
+  h.arms=[0,1].map(t=>{const g=[forearm(sleeves[t],false,!t),forearm(sleeves[t],false,!t)];g.forEach(o=>root.add(o));return g})
+  if(meta.twin){
+   // The second pistol hangs off the left hand.
+   const b=assemble(id,model);h.other=group(root,-.17,0,0);h.other.add(b.root);h.guns.push(b);h.left=grasp(-1,size.right);h.other.add(h.left);h.leftGrab=null
+  }else if(meta.hold){
+   const cup=meta.hold[2]==='cup';h.left=cup?support(-1,size.left):grasp(-1,size.left);h.leftGrab=h.feed?loader(meta,size):meta.kind==='shell'?pose('pinch',-1):grasp(-1,size.mag);root.add(h.left,h.leftGrab)
+   h.home=P(meta.hold[0],cup?size.left.bottom:meta.hold[1])
+  }
+  if(meta.kind==='nade'){h.left=h.leftGrab=grasp(-1,{F:.9,B:.9,W:.5});root.add(h.left)}
+  h.flash=group(root,...P(...(meta.muzzle||[0,0])).toArray())
+  const flare=new T.Sprite(new T.SpriteMaterial({color:0xff9525,map:this.glow,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));flare.scale.setScalar(.34);h.flash.add(flare)
+  for(let i=0;i<5;i++){const g=group(h.flash);g.rotation.z=i*1.26;shape(g,cone,new T.MeshBasicMaterial({color:0xffe58a,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false}),0,.03,-.045,.026,.13,.03,-1.1)}
+  return this.held[key]=h
+ }
+ // Empty hands: gloved, bare, and a pair of gloves that can come off.
+ nothing(){
+  const root=new T.Group(),add=o=>{o.visible=false;root.add(o);return o},pair=f=>[-1,1].map(s=>add(f(s))),h={root,meta:{kind:'empty',grip:[0,0]},guns:[],extra:{},a:{id:'hands',parts:{}}}
+  const rest=poseOf('rest'),q=relaxed().map((n,f)=>n.map((a,j)=>a+(j?.14*Math.sin(f*1.7+.6):0)));h.worn=pair(s=>drifting([rest,{...rest,q:relaxed(1.5)},{...rest,q}],s));h.skin=pair(s=>pose('rest',s,true));h.hold=pair(s=>pose('pinch',s,true));h.tug=pair(s=>pose('pinch',s))
+  h.loose2=pair(s=>{const g=looseGlove();g.scale.x=s;return g});h.empties=[...h.worn,...h.tug,...h.loose2]
+  h.arms=[0,1].map(t=>pair(()=>forearm(sleeves[t],false,!t)));h.bareArms=[0,1].map(t=>pair(()=>forearm(sleeves[t],true,!t)));return h
+ }
+ // Forearms always run back to the elbows.
+ sleeve(h,hands,team){
+  h.root.updateMatrixWorld(true)
+  for(const [set,bare] of [[h.arms,false],[h.bareArms,true]])set?.forEach((pair,t)=>pair.forEach((arm,n)=>{
+   const palm=hands[n];arm.visible=t===team&&!!palm&&!!palm.userData.bare===bare;if(!arm.visible)return
+   const wrap=h.meta.hold?.[2]==='wrap',cup=h.meta.hold?.[2]==='cup'
+   const wrist=h.root.worldToLocal(palm.localToWorld(palm.userData.wrist.clone()))
+   const elbow=h.root.worldToLocal(n?V(wrap?.29:.25,wrap?-.295:-.36,.1):V(wrap?-.275:cup?-.228:-.27,wrap?-.285:cup?-.338:-.4,.06))
+   arm.position.copy(wrist);arm.quaternion.setFromUnitVectors(Z,elbow.sub(wrist).normalize())
+  }))
+ }
+ // Holding nothing. Inspecting takes the gloves off for a look; rare pairs lift off and circle each other.
+ bareHands(h,me,dt,o){
+  const skin=SKINS[me.gloves],tier=skin?.tier||0,dur=this.span=GLOVES[tier],i=this.look<dur?this.look:0,rare=tier>2,amp=o.amp,raise=1-smooth(this.age/.4)
+  const euler=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ')),sides=[-1,1],use=me.use?1:0
+  h.root.rotation.set(0,0,0);h.root.position.set(.006*amp*Math.cos(o.bob),.006*amp*Math.sin(o.bob*2)-.2*raise-.02*use,0)
+  for(const g of [...h.worn,...h.skin,...h.hold,...h.tug,...h.loose2])g.visible=false
+  const hands=[null,null],put=(g,p,q)=>{g.visible=true;g.position.copy(p);g.quaternion.copy(q);return g}
+  // Resting: relaxed at the bottom of the view with the thumbs in. The arms swing in turn as you walk.
+  const idle=s=>{const sway=Math.sin(o.bob+(s>0?0:Math.PI))*amp;return [V(s*(.155-.012*sway),-.165+.003*Math.sin(o.clock*1.7+s*.6)+.012*sway,-.36-.05*sway),euler(.3+.16*sway+.012*Math.sin(o.clock*1.7),s*(.2+.05*sway),s*(.92-.08*sway))]}
+  // Fingers never hold quite still: a slow drift, and a looser or tighter curl with each swing.
+  if(!i)sides.forEach((s,n)=>h.worn[n].userData.sway([.7*amp+.25*amp*Math.sin(o.bob+(s>0?0:Math.PI))+.05*Math.sin(o.clock*.9+s),.9*Math.sin(o.clock*.7+s*1.4)]))
+  else if(this.look-dt<=0)for(const g of h.worn)g.userData.sway([0,0])
+  // Fingers up with the back of the hand towards you, then turned by a.
+  const upright=(s,a,lean=0)=>new T.Quaternion().setFromAxisAngle(V(0,1,0),a).multiply(new T.Quaternion().setFromAxisAngle(Z,lean)).multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(V(0,0,s),V(-s,0,0),V(0,-1,0))))
+  let show=null
+  if(!i)sides.forEach((s,n)=>{hands[n]=put(h.worn[n],...idle(s))})
+  else if(!rare){
+   // One glove is pulled off by its fingertips, both are held up and turned, then they go back on.
+   const together=bump(i,0,.5,1.15,1.45),pull=ease(i,.62,1.12),down=ease(i,1.05,1.42),up=bump(i,1.5,2,4.35,4.75),back=ease(i,4.8,5.25),snug=bump(i,4.95,5.35,5.75,dur)
+   if(i<1.46||i>4.78){
+    const again=i>4.78,k=again?snug:together,low=again?.3*(1-back):.34*down,tugs=sides.map((s,n)=>{
+     const [p,q]=idle(s),R=[V(.045,-.095,-.36),euler(.16,.85,.55)];if(s>0)return [p.clone().lerp(R[0],k),q.clone().slerp(R[1],k)]
+     return [p,q]
+    }),[p,q]=tugs[1],along=V(0,0,-1).applyQuaternion(q),drop=V(0,-low,0),tip=p.clone().addScaledVector(along,again?-.055-.02*bump(i,5.3,5.5,5.6,5.75):.095+.19*pull)
+    p.add(drop);const bare=!again&&pull>0,slid=p.clone().addScaledVector(along,.19*pull)
+    hands[1]=put(bare?h.skin[1]:h.worn[1],p,q);if(bare)put(h.loose2[1],slid,q)
+    const [lp,lq]=tugs[0],pinching=k>.75
+    const at=lp.clone().lerp(tip.add(V(-.018,-.004,.012)),smooth(k*1.25)).add(V(0,-low,0)),turn=lq.clone().slerp(euler(.1,-.95,-.35),smooth(k*1.25))
+    hands[0]=put(pinching?h.tug[0]:h.worn[0],at,turn)
+   }else{
+    const look=ease(i,2.5,3.15)*(1-ease(i,3.75,4.35)),turn=2.75*look+.22*Math.sin(i*1.7)*(1-look)
+    sides.forEach((s,n)=>{
+     const at=V(s*.098,-.02-.36*(1-up)+.004*Math.sin(i*2.1+n),-.43),q=upright(s,s*(-.28+turn),-s*.1),a=euler(1.32,0,0)
+     put(h.loose2[n],at,q);const spin=new T.Quaternion().setFromAxisAngle(V(0,1,0),s*(.15+turn*.86))
+     hands[n]=put(h.hold[n],at.clone().add(V(0,-.083,0).applyQuaternion(new T.Quaternion().setFromAxisAngle(Z,-s*.1))),spin.multiply(a))
+    })
+   }
+  }else{
+   // Both gloves slide off by themselves, rise and circle once, and settle back on.
+   const top=tier===4,lift=bump(i,0,.5,dur-.5,dur),off=bump(i,.5,1.05,dur-1.15,dur-.6),fly=bump(i,.95,1.8,dur-1.9,dur-1.15),s0=smooth((i-1.2)/(dur-2.4)),turn=TAU*(top?2:1)*s0,roll=bump(i,1.25,1.85,dur-1.95,dur-1.3)
+   sides.forEach((s,n)=>{
+    const [p0,q0]=idle(s),p=p0.lerp(V(s*.115,-.105+.006*Math.sin(i*2.2+n),-.4),lift),on=q0.slerp(euler(.28,s*.1,s*1.25),lift),q=on.clone().slerp(euler(.42,s*.16,-s*1.3),roll)
+    if(off<.002){hands[n]=put(h.worn[n],p,q);return}
+    hands[n]=put(h.skin[n],p.clone().add(V(s*.02,-.02,.01).multiplyScalar(roll)),q)
+    const a=turn+(s>0?0:Math.PI),orbit=V(Math.cos(a)*.092,.052+.012*Math.sin(i*2.1+n*2),-.5+Math.sin(a)*.055),slide=p.clone().addScaledVector(V(0,0,-1).applyQuaternion(on),.17*off)
+    put(h.loose2[n],slide.lerp(orbit,fly),on.slerp(upright(s,s*.3*Math.sin(i*1.2)+(top?turn*.5:0)*s,-s*.14),fly))
+   })
+   show={k:Math.min(1,fly*1.1),q:clamp((i-(dur-1.1))/.6,0,1),at:V(0,.05,-.5),top,size:.17,i}
+  }
+  this.sleeve(h,hands,me.team);this.light.color.set(0xff9631);this.light.intensity=0;this.shine(h,me.gloves,show)
+ }
+ fire(e,gun){
+  this.kick=Math.min(this.kick+.45+Math.min(gun.damage*(gun.pellets||1)/160,.75),1.5);this.since=0;this.look=9
+  this.heavy=!!e.heavy;this.swing=-this.swing
+  if(!gun.melee&&!gun.quiet)this.flash=.05
+  if(!gun.bolt&&!gun.pump)this.eject()
+  if(!gun.melee)this.smoke(gun)
+ }
+ // A thin wisp drifts off the muzzle. The same few sprites are used again and again.
+ smoke(gun){
+  const h=this.now;if(!h?.meta.muzzle||h.meta.kind==='nade')return
+  if(!this.puffs.length)for(let i=0;i<8;i++){const m=new T.Sprite(new T.SpriteMaterial({map:this.glow,color:0xb9bcbd,transparent:true,depthWrite:false,opacity:0}));m.visible=false;this.scene.add(m);this.puffs.push({m,t:9,v:V(0,0,0)})}
+  const p=this.puffs[this.puffAt=(this.puffAt+1)%8];h.root.updateMatrixWorld();h.flash.getWorldPosition(p.m.position);p.t=0;p.k=gun.quiet?.6:1;p.v.set(.05*(rand()-.5),.1+rand()*.08,-.25-rand()*.2);p.m.visible=true
+  h.flash.scale.setScalar(.75+rand()*.5)
+ }
+ // The weapon trails a little behind the view as it turns, and drops when you land.
+ weight(me,dt,hip){
+  const last=this.turned,step=Math.max(dt,.001);if(last&&last.id===me.id&&dt>0){
+   const k=1-Math.exp(-14*dt),x=clamp((me.yaw-last.yaw)/step,-7,7),y=clamp((me.pitch-last.pitch)/step,-5,5);this.swayX+=(x-this.swayX)*k;this.swayY+=(y-this.swayY)*k
+  }else this.swayX=this.swayY=0
+  this.turned??={};this.turned.id=me.id;this.turned.yaw=me.yaw;this.turned.pitch=me.pitch
+  const air=me.ground===false;if(this.airborne&&!air)this.fall=-1.1;this.airborne=air
+  // A damped spring: down on landing, slightly up in the air.
+  const s=Math.min(dt,.03);this.fall+=((air?.012:0)-this.dip)*170*s-this.fall*17*s;this.dip+=this.fall*s
+  return [this.swayX*hip,this.swayY*hip,this.dip*hip]
+ }
+ eject(){
+  const h=this.now,port=h?.meta.port
+  if(!port)return
+  const b=this.brass.find(b=>b.ttl<=0);if(!b)return
+  h.root.updateMatrixWorld();b.m.position.copy(h.root.localToWorld(P(...port)));b.m.rotation.set(1.4,rand(),rand());b.ttl=.7;b.spin=9+rand()*16
+  b.v.set(.75+rand()*.5,.75+rand()*.45,.12+rand()*.3);b.m.visible=true;b.m.scale.setScalar(h.meta.kind==='shell'?2.1:h.meta.kind==='pistol'?.75:1)
+ }
+ inspect(){if(this.look>this.span-.6&&!this.busy&&!this.pull&&this.hurl>.6)this.look=0}
+ toss(){this.hurl=0;this.pull=0}
+ // Blade and handle positions of a butterfly knife. fold closes it, whip swings the loose handle.
+ flip(h,fold,whip){const {blade,swing}=h.a.parts;around(blade,P(1.1,.6),X,-fold);around(swing,P(-1.1,.6),X,fold+whip);h.loose=true}
+ // Working a butterfly knife one-handed. n counts flicks: a whole number is open, half way between is shut.
+ // One handle stays in the hand. The other swings the blade over the top, then falls behind it, or back again.
+ // The fingers open to let it past in front, and the thumb lifts as it goes by behind.
+ balisong(h,n,at,rot,k=1){
+  if(!h.flips){const F=h.a.size;h.flips={grip:poseOf('grasp',F),both:poseOf('handle',{F:4.4}),wide:poseOf('handle',{shut:0}),lift:poseOf('handle',{lift:1}),hold:poseOf('handle')};h.extra.live=live(h.flips.grip,1);h.root.add(h.extra.live);dress(h.extra.live,h.gloves)}
+  const u=1-Math.abs(((n%1)+1)%1*2-1),shut=clamp(u,0,1),p=1-shut,f=h.flips
+  // p runs from shut to open. Each half speeds up and stops hard, like something with weight.
+  const rush=t=>{t=clamp(t,0,1);return t*t*(2.6-1.6*t)},a=rush((p-.08)/.4),b=rush((p-.54)/.4)
+  this.flip(h,Math.PI*(1-a),Math.PI*(a+b))
+  const keys=[[0,f.both],[.1,f.wide],[.46,f.wide],[.56,f.lift],[.9,f.lift],[1,f.grip]];let j=1;while(j<keys.length-1&&p>keys[j][0])j++
+  flexed(h.extra.live,mixPose(keys[j-1][1],keys[j][1],smooth((p-keys[j-1][0])/(keys[j][0]-keys[j-1][0]))))
+  // The wrist throws it: over with the blade, back with the handle.
+  const flick=Math.sin(Math.PI*clamp((p-.02)/.5,0,1)),back=Math.sin(Math.PI*clamp((p-.5)/.5,0,1));rot.x+=(-.34*flick+.3*back)*k;rot.z+=(.12*flick-.16*back)*k;at.y+=(.012*flick-.008*back)*k;at.z-=.012*(flick+back)*k
+  return [h.extra.live,P(0,-5),[0,0,0]]
+ }
+ // Everything the hands and weapon do while inspecting. i is the time into it.
+ // Common skins get a look at both sides, better ones are tossed and spun, and the best float.
+ flourish(h,tier,i,dur,at,rot,long){
+  const {meta}=h,knife=meta.kind==='knife',grip=P(meta.grip[0],meta.grip[1]),c=h.a.middle,out={};h.loose=true
+  const free=(a,q,to,k=1)=>{a.root.quaternion.copy(q);a.root.position.copy(c).lerp(to,k).sub(c.clone().applyQuaternion(q))}
+  const turn=(x,y,z,order='YXZ')=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,order))
+  if(tier>2){
+   const top=tier===4,k=bump(i,.12,.95,dur-1,dur-.25),s=smooth((i-.45)/(dur-1.05)),turns=knife?top?4:3:top?2:1,yaw=TAU*turns*s+Math.sin(2*TAU*turns*s)*(knife?.36:top?.24:.4)
+   at.lerp(V(0,-.17,long?-.74:knife?-.42:-.5),k);rot.multiplyScalar(1-k);rot.x+=.1*k
+   const roll=.16*Math.sin(i*1.5)*k+(top?TAU*ease(i,dur*.44,dur*.6):0),q=knife?turn(.35*k*Math.sin(i*1.2),yaw,.5*k+(top?TAU*ease(i,dur*.4,dur*.56):0)):turn(.1*Math.sin(i*1.1)*k,yaw,roll)
+   const to=V(0,.135+.012*Math.sin(i*2.3),long?.05:0),e=bump(i,1.15,1.9,dur-2.2,dur-1.45)*(top?1:.72)
+   if(knife){
+    if(meta.model==='karambit')q.multiply(turn(-TAU*(top?5:3)*ease(i,.9,dur-1.1),0,0))
+    else if(meta.model==='butterfly'){const u=clamp((i-.9)/(dur-2.1),0,1),n=top?4:3;this.flip(h,Math.PI*(.5-.5*Math.cos(TAU*n*u)),TAU*n*ease(u,0,1))}
+    else q.multiply(turn(-TAU*(top?3:2)*ease(i,1.1,dur-1.3),0,0))
+   }
+   h.guns.forEach((a,n)=>free(a,n?turn(0,-yaw,-roll):q,h.other?n?to.clone().add(V(.055,.035,0)):to.clone().add(V(.115,-.03,0)):to,k))
+   // Parts drift apart in the middle and lock back in at the end.
+   out.late=()=>{for(const a of h.guns)for(const [n,p] of Object.entries(a.parts)){
+    if(e<.002||knife||['body','trigger','hammer','shell'].includes(n))continue
+    const m=meta.mag?.out||[0,-1,0],d=n==='mag'?P(m[0],m[1],m[2]||0).multiplyScalar(100).normalize().multiplyScalar(long?.085:.06):n==='slide'||n==='lid'?V(0,.045,.012):n==='pump'||n==='fore'?V(0,-.05,-.03):V(.055,.02,.02)
+    p.position.addScaledVector(d,e*(1+.08*Math.sin(i*3+d.y*40)))
+   }}
+   const w=clamp(k*1.35,0,1),lift=.012*Math.sin(i*2.3+.6)
+   if(k>.1){out.right=[this.spare(h,'open',1),grip.clone().lerp(V(.135,-.055+lift,long?.12:.06),w),[.25,.12,-.3]];out.left=[this.spare(h,'open',-1),(h.home||grip).clone().lerp(V(-.135,-.055-lift,long?.12:.06),w),[.25,-.12,.3]]}
+   out.aura={k,q:clamp((i-(dur-1.05))/.6,0,1),at:to,top,size:long?.36:knife?.17:.2,i}
+   return out
+  }
+  if(knife){
+   const a=bump(i,0,.42,dur-.55,dur-.05),swap=i>.34&&i<dur-.5;at.lerp(V(.045,-.045,-.36),a);rot.y+=.72*a;rot.z-=.12*a;rot.x+=.35*a
+   if(meta.model==='karambit'){
+    // Kept in the fist: one side of the blade, a turn of the wrist, then the other side.
+    const m=dur*.46,b=bump(i,m,m+.5,dur-.75,dur-.2),tilt=.05*Math.sin(i*2.4)*a
+    rot.y-=2.05*b;rot.z+=.3*a-.5*b+tilt;rot.x+=.22*b+tilt;at.x+=.012*b;at.y+=.01*b
+   }else if(meta.model==='butterfly'){
+    // Shut, a beat, open again, once or more for better finishes. Then both sides of the blade.
+    const n=tier+1,beat=1.42,t=clamp(i-.42,0,n*beat)/beat,j=Math.min(n-1,Math.floor(t)),f=t-j,shown=.42+n*beat,b=bump(i,shown+.05,shown+.4,dur-.75,dur-.2)
+    at.y+=.022*a;rot.y-=2.15*b;rot.z-=.3*b;rot.x+=.25*b
+    if(i>.36&&i<shown+.04)out.right=this.balisong(h,j+.5*ease(f,0,.43)+.5*clamp((f-.5)/.48,0,1),at,rot,a)
+   }else{
+    const n=tier+1,g=(dur-1.3)/n,j=clamp(Math.floor((i-.75)/g),0,n-1),f=clamp((i-.75-j*g)/(g*.72),0,1),up=4*f*(1-f)
+    rot.y-=1.5*bump(i,.42,.55,.62,.75);free(h.a,turn(-TAU*(1+(j&1))*smooth(f),0,0),c.clone().add(V(0,.15*up,0)))
+    if(f>.1&&f<.9)out.right=[this.spare(h,'open',1),P(-1,-9.5),[.2,0,-.2]]
+   }
+   return out
+  }
+  // Guns: the left side, then the right, then tosses for the better finishes.
+  const a=bump(i,0,.55,1.4,1.95),b=bump(i,1.4,1.95,tier?2.5:3,tier?3:3.55),z=tier?ease(i,2.6,3)*(1-ease(i,dur-.4,dur)):0
+  at.lerp(V(long?.02:.01,long?-.055:-.03,long?-.45:-.3),Math.max(a,b,z*.8));rot.y+=(long?.95:1.15)*a-.95*b+.5*z;rot.z+=.32*a-.4*b;rot.x+=.16*(a+b)+.05*z
+  out.hide=bump(i,0,.45,dur-.55,dur-.05)
+  if(tier){
+   const n=tier,g=(dur-3.05)/n,j=clamp(Math.floor((i-2.95)/g),0,n-1),f=clamp((i-2.95-j*g)/(g*.82),0,1),up=4*f*(1-f),spin=TAU*smooth(f)
+   if(f>0&&f<1){
+    const q=j?long?turn(0,spin,0):turn(-spin*2,0,0):long?turn(0,0,spin):turn(-spin,0,0)
+    for(const w of h.guns)free(w,q,c.clone().add(V(0,(long?.1:.13)*up,0)))
+    if(f>.08&&f<.92){out.right=[this.spare(h,'open',1),grip.clone().add(V(0,-.025-.03*up,0)),[.15,0,-.15]];if(long){out.left=[this.spare(h,'open',-1),h.home.clone().add(V(0,-.05-.03*up,0)),[.15,0,.15]];out.hide=0}}
+   }
+  }
+  return out
+ }
+ // Draws the glow for a floating weapon, or hides it.
+ shine(h,skin,o){
+  const g=this.aura;g.visible=!!o&&o.k>.01;if(!g.visible)return
+  const color=SKINS[skin].colors[1],{k,q,top,i}=o;g.position.copy(h.root.localToWorld(o.at.clone()));g.scale.setScalar(o.size)
+  for(const m of [this.ringMat,this.burstMat,this.moteMat,this.haloMat])m.color.set(color)
+  this.ringMat.opacity=.85*k;this.moteMat.opacity=.95*k;this.haloMat.opacity=.2*k*(1+.25*Math.sin(i*4));this.halo.scale.setScalar(3.4);this.halo.position.z=-.5
+  this.rings.forEach((r,n)=>{r.visible=top||!n;r.rotation.set(1.25+n*.7+.25*Math.sin(i*.8+n),i*(n%2?-1.1:.9),i*.5);r.scale.setScalar((1-.13*n)*(.4+.6*k))})
+  for(const m of this.motes){const u=m.userData,a=u.a+i*u.s,r=u.r*(1.5-.5*k);m.position.set(Math.cos(a)*r,Math.sin(i*u.s*.8+u.a)*.35+u.h*.4,Math.sin(a)*r*.7);m.scale.setScalar(.055*u.z*(1+.4*Math.sin(i*5+u.a)))}
+  this.burst.visible=q>0&&q<1;this.burst.scale.setScalar(.3+q*1.7);this.burstMat.opacity=(1-q)*.8
+  this.light.color.set(color);this.light.intensity=.9*k;this.light.position.copy(g.position).add(V(0,.05,.2))
+ }
+ // Weapons that are put away leave the scene, so they cost nothing.
+ show(h){if(this.shown===h)return;this.shown?.root.removeFromParent();if(h)this.scene.add(h.root);this.shown=h}
+ draw(me,dt,o){
+  const id=me.gun,g=GUNS[id],model=modelOf(me.skin),h=this.get(id,model),{meta}=h,slot=g.slot
+  const nade=meta.kind==='nade';this.hurl+=dt;this.pull=nade&&me.pin?Math.max(this.pull+dt,me.pin):0
+  if(this.now!==h||this.who!==me.id||nade&&this.empties&&me.bag[5]?.ammo){this.empties=false;this.now=h;this.who=me.id;this.age=0;this.since=9;this.look=9;this.pose=0;this.kick=0}
+  this.age+=dt;this.since+=dt;this.look+=dt;this.flash-=dt
+  if(me.reload||me.zoom||me.use||me.pin)this.look=9
+  this.clothe(h,me.gloves||'')
+  if(meta.kind==='empty'){this.show(h);this.busy=false;this.weight(me,dt,1);this.bareHands(h,me,dt,o);this.shells(dt);return}
+  if(h.loose){for(const a of h.guns){a.root.position.set(0,0,0);a.root.quaternion.identity();for(const p of Object.values(a.parts)){p.position.set(0,0,0);p.quaternion.identity()}}h.loose=false}
+  this.show(h);for(const a of h.guns)wear(a,me.skin||'')
+  const t=me.reload?1-me.reload/g.reload:0,ammo=me.bag[slot]?.ammo??1
+  this.busy=!!me.reload
+  // The magazine only refills when the reload ends, so this holds throughout it.
+  if(me.reload)this.empty=ammo===0
+  this.pose+=((me.reload&&(g.shells||t<.86)?1:0)-this.pose)*(1-Math.exp(-13*dt))
+  const ads=me.zoom&&!me.reload&&slot<3&&!meta.twin;this.aim+=((ads?1:0)-this.aim)*(1-Math.exp(-22*dt))
+  this.kick*=Math.exp(-13*dt)
+  const k=this.kick,p=this.pose,aim=this.aim,hip=1-aim,long=slot===1,root=h.root,amp=o.amp*hip,use=me.use?.92:0,raise=1-smooth(this.age/.42)
+  // Where the weapon sits.
+  const at=long?V(.085,-.111,-.285):V(.064,-.092,-.445)
+  if(meta.kind==='knife')at.set(.115,-.1,-.36)
+  if(meta.twin)at.set(.1,-.098,-.36)
+  if(nade)at.set(.12,-.12,-.36)
+  if(g.speed<200)at.y-=.02
+  at.lerp(V(0,-(meta.sight||0)/100-.0015,long?-.24:-.42),aim)
+  at.x+=.006*amp*Math.cos(o.bob)-use*.04;at.y+=.005*amp*Math.sin(o.bob*2)+.0016*hip*Math.cos(o.clock*2.2)-use*.1-.24*raise
+  at.z+=k*(long?.03:.022);at.y+=k*hip*.004
+  const rot=V(k*(long?.035:.11)*(1-aim*.55)+use*.28-raise*.75+.015*hip,.055*hip+(meta.kind==='knife'?.15:0),-use*.78-.01*amp*Math.sin(o.bob)-raise*.25)
+  at.add(V(long?-.035:-.03,long?.035:.045,long?0:.03).multiplyScalar(p));rot.x+=p*(long?.16:.3);rot.y+=p*(long?.2:.22);rot.z-=p*(long?.42:.3)
+  const [sx,sy,drop]=this.weight(me,dt,hip);at.x-=sx*.0022;at.y+=drop*.45-sy*.0016;rot.y+=sx*.0065;rot.z+=sx*.006;rot.x-=sy*.0055+drop*.5
+  // Shared hand anchors.
+  const grip=meta.grip?P(meta.grip[0],meta.grip[1]):P(0,-5),home=h.home?.clone()||grip.clone(),pouch=V(-.16,-.36,-.06)
+  let right=grip.clone(),left=home.clone(),grab=false,handTurn=null,rack=0,turn=0
+  const parts=h.a.parts,rk=meta.rack,shotT=this.since/g.delay
+  if(meta.kind==='knife'){
+   const s=this.since,len=this.heavy?.62:.36,q=s/len,hit=q<1?Math.sin(Math.PI*Math.min(1,q*1.12)):0
+   rot.x-=.75;rot.z+=.42
+   if(this.heavy){at.z-=.17*hit;at.x-=.07*hit;at.y+=.03*hit;rot.x-=.65*hit}
+   else{const w=this.swing;at.x-=.17*hit+.02*w*hit;at.z-=.09*hit;at.y+=w*.05*Math.cos(Math.PI*Math.min(q,1))*(q<1?1:0);rot.z+=1.15*hit;rot.y+=w*.5*hit}
+  }
+  if(nade){
+   // Pin out with the left hand, wind up, then the throw itself.
+   const p=this.pull,go=this.hurl<.55?this.hurl/.55:1,mid=bump(p,0,.14,.26,.42),up=ease(p,.26,.48),low=me.low
+   this.empties=!ammo;h.a.root.visible=!(this.hurl<.6&&go>.12)&&ammo>0
+   rot.x-=.15;at.lerp(V(.035,-.085,-.33),mid);const back=low?V(.13,-.2,-.36):V(.18,-.005,-.31)
+   if(go<1){at.copy(track(go,low?[[0,back],[.3,V(.07,-.09,-.52)],[1,V(.14,-.5,-.4)]]:[[0,back],[.22,V(.03,.0,-.56)],[.5,V(-.03,-.17,-.5)],[1,V(.05,-.55,-.4)]]));rot.x+=low?.5*Math.sin(go*3):.6-1.7*ease(go,0,.4)}
+   else{at.lerp(back,up);rot.x+=(low?-.5:.75)*up}
+   const ringAt=P(-1.6,4.6).add(V(-.005,-.045,.01));left=p?track(p,[[0,V(-.2,-.3,.05)],[.13,ringAt],[.2,ringAt],[.4,V(-.3,-.2,.06)]]):V(-.3,-.42,.06)
+   h.a.parts.pin.visible=p<.4;h.a.parts.pin.position.copy(p>.2?left.clone().sub(ringAt):ZERO)
+  }
+  // Inspecting. See flourish. Drawing a karambit or butterfly knife gets a quick spin too.
+  const skin=SKINS[me.skin],tier=skin&&!skin.plain?skin.tier:0,dur=this.span=SHOW[tier],i=this.look<dur&&!nade?this.look:0
+  let show=null
+  if(i){show=this.flourish(h,tier,i,dur,at,rot,long);if(show.hide)left.lerp(pouch,show.hide)}
+  else if(meta.kind==='knife'&&this.age<.8){
+   if(meta.model==='karambit'&&tier>2){h.loose=true;around(h.a.root,P(1.2,-10.9),X,TAU*(ease(this.age,.12,.62)-1));if(this.age<.6)show={right:[this.spare(h,'point',1),P(1.2,-10.9),[0,0,0]]}}
+   if(meta.model==='butterfly'&&this.age<.76)show={right:this.balisong(h,.5+.5*clamp((this.age-.12)/.6,0,1),at,rot,1)}
+  }
+  for(const [n,a] of h.guns.entries()){
+   const {parts}=a
+   if(parts.mag&&meta.kind!=='revolver'){parts.mag.position.set(0,0,0);parts.mag.quaternion.identity()}
+   // Bolt or slide travel while firing. An empty pistol locks open until it is racked.
+   const back=clamp(1-Math.abs(this.since-.035)/.045,0,1)
+   if(meta.cycle&&parts[meta.cycle[0]])parts[meta.cycle[0]].position.z=back*meta.cycle[1]/100
+   if(meta.kind==='pistol'){
+    const lock=ammo===0&&(!me.reload||t<.85)?1-ease(t,.8,.85):0
+    parts.slide.position.z=Math.max(back*(!meta.twin||(this.swing>0)===!n?1:0),lock)*rk.travel/100
+   }
+   if(parts.trigger)parts.trigger.rotation.x=0,parts.trigger.position.z=.004*clamp(1-this.since/.12,0,1)
+   if(parts.hammer)around(parts.hammer,P(-1.8,-.6),X,-.7*clamp(1-this.since/.06,0,1)+(meta.kind==='revolver'?0:.35))
+  }
+  if(meta.twin)h.other.position.y=0
+  if(t&&h.feed){
+   const belt=meta.kind==='belt',pull=this.empty||belt
+   const move=transfer(h.feed,t,g.reload,pull&&(rk?.pump||rk?.at[2]>1.8))
+   // Both hand and magazine follow the same rigid transform, even on a rocking AK.
+   for(const a of h.guns){
+    a.parts.mag.position.copy(move.offset)
+    a.parts.mag.quaternion.copy(move.twist)
+   }
+   if(meta.twin){
+    // Both hands are occupied. Lower the pistols to the spare magazines on the belt.
+    const dip=bump(t,.225,.38,.518,.655)
+    at.y-=.184*dip;rot.x+=.28*dip;rot.z+=.34*dip
+    h.other.position.y=-.074*bump(t,.265,.39,.55,.655)
+   }else{
+    grab=true;left=move.hand;handTurn=move.rotation
+    h.leftGrab.blend(move.k,move.curl)
+   }
+   if(pull&&rk){
+    rack=bump(t,.775,.83,.835,.865)
+    if(rk.part==='bolt'){
+     rack=bump(t,.76,.82,.86,.9);turn=bump(t,.7,.75,.91,.95)
+     right=track(t,[[.706,grip],[.756,P(...rk.at)],[.95,P(...rk.at)],[1,grip]])
+    }else if(rk.pump){
+     left.z+=rack*rk.travel/100
+    }else if(!meta.twin&&t>.674&&t<.984){
+     const handle=P(...rk.at),far=handle.x>.018,side=far?1:-1
+     const k=bump(t,far?.716:.674,.775,.865,.984),arc=4*k*(1-k)
+     // Approach from the side the lever is on. A slide is already locked back.
+     handle.z+=(meta.kind==='pistol'?1-ease(t,.8,.85):rack)*rk.travel/100
+     handle.x=side*Math.max(.027,Math.abs(handle.x)+.006)
+     if(far){
+      right.lerp(handle,k);right.x+=.073*arc
+      if(k>.47)show={right:[this.spare(h,'pinch',1),right,[-.19,0,.12]]}
+     }else{
+      left.lerp(handle,k);left.x-=.096*arc
+      if(k>.47)show={left:[this.spare(h,'pinch',-1),left,[-.14,0,-.12]]}
+     }
+    }
+   }
+   if(belt){const lid=bump(t,.07,.14,.71,.75);around(parts.lid,P(...meta.lid),X,.72*lid);at.z-=.12*lid;at.y-=.03*lid}
+   // A handle at the back of the weapon is pulled at arm's length, clear of the camera.
+   if(pull&&rk?.at[0]<0&&meta.kind==='mag'&&rk.part==='charge'){const b=bump(t,.68,.77,.87,.97);at.z-=.19*b;at.x-=.03*b;at.y-=.012*b}
+   const lift=bump(t,.04,.18,.615,.855),seat=bump(t,.6,.625,.63,.68)
+   at.y+=.012*seat+.026*lift;rot.x+=.05*seat-.046*lift
+   rot.z-=.094*lift;at.z-=.04*lift
+   if(meta.top){rot.z+=p*.5;at.z-=.13*p;at.y-=.03*p}
+  }else if(parts.lid)parts.lid.quaternion.identity(),parts.lid.position.set(0,0,0)
+  if(meta.kind==='shell'){
+   const port=P(...meta.shell),under=port.clone().add(V(0,-.031,.014)),inside=port.clone().add(V(0,-.007,-.04))
+   parts.shell.visible=!!t&&t<.72
+   if(t){
+    const shell=track(t,[[0,pouch],[.29,V(-.083,-.149,-.071)],[.51,under],[.72,inside]])
+    grab=true;parts.shell.position.copy(shell)
+    // Hold the brass end and let go before the rim disappears into the port.
+    left=shell.clone().add(V(-.006,-.011,.009))
+    if(t>.65)left=track(t,[[.65,left],[.79,V(-.06,-.122,-.04)],[1,pouch]])
+    rot.x+=p*.1
+   }
+  }
+  if(meta.kind==='revolver'){
+   const open=bump(t,.1,.18,.73,.79);around(parts.mag,P(0,-2.6,-.9),Z,1.55*open)
+   if(t){const cyl=P(6,-1,-4.4);rot.x+=.75*bump(t,.17,.28,.36,.48)-.3*bump(t,.42,.52,.72,.8);left=track(t,[[.04,home],[.13,cyl],[.3,cyl],[.42,pouch],[.6,cyl],[.78,cyl],[.92,home]]);grab=t<.85}
+   else parts.mag.children.length&&around(parts.mag,P(0,-.4),Z,clamp(this.since/.16,0,1)*Math.PI/4)
+  }
+  // Pumps and bolts are worked between shots, never while still aiming down the barrel.
+  if(this.since<g.delay*1.05&&!t&&rk){
+   if(rk.pump){const b=bump(shotT,.28,.44,.5,.66);rack=b;if(b>.96&&!this.spent)this.eject(),this.spent=true;rot.x+=.05*b;rot.z-=.06*b}
+   else if(g.bolt){
+    const q=clamp(this.since/1.05,0,1);turn=bump(q,.24,.34,.72,.82);rack=bump(q,.36,.5,.54,.7);right=track(q,[[.08,grip],[.22,P(...rk.at)],[.84,P(...rk.at)],[1,grip]])
+    if(rack>.96&&!this.spent)this.eject(),this.spent=true
+    rot.z-=.12*turn;rot.x+=.03*rack
+   }
+  }else this.spent=false
+  if(this.since<.1)this.spent=false
+  if(rk&&!(meta.kind==='pistol')&&parts[rk.part]&&(rack||turn||rk.part!==meta.cycle?.[0])){
+   const o=parts[rk.part];o.position.set(0,0,0);o.quaternion.identity()
+   if(rk.turn){around(o,P(0,rk.turn[0]),Z,-rk.turn[1]*turn,V(0,0,rack*rk.travel/100))
+    if(right.distanceTo(grip)>.01){const m=P(...rk.at).sub(P(0,rk.turn[0])).applyAxisAngle(Z,-rk.turn[1]*turn).add(P(0,rk.turn[0]));m.z+=rack*rk.travel/100;const w=clamp(1-right.distanceTo(P(...rk.at))/grip.distanceTo(P(...rk.at)),0,1)
+     right=grip.clone().lerp(m.add(t?V(.006,0,0):V(-.01,-.005,.02)),w)
+     if(t){
+      right.x+=.075*4*w*(1-w)
+      if(w>.5)show={right:[this.spare(h,'pinch',1),right,[-.19,0,.12]]}
+     }
+    }
+   }else o.position.z=rack*rk.travel/100
+   if(rk.pump&&!t)left.z+=rack*rk.travel/100
+  }else if(rack&&parts[rk.part])parts[rk.part].position.z=rack*rk.travel/100
+  root.position.copy(at);root.rotation.set(rot.x,rot.y,rot.z)
+  show?.late?.()
+  const hands=[h.left,h.right];h.right.position.copy(right);h.right.rotation.set(meta.kind==='knife'?0:(meta.grip[2]||0),0,0)
+  if(nade){h.left.position.copy(left);h.left.rotation.set(.3,0,-.5)}
+  else if(h.left&&!meta.twin){
+   h.left.position.copy(left);h.leftGrab.position.copy(left);h.left.visible=!grab;h.leftGrab.visible=grab
+   h.left.rotation.x=meta.hold[2]==='wrap'?meta.grip[2]||0:0
+   if(handTurn)h.leftGrab.quaternion.copy(handTurn)
+   else h.leftGrab.rotation.set(meta.kind==='shell'?.1:0,0,0)
+  }
+  if(meta.twin)h.left.position.copy(grip),h.left.rotation.x=meta.grip[2],h.flash.position.copy(P(...meta.muzzle)).add(this.swing>0?ZERO:h.other.position)
+  // Inspect poses swap in hands of their own.
+  for(const o of Object.values(h.extra))o.visible=false
+  h.right.visible=!show?.right;if(show?.left&&h.left)h.left.visible=h.leftGrab.visible=false;else if(meta.twin)h.left.visible=!show?.right
+  if(grab&&h.leftGrab)hands[0]=h.leftGrab
+  for(const [n,o] of [[0,show?.left],[1,show?.right]])if(o){const [m,p,r]=o;m.visible=true;m.position.copy(p);m.rotation.set(...r);hands[n]=m}
+  this.sleeve(h,hands,me.team)
+  h.flash.visible=this.flash>0&&!g.quiet;h.flash.rotation.z=rand()*6.28
+  this.light.color.set(0xff9631);this.light.intensity=this.flash>0?1.1:0;this.light.position.set(.03,-.05,-.9);this.shine(h,me.skin,show?.aura)
+  this.shells(dt)
+ }
+ shells(dt){
+  for(const p of this.puffs)if(p.m.visible){p.t+=dt;const k=p.t/.55;if(k>=1){p.m.visible=false;continue}p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(.035+.13*k);p.m.material.opacity=.16*p.k*(1-k)*Math.min(1,k*8)}
+  for(const b of this.brass)if(b.ttl>0){
+   b.ttl-=dt;b.v.y-=5.2*dt;b.m.position.addScaledVector(b.v,dt);b.m.rotation.x+=b.spin*dt;b.m.rotation.z+=b.spin*.6*dt;b.m.visible=b.ttl>0
+  }
+ }
+}

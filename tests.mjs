@@ -1,0 +1,590 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync,readdirSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {Match,route} from './match.mjs'
+import {Lockers} from './locker.mjs'
+import {CASES,SKINS,TIERS,roll} from './public/skins.mjs'
+import {walk,clear,blockRay} from './public/sim.mjs'
+import {GUNS,DEFAULTS,GROUPS,allowed,validSlots,newGun} from './public/weapons.mjs'
+import {weapon} from './public/arsenal.mjs'
+import {fit,poseOf,transfer} from './public/guns.mjs'
+import {MAPS} from './public/maps.mjs'
+import {spawn} from 'node:child_process'
+import {createRequire} from 'node:module'
+import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
+import {readLink,songUrl,validSong} from './public/songs.mjs'
+import {CLIMATE,climate,validAir,EVENT} from './public/climate.mjs'
+import {shot,shots,make,MOVES,RATE} from './public/gunfire.mjs'
+import {changes,Unpacker,Playback,Trigger,bindable,keyName,earshot,footfall} from './public/net.mjs'
+import {Jukebox} from './jukebox.mjs'
+import {Viewmodel} from './public/viewmodel.mjs'
+import {World} from './public/world.mjs'
+import {CROSS,cleanCross,crossCode,readCode} from './public/crosshair.mjs'
+
+function ticks(m,n,p=null,overrides={}){
+ for(let i=0;i<n;i++){
+  if(p){
+   p.lastInput=m.time
+   p.q.push({keys:0,shoot:false,use:false,zoom:false,yaw:0,pitch:0,seq:p.seq+1,...overrides})
+  }
+  m.tick()
+ }
+}
+function pair(){
+ let m=new Match('duel'),a=m.join('Alpha',0),b=m.join('Beta',1)
+ return {m,a,b}
+}
+test('Duel waits indefinitely, caps each team at one human and never substitutes bots',()=>{
+ let m=new Match('duel'),a=m.join('A',-1)
+ ticks(m,7200)
+ assert.equal(m.phase,'wait');assert.equal(m.people.length,1)
+ assert.equal(m.join('B',0),null)
+ let b=m.join('B',-1);assert.ok(b);assert.equal(m.phase,'buy');assert.equal(m.join('C',-1),null)
+ ticks(m,730);assert.equal(m.phase,'live')
+ m.leave(b);ticks(m,1000)
+ assert.equal(m.phase,'wait');assert.deepEqual(m.people,[a]);assert.equal(a.bot,false)
+ m.join('New rival',1);assert.equal(m.phase,'buy');assert.equal(m.number,1)
+ assert.ok(m.people.every(p=>!p.bot))
+})
+test('Human teams stay bot-free, allow ten players, and reset when empty',()=>{
+ let m=new Match('squad')
+ for(let i=0;i<10;i++)assert.ok(m.join('Player '+i,-1))
+ assert.equal(m.join('Overflow',1),null);assert.deepEqual(m.info().counts,[5,5])
+ for(let p of [...m.people])m.leave(p)
+ assert.equal(m.phase,'idle');assert.equal(m.people.length,0)
+})
+test('Only Bot Match backfills open and vacated slots',()=>{
+ let m=new Match('bots')
+ let p=m.join('A',1);assert.equal(m.people.filter(q=>q.bot).length,9)
+ let q=m.join('B',0);assert.equal(m.people.length,10);assert.equal(m.humans.length,2)
+ m.leave(q);assert.equal(m.people.length,10);assert.ok(q.bot)
+ ticks(m,790);assert.ok(m.people.some(q=>q.bot&&Math.abs(q.z)<22))
+ m.leave(p);assert.equal(m.phase,'idle');assert.equal(m.people.length,0)
+})
+test('Inventory, cash, buy freeze, firing, reloading and switching',()=>{
+ let {m,a}=pair()
+ m.buy(a,'ak47');m.buy(a,'smoke');m.buy(a,'armor');m.buy(a,'ak47')
+ assert.equal(a.armor,100);assert.equal(a.cash,4200-2700-300-650);assert.equal(a.nades.smoke,1)
+ ticks(m,100,a,{keys:1,shoot:true})
+ assert.equal(a.z,24.6);assert.equal(a.bag[1].ammo,30)
+ ticks(m,630,a);m.buy(a,'p250');assert.equal(a.bag[2].id,'glock')
+ ticks(m,1,a,{shoot:true});assert.equal(a.bag[1].ammo,29)
+ m.action(a,'reload');ticks(m,148,a)
+ assert.equal(a.bag[1].res,89);assert.equal(a.bag[1].ammo,30)
+ m.action(a,2);assert.equal(a.gun,'glock')
+})
+// Pulls the pin, holds, lets go and waits until the hand is free again.
+function lob(m,p,id,o={}){
+ m.action(p,{frag:6,flash:7,smoke:8}[id]);assert.equal(p.gun,id);ticks(m,24,p,o);ticks(m,30,p,{shoot:true,...o});ticks(m,1,p,o)
+}
+test('Grenades are drawn, cooked, thrown and run out',()=>{
+ const {m,a}=pair();a.cash=9000;m.buy(a,'ak47')
+ for(const id of ['smoke','smoke','flash','flash','flash','frag','frag'])m.buy(a,id)
+ assert.deepEqual(a.nades,{frag:1,flash:2,smoke:1});assert.equal(a.cash,9000-2700-300-400-300)
+ ticks(m,725);m.action(a,5);assert.equal(a.gun,'frag');m.action(a,5);assert.equal(a.gun,'flash');m.action(a,1);assert.equal(a.gun,'ak47');assert.equal(a.bag[5],undefined)
+ lob(m,a,'smoke');assert.equal(m.nades.length,1);assert.equal(a.nades.smoke,0)
+ ticks(m,40,a);assert.equal(a.gun,'ak47','back to the rifle');m.action(a,8);assert.equal(a.gun,'ak47','none left')
+ ticks(m,260,a);assert.equal(m.nades.length,0);assert.equal(m.smokes.length,1);assert.ok(Math.hypot(m.smokes[0].x-a.x,m.smokes[0].z-a.z)>4)
+ ticks(m,730,a);assert.equal(m.smokes.length,0)
+ // Letting go early still waits for the pin, and switching away puts it back.
+ m.action(a,7);ticks(m,24,a);ticks(m,3,a,{shoot:true});ticks(m,5,a);assert.equal(m.nades.length,0);ticks(m,25,a);assert.equal(m.nades.length,1)
+ ticks(m,40,a);assert.equal(a.gun,'flash');ticks(m,24,a);ticks(m,10,a,{shoot:true});m.action(a,1);ticks(m,40,a);assert.equal(a.nades.flash,1)
+})
+test('Grenades stay inside every map and always go off',()=>{
+ for(const id of Object.keys(MAPS))for(let i=0;i<24;i++){
+  const m=new Match('duel',id),a=m.join('A',0);m.join('B',1);ticks(m,725);a.nades.frag=1
+  lob(m,a,'frag',{yaw:i*.55,pitch:(i%5)*.3-.4})
+  for(let t=0;m.nades.length;t++){const n=m.nades[0];assert.ok(Math.abs(n.x)<=m.map.W&&Math.abs(n.z)<=m.map.D&&n.y>=0&&t<240,id+' '+JSON.stringify([n.x,n.y,n.z]));ticks(m,1,a)}
+ }
+})
+test('Blasts hurt by distance, stop at walls and spare teammates',()=>{
+ const go=(set,kind='frag')=>{const x=pair();ticks(x.m,725);const {m,a,b}=x;Object.assign(a,{x:0,z:24});Object.assign(b,{x:0,z:21,yaw:Math.PI});set?.(x);m.burst({kind,by:a,x:0,y:.1,z:20,...x.at});return x}
+ const near=go().b.hp;assert.ok(near<40);assert.ok(go(({b})=>{b.z=15}).b.hp>near);assert.ok(go(({b})=>{b.armor=100}).b.hp>near)
+ assert.equal(go(({b})=>{b.x=9;b.z=5.5}).b.hp,100,'through a wall')
+ const own=go(({a})=>{a.z=20.6}).a;assert.ok(own.hp<60)
+ const kill=go(({b})=>{b.hp=20});assert.equal(kill.b.alive,false);assert.equal(kill.a.k,1);assert.equal(kill.m.events.findLast(e=>e.kind==='hit').kill,true)
+ const s=new Match('squad'),p=s.join('A',0),q=s.join('B',0);s.join('C',1);ticks(s,725);q.x=1;q.z=21;s.burst({kind:'frag',by:p,x:0,y:.1,z:20});assert.equal(q.hp,100)
+})
+test('Flashbangs blind by angle, distance and cover, then wear off',()=>{
+ const blind=(yaw,z=16,x=0)=>{const {m,b}=pair();ticks(m,725);Object.assign(b,{x,z,yaw});m.burst({kind:'flash',by:b,x:0,y:1.4,z:20});return b.blind}
+ const front=blind(Math.PI);assert.ok(front>3);assert.ok(blind(0)<front*.25);assert.equal(blind(Math.PI,5.5,9),0)
+ const {m,b}=pair();ticks(m,725);b.blind=1;ticks(m,70);assert.equal(b.blind,0)
+})
+test('Cover stops shots, head damage works, deaths and kills score once',()=>{
+ const {m,a,b}=pair();m.buy(a,'ak47');ticks(m,725)
+ ticks(m,1,a,{shoot:true});assert.equal(b.hp,100)
+ ticks(m,22,a);b.z=20;b.history=[]
+ ticks(m,1,a,{shoot:true})
+ assert.equal(b.hp,0);assert.equal(b.d,1);assert.equal(a.k,1)
+ assert.equal(m.phase,'over');assert.deepEqual(m.score,[1,0]);assert.equal(m.events.findLast(e=>e.kind==='shot').head,true)
+ ticks(m,430);assert.equal(m.phase,'buy');assert.equal(b.hp,100);assert.ok(b.alive)
+})
+test('Plant progress cancels on release and Wardens can defuse after a plant',()=>{
+ const {m,a,b}=pair();ticks(m,725);a.x=-17;a.z=-8
+ ticks(m,123,a,{use:true});ticks(m,1,a);assert.equal(a.use,0)
+ ticks(m,182,a,{use:true});assert.equal(m.phase,'armed');assert.equal(m.bomb.site,'A')
+ b.x=-16;b.z=-8;a.alive=false
+ ticks(m,302,b,{use:true});assert.equal(m.reason,'Charge defused');assert.equal(m.winner,1)
+})
+test('B detonation and unplanted timeout award opposite teams',()=>{
+ let {m,a}=pair();ticks(m,725);a.x=17;a.z=-8
+ ticks(m,183,a,{use:true});assert.equal(m.bomb.site,'B')
+ ticks(m,2100);assert.equal(m.winner,0);assert.equal(m.reason,'Charge detonated')
+ ticks(m,125+300+720+6000);assert.equal(m.winner,1);assert.equal(m.reason,'Time expired')
+})
+test('First to five resets the match for the next game',()=>{
+ let {m,a,b}=pair()
+ for(let i=0;i<5;i++){ticks(m,725);b.alive=false;m.tick();assert.equal(m.score[0],i+1);if(i<4)ticks(m,422)}
+ ticks(m,482)
+ assert.deepEqual(m.score,[0,0]);assert.equal(a.cash,4200);assert.equal(m.number,1)
+})
+test('Movement hits walls and jumping lands',()=>{
+ const {a}=pair()
+ for(let i=0;i<240;i++)walk(a,{keys:1,yaw:0},MAPS.relay)
+ assert.ok(Math.abs(a.z-13.75)<.001);assert.ok(clear(MAPS.relay,a,a,.34))
+ for(let i=0;i<10;i++)walk(a,{keys:64,yaw:0},MAPS.relay)
+ assert.ok(a.y>.3)
+ for(let i=0;i<120;i++)walk(a,{keys:0,yaw:0},MAPS.relay)
+ assert.equal(a.y,0);assert.ok(a.ground)
+})
+test('Held jump chains hops and releasing it ends the chain',()=>{
+ const {m,a}=pair();ticks(m,730)
+ let launches=0
+ for(let i=0;i<150;i++){
+  let grounded=a.ground
+  ticks(m,1,a,{keys:64})
+  if(grounded&&!a.ground)launches++
+ }
+ assert.equal(launches,4)
+ ticks(m,90,a)
+ assert.equal(a.ground,true)
+ assert.equal(a.y,0)
+})
+test('Rifle spray climbs, sweeps sideways and recovers',()=>{
+ let {m,a}=pair();m.buy(a,'ak47');ticks(m,725)
+ ticks(m,78,a,{shoot:true})
+ assert.ok(a.ry>.09&&a.rx<-.02&&a.spread>.01)
+ ticks(m,66,a,{shoot:true})
+ assert.ok(a.rx>.02)
+ ticks(m,40,a)
+ assert.deepEqual([a.rx,a.ry,a.spread,a.burst],[0,0,0,0])
+})
+test('Movement, crouching and air time change the shot cone',()=>{
+ let {m,a}=pair();ticks(m,725)
+ const read=keys=>{ticks(m,45,a,{keys:keys&~64});ticks(m,1,a,{keys});return m.snapshot().players[0].cone}
+ const still=read(0),duck=read(32),walk=read(17),run=read(1),air=read(65)
+ assert.ok(duck<still&&still<walk&&walk<run&&run<air)
+ ticks(m,90,a);assert.equal(read(0),still)
+})
+for(const map of Object.values(MAPS)){
+ const spawns=new Match('squad',map.id)
+ for(let i=0;i<10;i++)spawns.join('P'+i,i%2)
+ test(map.name+' has open spawns, reachable sites and no spawn to spawn sightlines',()=>{
+  for(const p of spawns.people){
+   assert.ok(clear(map,p,p,.4),'spawn '+p.id+' is blocked')
+   for(const g of [...map.sites,...map.posts]){
+    // The middle of a site may hold cover, so aim for open ground near it.
+    let spot=[[0,0],[2.6,0],[-2.6,0],[0,2.6],[0,-2.6],[3,3],[-3,-3]].map(([x,z])=>({x:g.x+x,z:g.z+z})).find(q=>clear(map,q,q,.45))
+    assert.ok(spot,'no open ground at '+g.x+','+g.z);assert.ok(route(map,p,spot).length,'no route to '+g.x+','+g.z)
+   }
+   for(const q of spawns.people)if(p.team<q.team)assert.ok(blockRay(map,{x:p.x,y:1.62,z:p.z},{x:q.x-p.x,y:0,z:q.z-p.z},1)<1,'spawn '+p.id+' sees '+q.id)
+  }
+  for(const post of map.posts)assert.ok(clear(map,post,post,.36),'post '+post.x+','+post.z+' is blocked')
+ })
+ test('Bots play full rounds on '+map.name,()=>{
+  const m=new Match('bots',map.id),me=m.join('Idle',1)
+  let plants=0,ends=0
+  for(let i=0;i<60*60*14;i++){
+   me.lastInput=m.time;m.tick()
+   for(const e of m.events.splice(0)){if(e.kind==='plant')plants++;if(e.kind==='end')ends++}
+   for(const p of m.people)assert.ok(Math.abs(p.x)<map.W&&Math.abs(p.z)<map.D&&p.y>=0)
+  }
+  assert.ok(ends>5,'rounds '+ends);assert.ok(plants>0,'nobody planted')
+ })
+}
+test('Stairs are walkable, low, and hold a planted charge',()=>{
+ const {m,a}=pair();m.choose('dreadhold');m.start();ticks(m,725)
+ a.x=3;a.z=-5.5
+ ticks(m,40,a,{keys:1});assert.equal(a.y,.4);assert.ok(a.ground)
+ // Sliding to a stop takes a moment, and planting starts after it.
+ ticks(m,40,a)
+ ticks(m,183,a,{use:true});assert.equal(m.phase,'armed');assert.equal(m.bomb.y,.4);assert.equal(m.bomb.site,'B')
+ ticks(m,40,a,{keys:2});assert.equal(a.y,0)
+})
+test('Rotation changes the map after a match, a picked map stays',()=>{
+ for(const [pick,same] of [['mix',false],['afterglow',true]]){
+  const {m,b}=pair();m.choose(pick);const before=m.mapId;m.start()
+  for(let i=0;i<5;i++){ticks(m,725);b.alive=false;m.tick();if(i<4)ticks(m,422)}
+  assert.equal(m.mapId,before);ticks(m,482);assert.equal(m.mapId===before,same)
+ }
+})
+test('Case odds total 100 and match what is rolled',()=>{
+ for(const [id,box] of Object.entries(CASES)){
+  assert.ok(Math.abs(box.odds.reduce((a,b)=>a+b)-100)<1e-9)
+  const n=60000,seen=[0,0,0,0,0]
+  for(let i=0;i<n;i++)seen[SKINS[roll(id)].tier]++
+  box.odds.forEach((p,i)=>assert.ok(Math.abs(seen[i]/n*100-p)<.9,id+' tier '+i))
+ }
+ assert.ok(Object.keys(GUNS).every(g=>GUNS[g].nade||Object.values(SKINS).some(s=>s.gun===g)));assert.ok(Object.values(SKINS).every(s=>GUNS[s.gun]&&TIERS[s.tier]))
+})
+test('Everyone who starts a round earns cases, late arrivals wait',()=>{
+ const {m,a,b}=pair(),got=[];m.reward=(p,r)=>got.push([p.name,r.won,r.match])
+ ticks(m,725);b.alive=false;m.tick()
+ assert.deepEqual(got,[['Alpha',true,false],['Beta',false,false]])
+ const s=new Match('squad'),late=[];s.join('A',0);const w=s.join('B',1);s.reward=p=>late.push(p.name)
+ ticks(s,725);s.join('Late',0);w.alive=false;s.tick()
+ assert.deepEqual(late,['A','B'])
+})
+test('Lockers spend cases, only equip owned skins and survive a restart',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'faultline-')),file=join(dir,'lockers.json'),token='a'.repeat(32)
+ const l=new Lockers(file),p=l.get(token)
+ assert.equal(l.get('nope'),null);assert.equal(l.get('__proto__'),null)
+ assert.equal(l.open(p,'monarch'),null);assert.equal(l.open(p,'constructor'),null)
+ assert.ok(l.open(p,'field'))
+ assert.deepEqual(l.reward(p,{won:true,match:true}),{relay:1,monarch:2})
+ const id=l.open(p,'monarch',()=>.999);assert.equal(SKINS[id].tier,4);assert.equal(p.cases.monarch,1)
+ const other=Object.keys(SKINS).find(k=>!p.skins[k]&&SKINS[k].gun==='ak47')
+ assert.equal(l.equip(p,'ak47',other),false);assert.equal(l.equip(p,SKINS[id].gun==='glock'?'ak47':'glock',id),false)
+ assert.ok(l.equip(p,SKINS[id].gun,id));l.save()
+ const again=new Lockers(file).get(token)
+ assert.equal(again.equipped[SKINS[id].gun],id);assert.equal(again.cases.monarch,1);assert.equal(again.opened,2)
+ writeFileSync(file,'{broken');assert.deepEqual(new Lockers(file).people,{})
+ assert.ok(readdirSync(dir).some(f=>f.includes('damaged')))
+ rmSync(dir,{recursive:true})
+})
+// Stands b in front of a, both alive in a live round.
+function face(gun,gap=6){
+ const x=pair();ticks(x.m,725);const {a,b}=x
+ a.bag[GUNS[gun].slot]=newGun(gun);a.gun=gun;a.z=24;b.x=a.x;b.z=24-gap;b.yaw=Math.PI;b.history=[];return x
+}
+test('Every weapon has stats, a model with clean geometry and a place in the game',()=>{
+ for(const [id,g] of Object.entries(GUNS)){
+  assert.ok((g.damage>0||g.nade||g.empty)&&g.delay>0&&g.speed>=100&&g.ammo>0,id)
+  const w=weapon(id);assert.ok(w.parts.body,id)
+  for(const list of Object.values(w.parts))for(const {geo} of list)for(const v of geo.attributes.position.array)if(!Number.isFinite(v))assert.fail(id+' has a broken point')
+  if(g.res)assert.ok(g.shells||w.meta.mag,id+' has nothing to reload')
+ }
+ for(const s of Object.values(SKINS))if(s.model)assert.equal(weapon(s.gun,s.model).meta.model,s.model)
+})
+test('The loading hand stays on the magazine until it seats, then returns to the fore-end',()=>{
+ for(const [id,g] of Object.entries(GUNS)){
+  if(!g.res||g.shells||id==='r8')continue
+  const {feed}=fit(id)
+  assert.ok(feed,id)
+  for(let i=0;i<=200;i++){
+   const t=i/200,m=transfer(feed,t,g.reload)
+   assert.ok(Number.isFinite(m.offset.length()+m.hand.length()+m.rotation.length()),id)
+   if(!feed.twin&&t>=(feed.free?.33:.17)&&t<=.615){
+    const grip=feed.at.clone().applyQuaternion(m.twist).add(m.offset)
+    assert.ok(grip.distanceTo(m.hand)<1e-6&&m.close===1,id+' grip at '+t)
+   }
+   if(t>=.615)assert.ok(m.offset.length()<1e-6&&m.twist.w===1,id+' seat')
+   if(t>=.86)assert.ok(m.hand.distanceTo(feed.home)<1e-6,id+' return')
+  }
+ }
+})
+test('Weapon meshes share corners, face outward and have a light version for other players',()=>{
+ const count=w=>{let n=0;for(const list of Object.values(w.parts))for(const {geo} of list)n+=geo.index.count/3;return n}
+ for(const id of Object.keys(GUNS)){
+  const w=weapon(id);let flipped=0
+  for(const list of Object.values(w.parts))for(const {geo} of list){
+   const p=geo.attributes.position.array,n=geo.attributes.normal.array,x=geo.index.array;assert.ok(p.length/3<x.length,id+' repeats corners')
+   for(let i=0;i<x.length;i+=3){
+    const [a,b,c]=[x[i]*3,x[i+1]*3,x[i+2]*3],u=[0,1,2].map(k=>p[b+k]-p[a+k]),v=[0,1,2].map(k=>p[c+k]-p[a+k])
+    if([0,1,2].reduce((s,k)=>s+(u[(k+1)%3]*v[(k+2)%3]-u[(k+2)%3]*v[(k+1)%3])*(n[a+k]+n[b+k]+n[c+k]),0)<0)flipped++
+   }
+  }
+  assert.ok(flipped<=(id==='hands'?8:0),id+' has inside-out faces') // Bent hands fold a little between the fingers.
+  if(!GUNS[id].empty)assert.ok(count(weapon(id,'',true))<count(w)*.5,id+' light model is too heavy')
+ }
+})
+test('Crosshair settings reject junk and survive a share code',()=>{
+ for(const bad of [null,7,'x',{},{color:'red',size:NaN,dot:1,gap:'9'}])assert.deepEqual(cleanCross(bad),CROSS)
+ assert.equal(cleanCross({size:999}).size,30);assert.equal(cleanCross({gap:-99}).gap,-4)
+ const mine=cleanCross({color:'#FF00aa',size:7.5,thick:1.5,gap:-2.5,outline:.5,alpha:65,lines:false,dot:false,tee:true,circle:true,spread:false})
+ assert.deepEqual(readCode(' '+crossCode(mine)+' '),mine);assert.deepEqual(readCode(crossCode(CROSS)),CROSS)
+ for(const bad of ['','FL1-','FL1-zzzzzz_1_1_1_1_1_11111',crossCode(CROSS)+'_1'])assert.equal(readCode(bad),null)
+})
+test('Only weapons in your loadout for your side can be bought',()=>{
+ const {m,a,b}=pair()
+ for(const p of [a,b])p.cash=12000
+ for(const id of ['m4a4','knife','negev','constructor','usp']){m.buy(a,id);assert.equal(a.cash,12000,id)}
+ m.buy(b,'m4a4');assert.equal(b.gun,'m4a4');m.buy(b,'ak47');assert.equal(b.gun,'m4a4')
+ a.loadout=structuredClone(DEFAULTS);a.loadout[0].mid[0]='negev';m.buy(a,'negev');assert.equal(a.gun,'negev')
+ m.buy(a,'zeus');assert.equal(a.bag[4].id,'zeus');assert.equal(a.gun,'negev');m.action(a,4);assert.equal(a.gun,'zeus');m.action(a,3);assert.equal(a.gun,'knife')
+})
+test('Loadout slots reject wrong sides, groups, repeats and junk',()=>{
+ for(const [t,set] of DEFAULTS.entries())for(const g of Object.keys(GROUPS))assert.ok(validSlots(t,g,set[g]))
+ const rifles=DEFAULTS[0].rifle,put=(i,id)=>rifles.map((v,j)=>j===i?id:v)
+ for(const bad of [put(0,'m4a4'),put(0,'mac10'),put(0,'awp'),put(0,'__proto__'),put(0,7),rifles.slice(1),null,'ak47'])assert.equal(validSlots(0,'rifle',bad),false)
+ assert.equal(validSlots(0,'pistol',['deagle','elite','p250','tec9','glock']),false);assert.equal(validSlots(2,'rifle',rifles),false);assert.equal(validSlots(0,'constructor',rifles),false)
+ assert.ok(allowed('awp',0,'rifle')&&!allowed('awp',0,'mid'))
+ const l=new Lockers(),p=l.get('b'.repeat(32));assert.ok(l.arrange(p,0,'rifle',put(0,'g3sg1')));assert.equal(p.loadout[0].rifle[0],'g3sg1');assert.equal(l.arrange(p,0,'rifle',put(0,'aug')),false)
+ assert.equal(DEFAULTS[0].rifle[0],'galil')
+})
+test('Everyone gets the gift knives, and plain ones are never put on for you',()=>{
+ const l=new Lockers(),p=l.get('e'.repeat(32));assert.equal(p.equipped.knife,'knife-karambit-astral');assert.equal(SKINS[p.equipped.knife].tier,3)
+ for(const id of ['knife-karambit','knife-butterfly-knife']){assert.ok(SKINS[id].plain&&p.skins[id]);assert.ok(l.equip(p,'knife',id));assert.equal(p.equipped.knife,id)}
+ for(let i=0;i<4000;i++)assert.ok(!SKINS[roll(i%2?'field':'monarch')].gift)
+})
+test('Everyone owns the Temukau, it starts equipped and never drops',()=>{
+ const l=new Lockers(),p=l.get('c'.repeat(32));assert.equal(p.equipped.m4a4,'m4a4-temukau');assert.equal(p.skins['m4a4-temukau'],1)
+ l.people['d'.repeat(32)]={token:'d'.repeat(32),cases:{},skins:{},equipped:{},rounds:3,opened:0};assert.equal(l.get('d'.repeat(32)).skins['m4a4-temukau'],1)
+ l.equip(p,'m4a4','');l.open(p,'field');assert.equal(l.get(p.token).equipped.m4a4,undefined)
+ for(let i=0;i<4000;i++)assert.notEqual(roll('monarch'),'m4a4-temukau')
+})
+test('Knives slash, stab, need reach and kill from behind',()=>{
+ let {m,a,b}=face('knife',1.4);ticks(m,1,a,{shoot:true});assert.equal(b.hp,60)
+ ticks(m,40,a);ticks(m,1,a,{zoom:true});assert.equal(b.hp,0);assert.equal(a.cash,4200+1500+3000,'kill and round reward')
+ ;({m,a,b}=face('knife',1.4));b.yaw=0;ticks(m,1,a,{zoom:true});assert.equal(b.hp,0);assert.equal(m.events.findLast(e=>e.kind==='shot').behind,true)
+ ;({m,a,b}=face('knife',3));ticks(m,1,a,{shoot:true});assert.equal(b.hp,100)
+})
+test('Armor softens hits, helmets protect heads, shotguns fire pellets',()=>{
+ const hit=(gear,part)=>{const {m,a,b}=face('ak47');Object.assign(b,gear);const n=m.hurt(a,b,36*(part==='head'?4:1),part);return n}
+ assert.equal(hit({},'body'),36);assert.equal(hit({armor:100},'body'),28);assert.equal(hit({armor:100},'head'),100)
+ const {m,a,b}=face('mac10');b.armor=100;assert.equal(m.hurt(a,b,60,'head'),60);b.hp=100;b.helmet=true;assert.equal(m.hurt(a,b,60,'head'),Math.round(60*GUNS.mac10.pen))
+ const x=face('nova',3);ticks(x.m,1,x.a,{shoot:true});const e=x.m.events.findLast(e=>e.kind==='shot');assert.equal(e.marks.length,8);assert.ok(e.damage>26)
+})
+test('Shotguns load one shell at a time and can fire mid-reload',()=>{
+ const {m,a}=face('nova',20);a.bag[1].ammo=5;m.action(a,'reload');ticks(m,35,a);assert.equal(a.bag[1].ammo,6);assert.ok(a.reload>0)
+ ticks(m,1,a,{shoot:true});assert.equal(a.bag[1].ammo,5);assert.equal(a.reload,0)
+})
+test('Player models are clean, light at a distance and follow their skeleton',async()=>{
+ const {bodies}=await import('./public/body.mjs')
+ for(const team of [0,1]){
+  const [near,far]=bodies(team)
+  for(const [g,most] of [[near,40000],[far,8000]]){
+   const {position:p,normal:n,skinWeight:w,skinIndex:b}=g.attributes
+   assert.ok(g.index.count/3<most,'triangles '+g.index.count/3)
+   assert.ok([...p.array,...n.array].every(Number.isFinite))
+   assert.ok(Math.max(...g.index.array.slice(0,60000))<p.count)
+   for(let i=0;i<p.count;i++){
+    assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<.001,'weights at '+i)
+    assert.ok(b.getX(i)<13&&p.getY(i)>-.02&&p.getY(i)<1.86)
+   }
+  }
+ }
+})
+test('Gloves drop from cases, everyone starts with one legendary pair, and hands can be empty',()=>{
+ const gloves=Object.values(SKINS).filter(s=>s.gun==='hands'),gift=gloves.filter(s=>s.gift),p=new Lockers().get('c'.repeat(32))
+ assert.equal(gift.length,1);assert.equal(TIERS[gift[0].tier].name,'Legendary');assert.equal(p.equipped.hands,gift[0].id)
+ for(let t=0;t<TIERS.length;t++)assert.ok(gloves.some(s=>s.tier===t&&!s.gift),'no gloves in tier '+t)
+ const won=new Set();for(let i=0;i<6000;i++)won.add(roll('monarch'))
+ assert.ok(gloves.some(s=>won.has(s.id)));assert.ok(!won.has(gift[0].id))
+ const {m,a,b}=pair();ticks(m,740);m.action(a,9);assert.equal(a.gun,'hands');ticks(m,60,a,{shoot:true});assert.equal(a.gun,'hands');assert.equal(b.hp,100)
+ m.action(a,6);assert.equal(a.gun,'hands','6 is still the HE grenade');m.action(a,3);assert.equal(a.gun,'knife')
+})
+test('Practice never ends, refills, respawns and lets bots be switched off',()=>{
+ const m=new Match('practice'),a=m.join('Solo',0),bots=()=>m.people.filter(p=>p.bot);let paid=0;m.reward=()=>paid++
+ assert.equal(m.phase,'live');assert.equal(bots().length,5);assert.ok(bots().every(p=>p.team===1))
+ m.adjust({bots:false,damage:false,junk:1,ammo:'no'});assert.equal(bots().length,0);assert.deepEqual([m.free.ammo,m.free.junk],[true,undefined])
+ ticks(m,60*130);assert.equal(m.phase,'live')
+ m.buy(a,'ak47');m.buy(a,'frag');assert.equal(a.gun==='ak47'||a.bag[1].id==='ak47',true)
+ m.action(a,6);ticks(m,60,a,{shoot:true});ticks(m,90,a);assert.equal(a.nades.frag,1,'grenades refill')
+ m.adjust({bots:true,attack:false,damage:true});assert.equal(bots().length,5);const at=bots().map(p=>[p.x,p.z]);ticks(m,120,a);assert.deepEqual(bots().map(p=>[p.x,p.z]),at)
+ for(const p of [...bots(),a])p.alive=false
+ ticks(m,60*4);assert.ok(m.people.every(p=>p.alive));assert.equal(m.phase,'live');assert.equal(paid,0);assert.ok(a.bag[1],'keeps guns')
+ JSON.stringify(m.snapshot());m.leave(a);assert.equal(m.phase,'idle')
+ const real=new Match('bots');real.join('A',0);real.adjust({bots:false});assert.equal(real.people.length,10)
+})
+test('Every match gets a sky that suits its map, and only a valid one can be set',()=>{
+ for(const map of Object.keys(MAPS)){let last=null;for(let i=0;i<200;i++){const air=climate(map,last);assert.ok(validAir(map,air));if(last)assert.notDeepEqual(air,last);last=air}assert.ok(CLIMATE[map].times.length>1&&CLIMATE[map].weather.length>3)}
+ const {m}=pair();assert.ok(validAir(m.mapId,m.snapshot().r.air))
+ m.choose('relay');m.air={time:'day',weather:'clear'}
+ for(const bad of [null,'rain',{},{time:'day'},{time:'day',weather:'storm'},{time:'constructor',weather:'clear'},{time:['day'],weather:'clear'}])assert.equal(m.weather(bad),false)
+ assert.equal(m.weather({time:'dusk',weather:'snow',junk:1}),true);assert.deepEqual(m.air,{time:'dusk',weather:'snow'})
+})
+test('The live event runs only on its map, freezes play and ends the match',()=>{
+ for(const mode of ['duel','bots','practice']){
+  const m=new Match(mode);m.choose('relay');assert.equal(m.finale(),false,'nobody is playing')
+  const a=m.join('A',0),b=mode==='duel'?m.join('B',1):null;assert.equal(m.finale(),false,'wrong map')
+  m.reset();m.choose(EVENT.map);const p=m.join('A',0),q=mode==='duel'?m.join('B',1):null;let paid=0;m.reward=()=>paid++
+  if(mode!=='practice')ticks(m,60*13);assert.equal(m.phase,'live');assert.equal(m.finale(),true);assert.equal(m.finale(),false,'one at a time')
+  const at=m.people.map(o=>[o.x,o.z,o.hp]),cash=p.cash,gun=p.gun
+  m.buy(p,'ak47');m.action(p,3);m.adjust({bots:false});ticks(m,120,p,{keys:1,shoot:true})
+  assert.deepEqual(m.people.map(o=>[o.x,o.z,o.hp]),at);assert.deepEqual([p.cash,p.gun],[cash,gun]);assert.equal(m.join('Late',-1),null)
+  const left=m.snapshot().r.left;assert.ok(left>EVENT.time-3&&left<EVENT.time)
+  if(q){m.leave(q);assert.equal(m.phase,'event','one player leaving does not stop it')}
+  assert.equal(m.ended,false);ticks(m,60*EVENT.time);assert.equal(m.ended,true);assert.equal(paid,0)
+  m.reset();assert.deepEqual([m.phase,m.ended,m.people.length],['idle',false,0])
+ }
+})
+test('Small updates rebuild the full snapshot, including joins and leaves',()=>{
+ const m=new Match('bots');m.choose('relay');const a=m.join('A',0),r=new Unpacker(),copy=v=>JSON.parse(JSON.stringify(v));let old=null,small=0,full=0
+ assert.equal(r.read({d:1,r:{},ids:[],players:[],events:[]}),null,'a change needs something to change')
+ for(let i=0;i<60*20;i++){
+  if(i===300)m.join('B',1);if(i===500)m.leave(m.humans[1]);if(i===700)m.weather({time:'dusk',weather:'snow'})
+  ticks(m,1,a,{keys:1,yaw:i/50,shoot:i%40<20});const now=copy(m.snapshot()),packet=copy(old?changes(now,old):now),got=r.read(packet);assert.deepEqual(got,now);if(old){small+=JSON.stringify(packet).length;full+=JSON.stringify(now).length}old=now
+ }
+ assert.ok(small<full*.35,'changes are much smaller: '+(small/full).toFixed(2))
+})
+test('Other players play back evenly through jitter, and never far in the past',()=>{
+ const p=new Playback(),line=[];for(let i=0;i<400;i++)line.push([1000+i*1000/60+20+(i*7919%13),i/60])
+ let now=1000,k=0,last=null,worst=0,gone=0
+ for(let f=0;f<380;f++){now+=1000/60;while(k<line.length&&line[k][0]<=now){const t=line[k][1];p.push(t,[{id:1,alive:true,x:t*6,y:0,z:0,yaw:3.1+t,pitch:0}],now);k++}
+  p.step(now,1/60);if(!p.list.length)continue;const [q]=p.show([{id:1,alive:true,x:0,y:0,z:0,yaw:0,pitch:0}],0);if(f>80){worst=Math.max(worst,Math.abs(q.x-last-.1));gone=Math.max(gone,p.list.at(-1).t-p.view)}last=q.x}
+ assert.ok(worst<.03,'steady steps '+worst);assert.ok(gone<.08,'delay '+gone)
+ assert.equal(p.show([{id:0,alive:true,x:9}],0)[0].x,9,'you are never delayed')
+})
+test('Shots hit where the shooter saw the target, within a quarter second',()=>{
+ for(const [back,hit] of [[.15,true],[0,false],[.6,false],[NaN,false]]){
+  const {m,a,b}=pair();ticks(m,60*13);assert.equal(m.phase,'live');m.map.boxes.length;Object.assign(a,{x:0,y:0,z:m.map.D-4.4});b.y=0
+  b.history=[];for(let i=16;i>=0;i--)b.history.push({t:m.time-i/60,x:i>=8&&i<=10?0:9,y:0,z:a.z-3,duck:false});Object.assign(b,{x:9,z:a.z-3,hp:100})
+  a.cmd={...a.cmd,view:Number.isNaN(back)?null:m.time-back};const q=m.past(a,b);assert.equal(q.x===0,hit,'looking '+back+' s back')
+ }
+})
+test('The mouse key can be any key the game does not use',()=>{
+ for(const k of ['KeyL','Backquote','CapsLock','NumpadAdd','KeyV'])assert.ok(bindable(k),k)
+ for(const k of ['KeyW','KeyE','KeyB','Digit4','Escape','Tab','Space','ShiftLeft','F11','ArrowUp','',null,7,'<b>'])assert.ok(!bindable(k),String(k))
+ assert.equal(keyName('KeyL'),'L');assert.equal(keyName('Backquote'),'`')
+})
+test('Your own shots are shown once: guessed first, then confirmed',()=>{
+ const t=new Trigger(),g=GUNS.ak47,me={reload:0,bag:{1:{ammo:3}}};let shown=0,now=0;const run=(n,shoot=true,free=true)=>{for(let i=0;i<n;i++){now+=1000/60;if(t.step(1/60,me,g,shoot,free,now))shown++}}
+ run(20);assert.equal(shown,0,'still drawing the gun');run(11);assert.equal(shown,1);run(30);assert.equal(shown,3,'stops when the magazine is empty')
+ assert.deepEqual([t.confirm(g),t.confirm(g),t.confirm(g),t.confirm(g)],[true,true,true,false])
+ me.bag[1].ammo=30;me.reload=1;run(30);assert.equal(shown,3);me.reload=0;run(30,true,false);assert.equal(shown,3,'not while frozen')
+ const s=new Trigger(),pistol=GUNS.glock,you={reload:0,bag:{2:{ammo:20}}};let n=0;for(let i=0;i<90;i++)if(s.step(1/60,you,pistol,i>40,true,i))n++;assert.equal(n,1,'one shot for each click')
+})
+test('After a round the living can walk and swap weapons with the fallen',()=>{
+ const {m,a,b}=pair();ticks(m,60*13);b.bag[1]=newGun('awp');b.gun='awp';b.hp=0;b.alive=false;ticks(m,2);assert.equal(m.phase,'over');assert.ok(m.until-m.time>6.9&&m.until-m.time<=7)
+ const z=a.z;ticks(m,20,a,{keys:1});assert.ok(Math.abs(a.z-z)>.5,'can walk')
+ const ammo=a.bag[2].ammo;ticks(m,20,a,{shoot:true});assert.equal(a.bag[2].ammo,ammo,'cannot shoot')
+ ticks(m,2,a,{use:true});assert.equal(a.bag[1],undefined,'too far away')
+ Object.assign(a,{x:b.x+.8,z:b.z,y:b.y});ticks(m,2,a,{});ticks(m,5,a,{use:true});assert.equal(a.bag[1].id,'awp');assert.equal(a.gun,'awp');assert.equal(b.bag[1],undefined);m.snapshot()
+ ticks(m,60*7);assert.equal(m.phase,'buy');assert.equal(a.bag[1].id,'awp','kept');assert.equal(b.bag[1],undefined)
+})
+test('A swapped finish stays with the gun, including a bare gun, and never changes the locker',()=>{
+ const {m,a,b}=pair(),skin=()=>m.snapshot().players.find(p=>p.id===a.id).skin
+ const id='m4a4',art='m4a4-temukau'
+ b.skins[id]=art;b.bag[1]=newGun(id);a.bag[1]=newGun('awp')
+ ticks(m,780);b.hp=0;b.alive=false;ticks(m,2);Object.assign(a,{x:b.x,z:b.z})
+ assert.ok(m.take(a));assert.equal(skin(),art);assert.deepEqual(a.skins,{})
+ assert.equal(b.bag[1].skin,'')
+ assert.ok(m.take(a));assert.equal(skin(),'');assert.ok(m.take(a));assert.equal(skin(),art)
+ m.action(a,2);assert.equal(skin(),'');m.action(a,1);assert.equal(skin(),art)
+ ticks(m,421);assert.equal(m.phase,'buy');assert.equal(skin(),art)
+ a.cash=12000;m.buy(a,'ak47');assert.equal(skin(),'');assert.ok(m.refund(a,'ak47'));assert.equal(skin(),art)
+ a.alive=false;m.spawn(a);assert.equal(a.bag[1],undefined)
+ a.skins[id]=art;delete b.skins[id];b.bag[1]=newGun(id);b.hp=0;b.alive=false;m.phase='over'
+ Object.assign(a,{x:b.x,z:b.z});assert.ok(m.take(a));assert.equal(skin(),'');assert.equal(a.skins[id],art)
+})
+test('Purchases can be undone until the menu is reopened or the round starts',()=>{
+ const {m,a}=pair();a.cash=12000;const start=a.bag[2].id,back=()=>m.snapshot().players.find(p=>p.id===a.id).back
+ for(const id of ['armor','helmet','frag','zeus'])m.buy(a,id);const [one,two]=a.loadout[a.team].rifle.filter(id=>GUNS[id].slot===1);m.buy(a,one);m.buy(a,two)
+ assert.equal(m.refund(a,'armor'),false,'the helmet goes first');assert.equal(m.refund(a,one),false,'replaced')
+ assert.ok(m.refund(a,two));assert.equal(a.bag[1].id,one);assert.ok(m.refund(a,one));assert.equal(a.bag[1],undefined);assert.equal(a.gun,start)
+ for(const id of ['helmet','armor','frag','zeus'])assert.ok(m.refund(a,id),id);assert.equal(a.cash,12000);assert.equal(a.armor,0);assert.equal(a.helmet,false);assert.equal(a.nades.frag,0);assert.equal(a.bag[4],undefined);assert.equal(m.refund(a,'frag'),false);assert.equal(m.refund(a,'__proto__'),false)
+ m.buy(a,one);assert.deepEqual(back(),[one]);a.bought=[];assert.equal(m.refund(a,one),false);m.buy(a,'frag');ticks(m,60*13);assert.equal(m.phase,'live');assert.deepEqual(back(),[]);assert.equal(m.refund(a,'frag'),false)
+})
+test('Song links are read strictly and rebuilt from their id',()=>{
+ const yes={'https://youtu.be/dQw4w9WgXcQ?si=x':'youtube','https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=a':'youtube','youtube.com/shorts/dQw4w9WgXcQ':'youtube','https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=1':'spotify','spotify:album:4uLU6hMCjMI75M1A2tKUQC':'spotify'}
+ for(const [link,src] of Object.entries(yes)){const s=readLink(link);assert.equal(s?.src,src,link);assert.deepEqual(readLink(songUrl(s)),s)}
+ for(const link of ['','lofi beats','https://evil.example/watch?v=dQw4w9WgXcQ','https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ','https://youtube.com/watch?v=<b>','javascript:alert(1)','https://soundcloud.com/forss/flickermood','https://open.spotify.com/user/4uLU6hMCjMI75M1A2tKUQC'])assert.equal(readLink(link),null,link)
+ assert.ok(!validSong({src:'constructor',id:'a'}))
+})
+test('Song search uses the host keys, caches answers and never leaks them',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'faultline-')),file=join(dir,'music.json'),calls=[]
+ const get=async url=>{calls.push(url);const body=url.includes('oembed')?{title:'Named',author_name:'Someone',thumbnail_url:'http://plain.example/a.jpg'}:url.includes('token')?{access_token:'tok',expires_in:3600}:url.includes('googleapis')?{items:[{id:{videoId:'dQw4w9WgXcQ'},snippet:{title:'A &amp; B &#39;live&#39;',channelTitle:'C',thumbnails:{medium:{url:'https://i.ytimg.com/a.jpg'}}}},{id:{videoId:'bad'},snippet:{title:'x',channelTitle:'y'}}]}:url.includes('spotify')?{tracks:{items:[{id:'4uLU6hMCjMI75M1A2tKUQC',name:'S',artists:[{name:'D'},{name:'E'}],album:{images:[]}}]}}:{};return {ok:true,json:async()=>body}}
+ try{
+  const j=new Jukebox(file,get);assert.equal((await j.search('youtube','x')).error,'setup');assert.equal(calls.length,0)
+  writeFileSync(file,JSON.stringify({youtubeKey:'SECRET',spotifyId:'i',spotifySecret:'SECRET'}))
+  const y=await j.search('youtube','  Song '),s=await j.search('spotify','song')
+  assert.deepEqual(y.list,[{src:'youtube',id:'dQw4w9WgXcQ',title:"A & B 'live'",by:'C',art:'https://i.ytimg.com/a.jpg'}]);assert.equal(s.list[0].by,'D, E');assert.equal(await j.search('soundcloud','song'),null)
+  assert.ok(!JSON.stringify([y,s]).includes('SECRET'));const n=calls.length;await j.search('youtube','song');assert.equal(calls.length,n)
+  assert.equal(await j.search('constructor','x'),null);assert.equal(await j.search('youtube',{}),null);assert.equal(await j.name('https://evil.example/'),null)
+  const named=await j.name('https://youtu.be/dQw4w9WgXcQ');assert.equal(named.title,'Named');assert.equal(named.art,'')
+ }finally{rmSync(dir,{recursive:true})}
+})
+test('Gun grips reach the trigger and the support fingers curl up the far side',()=>{
+ for(const [id,g] of Object.entries(GUNS)){
+  if(g.slot>2)continue
+  const {right,left}=fit(id),[u,v]=right.trigger
+  const points=(name,size)=>hand(poseOf(name,size),1,'low')[0].geo.attributes.position.array
+  const p=points('grasp',right)
+  let gap=Infinity
+  for(let i=0;i<p.length;i+=3)gap=Math.min(gap,Math.hypot(p[i]*100,p[i+1]*100-v,-p[i+2]*100-u))
+  assert.ok(gap<1,id+' trigger gap '+gap)
+  if(left?.bottom==null)continue
+  const a=points('support',left)
+  let around=0
+  for(let i=0;i<a.length;i+=3)if(a[i]*100<-left.W&&a[i+1]*100>1.5)around++
+  assert.ok(around>12,id+' support hand')
+ }
+})
+test('Weapon sway follows the view, settles, and starts fresh on another player',()=>{
+ const v={swayX:0,swayY:0,dip:0,fall:0,turned:null,airborne:false},step=(me,dt=1/60)=>Viewmodel.prototype.weight.call(v,me,dt,1),me={id:1,yaw:0,pitch:0,ground:true}
+ for(let i=0;i<20;i++){me.yaw+=.05;step(me)}
+ assert.ok(v.swayX>1&&v.swayX<=7)
+ for(let i=0;i<120;i++)step(me)
+ assert.ok(Math.abs(v.swayX)<.01)
+ me.ground=false;for(let i=0;i<40;i++)step(me)
+ me.ground=true;let low=0;for(let i=0;i<150;i++){step(me);low=Math.min(low,v.dip)}
+ assert.ok(low<-.01&&low>-.12,'landing dip '+low);assert.ok(Math.abs(v.dip)<.002)
+ // A slow frame must not throw the weapon off screen, nor a new player's angles.
+ me.ground=false;step(me,.4);me.ground=true;step(me,.4);assert.ok(Math.abs(v.dip)<.2)
+ assert.deepEqual(step({id:2,yaw:9,pitch:1,ground:true},1/60).slice(0,2),[0,0])
+})
+test('Bullet marks lie flat on the wall, floor or crate that was hit',()=>{
+ const f=(mapId,p)=>World.prototype.facing.call({mapId},p,{x:9,y:9,z:9}),n=v=>[v.x,v.y,v.z]
+ for(const id of Object.keys(MAPS)){
+  assert.deepEqual(n(f(id,{x:0,y:0,z:0})),[0,1,0])
+  assert.deepEqual(n(f(id,{x:5,y:3,z:-29})),[0,0,1]);assert.deepEqual(n(f(id,{x:-27,y:3,z:5})),[1,0,0])
+ }
+})
+test('Hands bend without breaking, mirror cleanly and close around a grip without cutting into it',()=>{
+ const rest={...frame([1,0,0],[0,1,0]),at:[0,0,0],q:relaxed()},hit=upright(1.6,1.6,1.3),held=close({...frame([1,.1,.2],[0,1,0]),at:[-11,-1,.8],q:relaxed()},hit)
+ for(const kind of ['glove','bare','low'])for(const o of [rest,held,mixPose(rest,held,.5)]){
+  const [a,b]=[1,-1].map(s=>hand(o,s,kind)[0].geo.attributes.position.array);assert.ok(a.every(Number.isFinite))
+  for(let i=0;i<a.length;i+=300)assert.ok(Math.abs(a[i]+b[i])<1e-6&&a[i+1]===b[i+1])
+ }
+ const p=hand(held,1,'glove')[0].geo.attributes.position.array;let deep=0,front=0;for(let i=0;i<p.length;i+=3){const u=-p[i+2]*100,x=p[i]*100;deep=Math.min(deep,hit([u,0,x]));if(u>1.6&&x<0)front++}
+ assert.ok(deep>-.55,'fingers sink '+deep);assert.ok(front>50,'fingers never reach around')
+})
+test('Only the host PC can give out skins and cases',async()=>{
+ const l=new Lockers(),p=l.get('d'.repeat(32)),drop=Object.values(SKINS).find(s=>!s.gift),gift=Object.values(SKINS).find(s=>s.gift)
+ assert.ok(l.grant(p,drop.id)&&l.grant(p,undefined,'relay',10));assert.deepEqual([p.skins[drop.id],p.cases.relay],[1,10])
+ for(const a of [[gift.id],['constructor'],[{}],[undefined,'field',1],[undefined,'relay',-1],[undefined,'relay',1e9],[undefined,'relay',.5],[undefined,'toString',1]])assert.equal(l.grant(p,...a),false)
+ for(const s of [drop,gift]){assert.ok(l.grant(p,s.id,undefined,1,true));assert.deepEqual([p.equipped[s.gun],p.skins[s.id]],[s.id,1])};assert.equal(l.grant(p,'constructor',undefined,1,true),false)
+ const dir=mkdtempSync(join(tmpdir(),'faultline-')),port=18799,host=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:port,DATA_DIR:dir}}),W=createRequire(import.meta.url)('./socket.cjs').WebSocket
+ try{
+  await new Promise((ok,no)=>{host.stdout.on('data',d=>{if(String(d).includes('Play here'))ok()});host.on('exit',()=>no(Error('host stopped')))})
+  const ask=localAddress=>new Promise((ok,no)=>{const s=new W('ws://127.0.0.1:'+port+'/play',{origin:'http://127.0.0.1:'+port,localAddress}),got=[];s.on('error',no);s.on('open',()=>{s.send(JSON.stringify({type:'hello',token:localAddress==='127.0.0.1'?'e'.repeat(32):'f'.repeat(32)}));s.send(JSON.stringify({type:'dev',skin:drop.id}));setTimeout(()=>{s.close();ok(got)},400)});s.on('message',m=>got.push(JSON.parse(m)))})
+  const mine=await ask('127.0.0.1');assert.ok(mine.some(m=>m.type==='dev'));assert.equal(mine.filter(m=>m.type==='locker').at(-1).skins[drop.id],1)
+  // Other loopback addresses stand in for a friend's PC.
+  const theirs=await ask('127.0.0.2');assert.ok(!theirs.some(m=>m.type==='dev'));assert.equal(theirs.filter(m=>m.type==='locker').at(-1).skins[drop.id],undefined)
+ }finally{host.removeAllListeners('exit');host.kill();await new Promise(ok=>host.on('exit',ok));rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Movement has weight: it builds up, stops fast on the opposite key, and turns in the air',()=>{
+ const map={boxes:[]},fresh=()=>({x:0,y:0,z:0,vy:0,vx:0,vz:0,ground:true,gun:'knife'}),v=p=>Math.hypot(p.vx,p.vz),go=(p,n,keys,yaw=0)=>{for(let i=0;i<n;i++)walk(p,{keys,yaw},map);return p}
+ const first=v(go(fresh(),6,1)),p=go(fresh(),90,1);assert.ok(first>2&&first<5);assert.ok(Math.abs(v(p)-7.2)<.01)
+ const until=keys=>{const q={...p};let n=0;while(v(q)>7.2*.34&&n<200){go(q,1,keys);n++}return n};assert.ok(until(2)*2<=until(0),'the opposite key stops you sooner')
+ const hop=go({...p},45,65);assert.ok(v(hop)>7.1,'a hop keeps its speed');const turn=go({...p},1,64);for(let i=0;i<40;i++)go(turn,1,8,Math.PI/2*i/40);assert.ok(turn.vx>5&&v(turn)>=7.2,'air strafing turns without losing speed')
+ for(let i=0,yaw=0;i<900;i++){const side=(i/45|0)%2,was=p.ground;yaw+=side?-.035:.035;go(p,1,(was?64:0)|(side?4:8),yaw);if(was)assert.ok(v(p)<=7.2*1.1+.9,'hopping never runs away')}
+ const wall={boxes:[{x:0,z:-3,l:-50,r:50,t:-4,b:-2,h:3}]},w=fresh();for(let i=0;i<120;i++)walk(w,{keys:9,yaw:0},wall);assert.equal(w.vz,0);assert.ok(w.vx>4.5,'you slide along walls')
+})
+test('Every gun has its own sound, silencers are quiet, and nothing distorts',()=>{
+ const guns=Object.values(GUNS).filter(g=>!g.melee&&!g.nade&&!g.empty).map(g=>g.id);assert.deepEqual([...shots].sort(),guns.sort())
+ const band=(a,f)=>{const w=2*Math.PI*f/RATE,c=Math.cos(w),k=Math.sin(w)/2.8;let x1=0,x2=0,y1=0,y2=0,s=0;for(const x of a){const y=(k*x-k*x2+2*c*y1-(1-k)*y2)/(1+k);x2=x1;x1=x;y2=y1;y1=y;s+=y*y}return s}
+ const seen={};for(const id of guns){
+  const a=shot(id)[0];let peak=0,sum=0;for(const x of a){assert.ok(Number.isFinite(x));peak=Math.max(peak,Math.abs(x));sum+=x*x}
+  assert.ok(peak<=1&&peak>.1,id+' peak '+peak);let c=0,end=0;while(c<sum*.95)c+=a[end++]**2
+  const e=[100,200,400,800,1600,3200,6400,12800].map(f=>band(a,f)),t=e.reduce((x,y)=>x+y);seen[id]={v:[...e.map(x=>100*x/t),40*Math.log2(end/RATE)],sum}
+ }
+ for(const a of guns)for(const b of guns)if(a<b)assert.ok(Math.hypot(...seen[a].v.map((x,i)=>x-seen[b].v[i]))>4,a+' sounds like '+b)
+ assert.ok(seen.usp.sum*3<seen.glock.sum&&seen.m4a1s.sum*3<seen.m4a4.sum&&seen.awp.sum>seen.ssg08.sum)
+ for(const part of MOVES)assert.ok(make('ak47',part)[0].some(x=>Math.abs(x)>.1),part)
+})
+test('Bunny hopping is louder than running, and footsteps fade out across the map',()=>{
+ const m=new Match(),p=m.join('A');m.phase='live';m.left=60;Object.assign(p,{x:0,z:22,y:0,vy:0,ground:true,yaw:0,alive:true})
+ const heard=keys=>{m.events.length=0;Object.assign(p,{y:0,vy:0,ground:true,walked:0});const out=[];for(let i=0;i<150;i++){p.x=0;p.z=22;m.stride(p,{yaw:0,pitch:0,keys});m.time+=1/60}for(const e of m.events)if(e.kind==='step')out.push(e.v);return out}
+ const run=heard(1),hop=heard(65)
+ assert.ok(run.length>=7&&run.every(v=>v===1));assert.ok(hop.length>=3&&hop.filter(v=>v>1.5).length>=2,'each landing is loud: '+hop)
+ assert.equal(heard(17).length,0,'walking stays silent');assert.equal(heard(33).length,0,'crouching stays silent')
+ for(const map of Object.values(MAPS)){
+  const far=Math.hypot(map.W,map.D)*2;assert.ok(footfall(4,map)>.4);assert.ok(footfall(12,map)<footfall(6,map)/2);assert.equal(footfall(far*.4,map),0);assert.ok(footfall(10,map,1.7)>footfall(10,map)*1.6)
+ }
+ assert.ok(earshot({W:54,D:58})>earshot({W:27,D:29})*1.9,'bigger maps carry sound further')
+})

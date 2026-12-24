@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "faultline-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server.mjs"
+      ],
+      "port": 8788,
+      "env": {
+        "PORT": "8788",
+        "DATA_DIR": "data-dev"
+      }
+    }
+  ]
+}
