@@ -4,12 +4,16 @@ Browser tactical FPS (plant/defuse, first to 5 rounds) hosted from one PC for fr
 Plain ES modules, no build step, no package.json, no npm install. Needs Node 22+.
 Player-facing rules, controls and hosting steps are in README.txt.
 
-## Before each request
+## Before and after each request
 
-Before editing, back up the game to a new sibling folder named `Faultline-backup-YYYY-MM-DD-vN`. Use today's local date and the next version across all dates. Exclude `data/` and temporary test files. Never overwrite an older backup or print secrets from `music.json`.
+The game is tracked in a local Git repository with no remote. Commits replace the old `Faultline-backup-...` folder copies, so don't make new ones. Leave the existing ones alone.
 
-The game is also tracked in a local Git repository with no remote. `.gitignore` keeps out `music.json`, `data/` and `data-dev/`. Never force-add those, and don't add a remote or push unless the user asks.
-If `git` isn't on the PATH, use `C:\Program Files\Git\cmd\git.exe`.
+- Before editing, run `git status`. If anything is uncommitted, commit it on its own first, so the user's or another tool's changes stay separate from yours.
+- After the work is done and the tests pass, commit it with a short message saying what changed. If you must stop with something broken, say so in the message.
+- Delete temporary test files before committing, and check the staged list.
+- `.gitignore` keeps out `music.json`, `data/` and `data-dev/`. Never force-add them or print secrets from `music.json`. Git therefore doesn't back up inventories: before changing how `locker.mjs` saves or reads them, copy `data/` to a new folder beside the game.
+- To undo work, prefer `git revert`, or `git restore` on named files. Don't rewrite history, use `reset --hard` or `clean`, add a remote or push unless the user asks.
+- If `git` isn't on the PATH, use `C:\Program Files\Git\cmd\git.exe`.
 
 ## Commands
 
