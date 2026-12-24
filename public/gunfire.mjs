@@ -51,24 +51,24 @@ const SOUND={
  zeus:{len:.75,zap:true,vol:.62}
 }
 export const shots=Object.keys(SOUND)
-function noise(seed){let s=seed*2654435761>>>0||1;return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/2147483648-1}}
+export function noise(seed){let s=seed*2654435761>>>0||1;return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/2147483648-1}}
 // A standard two-pole filter, run over a whole buffer.
-function filter(a,type,f,q=.7){
+export function filter(a,type,f,q=.7){
  const w=TAU*Math.min(f,RATE*.45)/RATE,c=Math.cos(w),k=Math.sin(w)/(2*q),n=1+k
  const [b0,b1,b2]=type==='low'?[(1-c)/2,1-c,(1-c)/2]:type==='high'?[(1+c)/2,-1-c,(1+c)/2]:[k,0,-k],out=new Float32Array(a.length);let x1=0,x2=0,y1=0,y2=0
  for(let i=0;i<a.length;i++){const x=a[i],y=(b0*x+b1*x1+b2*x2+2*c*y1-(1-k)*y2)/n;x2=x1;x1=x;y2=y1;y1=y;out[i]=y}
  return out
 }
-const fill=(n,f)=>{const a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=f(i/RATE,i);return a}
-const mixIn=(out,a,k,at=0)=>{for(let i=0,j=at*RATE|0;i<a.length&&j<out.length;i++,j++)out[j]+=a[i]*k}
+export const fill=(n,f)=>{const a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=f(i/RATE,i);return a}
+export const mixIn=(out,a,k,at=0)=>{for(let i=0,j=at*RATE|0;i<a.length&&j<out.length;i++,j++)out[j]+=a[i]*k}
 // One metal part striking another: a tick, then a few tones that don't line up, as steel rings.
-function clack(hz,ring,rnd,weight=1){
+export function clack(hz,ring,rnd,weight=1){
  const n=Math.ceil((ring*5+.012)*RATE),tones=[1,1.52,2.31,3.17].map((m,i)=>[TAU*hz*m*(1+rnd()*.025),1/(1+i*.8),ring/(1+i*.55),rnd()*3])
  const tick=filter(fill(n,t=>rnd()*Math.exp(-t/.0016)),'band',hz*1.5,.8),thud=filter(fill(n,t=>rnd()*Math.exp(-t/.007)),'low',hz*.45)
  return fill(n,(t,i)=>{let v=tick[i]*2.4+thud[i]*1.6*weight;for(const [w,a,d,p] of tones)v+=Math.sin(w*t+p)*a*.3*Math.exp(-t/d);return v*Math.min(1,t*4000)})
 }
 // Brings the loudest 50 ms to one level, as ears weigh it, so vol alone decides how loud a sound is, then rounds off the peaks.
-function level(sides,vol){
+export function level(sides,vol){
  const ear=filter(sides[0],'high',240,.6),w=Math.min(ear.length,RATE*.05|0);let sum=0,most=1e-9
  for(let i=0;i<ear.length;i++){sum+=ear[i]**2;if(i>=w)sum-=ear[i-w]**2;most=Math.max(most,sum)}
  const k=.22*vol/Math.sqrt(most/w)
@@ -123,8 +123,3 @@ export function handle(id,move){
  return level([a,Float32Array.from(a)],.45)
 }
 export const make=(id,part)=>MOVES.includes(part)?handle(id,part):shot(id,+part)
-// Run as a worker, this makes every sound away from the game, the common guns first.
-if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=()=>{
- for(const part of ['0',...MOVES,'1'])for(const id of shots){const sides=make(id,part);self.postMessage({name:id+':'+part,sides},sides.map(a=>a.buffer))}
- self.close()
-}

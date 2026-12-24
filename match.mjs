@@ -401,7 +401,7 @@ export class Match{
   if(gun.melee){this.slash(p,heavy);return}
   if(!mag.ammo){this.reloadGun(p);return}
   mag.ammo--;p.cd=gun.delay;p.reload=0
-  const o={x:p.x,y:eye(p),z:p.z},reach=gun.range||95,wide=cone(p)+(p.bot?[.085,.055,.029][this.difficulty]*(p.team?.94:1):0)
+  const o={x:p.x,y:eye(p),z:p.z},reach=gun.range||95,wide=cone(p)+(p.bot?[.085,.055,.029][this.difficulty]*(p.team?.955:1):0)
   const hits=[],marks=[],foes=this.people.filter(q=>q!==p&&q.alive&&q.team!==p.team).map(q=>[q,this.past(p,q)])
   const aim=(radius,yaw,pitch)=>{
    const angle=Math.random()*Math.PI*2;radius*=Math.sqrt(Math.random())
@@ -531,7 +531,7 @@ export class Match{
  // Moves a player and works out what their feet do. v is how loud: 1 is a running step.
  stride(p,q){
   const air=!p.ground,fall=p.vy,x=p.x,z=p.z;walk(p,q,this.map)
-  const tread=v=>{this.event('step',{id:p.id,x:p.x,z:p.z,v});p.walked=0;p.tread=this.time}
+  const tread=v=>{this.event('step',{id:p.id,x:F(p.x),y:F(p.y),z:F(p.z),v});p.walked=0;p.tread=this.time}
   if(air&&p.ground&&fall<-2.5)tread(+clamp(.8-fall*.12,1,1.8).toFixed(2))
   else if(!air&&!p.ground&&p.vy>0){if(this.time-(p.tread??-1)>.12)tread(1.1)}
   else if(p.ground&&!p.duck&&Math.hypot(p.vx,p.vz)>QUIET){p.walked+=Math.hypot(p.x-x,p.z-z);if(p.walked>2.05)tread(1)}

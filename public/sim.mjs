@@ -16,6 +16,9 @@ export const STEP=1/60, R=.35, STAIR=.45
 // Movement works as in Source: you push towards a speed and friction pulls you back. 250 units a second there is TOP here.
 // In the air you can only push up to DRIFT along your keys, which is what makes air strafing work.
 export const TOP=7.2
+// SKIN: touching a wall this lightly doesn't count as being in it. Positions are rounded when sent, and without this
+// someone sliding along a wall could be pushed out of its far side.
+const SKIN=.002
 const GRIP=5.2,PUSH=5.5,AIR=12,SLOW=2.3,DRIFT=.864,HOP=1.1
 export const eye=p=>p.y+(p.duck?1.05:1.62)
 export function walk(p,input,map,dt=STEP){
@@ -39,13 +42,13 @@ export function walk(p,input,map,dt=STEP){
  let floor=0
  p.x+=p.vx*dt
  for(const b of map.boxes){
-  if(p.y+climb>=b.h||p.z<=b.t-R||p.z>=b.b+R||p.x<=b.l-R||p.x>=b.r+R)continue
+  if(p.y+climb>=b.h||p.z<=b.t-R+SKIN||p.z>=b.b+R-SKIN||p.x<=b.l-R||p.x>=b.r+R)continue
   // Hitting a wall stops you going into it, and you slide along it.
   p.x=p.x<b.x?b.l-R:b.r+R;p.vx=0
  }
  p.z+=p.vz*dt
  for(const b of map.boxes){
-  if(p.z<=b.t-R||p.z>=b.b+R||p.x<=b.l-R||p.x>=b.r+R)continue
+  if(p.z<=b.t-R||p.z>=b.b+R||p.x<=b.l-R+SKIN||p.x>=b.r+R-SKIN)continue
   if(p.y+climb>=b.h)floor=Math.max(floor,b.h)
   else{p.z=p.z<b.z?b.t-R:b.b+R;p.vz=0}
  }

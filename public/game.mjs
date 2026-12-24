@@ -2,6 +2,7 @@ import {World} from './world.mjs'
 import {initUI,icon,$} from './ui.mjs'
 import {STEP,walk,clamp,GUNS,dist,blockRay} from './sim.mjs'
 import {make,shots,RATE} from './gunfire.mjs'
+import {foley,footing,TAKES} from './foley.mjs'
 import {Hud} from './hud.mjs'
 import {MAPS} from './maps.mjs'
 import {Inventory} from './inventory.mjs'
@@ -37,17 +38,18 @@ function audioInit(){
  if(audioCtx){if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});return}
  try{
   audioCtx=new AudioContext()
-  for(let n of ['shot','reload','beep','step','blast'])load(n,n+'.wav')
+  for(let n of ['reload','beep','blast'])load(n,n+'.wav')
   load('headshot','headshot.mp3')
   // Evens out several guns firing at once, so they don't crackle.
   bus=audioCtx.createDynamicsCompressor();bus.threshold.value=-10;bus.knee.value=6;bus.ratio.value=8;bus.attack.value=.002;bus.release.value=.12;bus.connect(audioCtx.destination)
-  const maker=new Worker('gunfire.mjs',{type:'module'});maker.onmessage=m=>buf[m.data.name]??=pressed(m.data.sides);maker.postMessage(0)
+  const maker=new Worker('foley.mjs',{type:'module'});maker.onmessage=m=>buf[m.data.name]??=pressed(m.data.sides);maker.postMessage(0)
  }catch{}
 }
 const load=(n,file)=>fetch(file).then(v=>v.arrayBuffer()).then(a=>audioCtx.decodeAudioData(a)).then(b=>buf[n]=b).catch(()=>{})
 const pressed=sides=>{const b=audioCtx.createBuffer(2,sides[0].length,RATE);sides.forEach((a,i)=>b.copyToChannel(a,i));return b}
 // A gun's own sound: a take of its shot, or a part of its reload. Made on the spot if the worker hasn't got to it.
 function gunSound(id,part){const name=id+':'+part;if(audioCtx&&!buf[name])buf[name]=pressed(make(id,String(part)));return name}
+const noise=name=>{if(audioCtx)buf[name]??=pressed(foley(name));return name}
 // tone muffles a sound above that pitch. Its volume then already counts the distance.
 function sound(id,volume=1,rate=1,src=null,length=0,tone=0){
  if(!buf[id]||prefs.muted||!prefs.volume)return
@@ -64,12 +66,12 @@ function sound(id,volume=1,rate=1,src=null,length=0,tone=0){
  gain.connect(pan).connect(src&&tone?bus:audioCtx.destination);player.start()
  if(length)player.stop(t+length+.01)
 }
-// Footsteps fade with distance and sound dull through walls. Landing from a jump is louder and deeper.
+// Footsteps suit the surface, fade with distance and sound dull through walls. Landing from a jump is louder and deeper.
 function footstep(e,self){
- const v=e.v||1,rate=(v>1?.84:.93)+Math.random()*.14
- if(self||!me){sound('step',(self?.27:.61)*v*(self&&v>1?1.35:1),rate);return}
+ const v=e.v||1,rate=(v>1?.84:.93)+Math.random()*.14,id=noise('step-'+footing(MAPS[r.map],e,r.air?.weather)+':'+(Math.random()*TAKES|0))
+ if(self||!me){sound(id,(self?.27:.61)*v*(self&&v>1?1.35:1),rate);return}
  const map=MAPS[r.map],d=dist(me,e),blocked=d>1&&blockRay(map,{x:me.x,y:me.y+1.5,z:me.z},{x:e.x-me.x,y:0,z:e.z-me.z},1)<1,k=footfall(d,map,v)*(blocked?.7:1)
- if(k>.004)sound('step',.74*k,rate,e,0,blocked?1100:15000/(1+d*.12))
+ if(k>.004)sound(id,.74*k,rate,e,0,blocked?1100:15000/(1+d*.12))
 }
 // How loud your headshot kill sound is, 1 being the file as it is.
 const HEADSHOT=.42
@@ -350,7 +352,7 @@ function event(e){
  if(e.kind==='shot'){
   const g=GUNS[e.gun],from=self?null:e.o,shown=self&&!e.extra&&!e.melee&&trigger.confirm(g)
   world.fire(e,self,shown)
-  if(e.melee){sound('step',self?.5:.4,e.heavy?1.5:1.9,from,.16);if(e.solid)sound('reload',.5,2.1,from,.12)}
+  if(e.melee){sound(noise(e.heavy?'stab':'slash'),.6,.95+Math.random()*.1,from);if(e.solid)sound(noise('scrape'),.6,.95+Math.random()*.1,from);else if(e.victim!=null)sound(noise('cut'),.7,1,from)}
   else if(!e.extra&&!shown)bang(g,from)
   if(self){
    if(e.kill&&e.head)sound('headshot',HEADSHOT)
@@ -358,11 +360,11 @@ function event(e){
   }
  }
  if(e.kind==='blast')sound('blast',.89)
- if(e.kind==='toss'){world.toss(e,self);sound('step',.5,2.2,self?null:e,.12)}
- if(e.kind==='clink')sound('reload',.35*e.v+.08,2.6,e,.05)
+ if(e.kind==='toss'){world.toss(e,self);sound(noise('throw'),.6,1,self?null:e)}
+ if(e.kind==='clink')sound(noise('bounce'),.8*e.v+.12,.94+Math.random()*.12,e)
  if(e.kind==='boom'){world.blast(e,true);sound('blast',1.1,1.25,e)}
- if(e.kind==='pop'){world.blast(e,false);sound('shot',1.1,1.9,e);if(players.find(p=>p.id===myId)?.blind>.8)sound('beep',.16,2.6,null,1.6)}
- if(e.kind==='fog')sound('step',.9,.45,e,.9)
+ if(e.kind==='pop'){world.blast(e,false);sound(noise('flashbang'),1.1,1,e);if(players.find(p=>p.id===myId)?.blind>.8)sound('beep',.16,2.6,null,1.6)}
+ if(e.kind==='fog')sound(noise('smoke'),.9,1,e)
  if(e.kind==='hit'&&(self||e.victim===myId))sound('reload',e.kill?.78:.34,e.kill?1.7:2.2)
  if(e.kind==='reload'&&!self){const q=players.find(p=>p.id===e.id);if(q&&shots.includes(q.gun))sound(gunSound(q.gun,'out'),.8,1,e)}
  if(e.kind==='step')footstep(e,self)
@@ -386,6 +388,7 @@ function state(m){
   for(const [at,volume,part] of cues(p.gun,p.bag[GUNS[p.gun].slot].ammo===0))
    if(before<at&&now>=at)sound(gunSound(p.gun,part),volume)
  }
+ if(!fresh&&p.pin&&!me.pin)sound(noise('pin'),.6)
  if(!fresh&&me.gun!==p.gun)lastSlot=GUNS[me.gun].slot
  // Back on your feet in practice, facing the way the server put you.
  if(m.events.some(e=>e.kind==='back'&&e.id===myId)){yaw=p.yaw;pitch=p.pitch;lastInput=[];spec=0;hud.killer=''}
@@ -518,7 +521,7 @@ function frame(now){
   const buttons=me.ground?mask:(mask&~64)
   let q={yaw,pitch,keys:buttons,zoom,seq}
   frames.push([seq,+yaw.toFixed(5),+pitch.toFixed(5),buttons,flags,seen])
-  lastInput.push(q);if(lastInput.length>32)lastInput.shift()
+  lastInput.push(q);if(lastInput.length>90)lastInput.shift()
   lastMove=q;if(canMove())walk(me,q,MAPS[r.map])
   const g=GUNS[me.gun];if(trigger.step(STEP,me,g,!!(flags&1),isLive()&&!(flags&2),now)){world.view.fire({gun:me.gun},g);bang(g,null)}
  }

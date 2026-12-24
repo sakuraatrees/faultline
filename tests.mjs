@@ -17,6 +17,7 @@ import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
 import {readLink,songUrl,validSong} from './public/songs.mjs'
 import {CLIMATE,climate,validAir,EVENT} from './public/climate.mjs'
 import {shot,shots,make,MOVES,RATE} from './public/gunfire.mjs'
+import {foley,footing,NOISES,EFFECTS,SURFACES} from './public/foley.mjs'
 import {changes,Unpacker,Playback,Trigger,bindable,keyName,earshot,footfall} from './public/net.mjs'
 import {Jukebox} from './jukebox.mjs'
 import {Viewmodel} from './public/viewmodel.mjs'
@@ -564,6 +565,24 @@ test('Movement has weight: it builds up, stops fast on the opposite key, and tur
  const hop=go({...p},45,65);assert.ok(v(hop)>7.1,'a hop keeps its speed');const turn=go({...p},1,64);for(let i=0;i<40;i++)go(turn,1,8,Math.PI/2*i/40);assert.ok(turn.vx>5&&v(turn)>=7.2,'air strafing turns without losing speed')
  for(let i=0,yaw=0;i<900;i++){const side=(i/45|0)%2,was=p.ground;yaw+=side?-.035:.035;go(p,1,(was?64:0)|(side?4:8),yaw);if(was)assert.ok(v(p)<=7.2*1.1+.9,'hopping never runs away')}
  const wall={boxes:[{x:0,z:-3,l:-50,r:50,t:-4,b:-2,h:3}]},w=fresh();for(let i=0;i<120;i++)walk(w,{keys:9,yaw:0},wall);assert.equal(w.vz,0);assert.ok(w.vx>4.5,'you slide along walls')
+})
+test('Rounded positions never push a player through a wall',()=>{
+ const round=v=>Math.round(v*1000)/1000
+ for(const map of Object.values(MAPS))for(const b of map.boxes)for(const [x,z] of [[b.l-.35,b.t-.1],[b.r+.35,b.b+.1],[b.l+.1,b.t-.35],[b.r-.1,b.b+.35],[b.l-.35,b.z],[b.x,b.b+.35]])for(const keys of [0,1,2,4,8])for(const e of [-.0005,0,.0005]){
+  const p={x:round(x+e),y:0,z:round(z+e),vx:0,vy:0,vz:0,ground:true,gun:'knife'},free=map.boxes.every(o=>o===b||p.x<o.l-.6||p.x>o.r+.6||p.z<o.t-.6||p.z>o.b+.6);if(!free)continue
+  const at={x:p.x,z:p.z};walk(p,{keys,yaw:0},map);assert.ok(Math.hypot(p.x-at.x,p.z-at.z)<.2,map.id+' '+b.k+' threw a player '+Math.hypot(p.x-at.x,p.z-at.z))
+ }
+})
+test('Footsteps match what is underfoot, and every sound is clean',()=>{
+ const on=(id,k,weather)=>{const map=MAPS[id],b=map.boxes.find(b=>b.k===k);return footing(map,{x:b.x,y:b.h,z:b.z},weather)},open=(id,weather)=>footing(MAPS[id],{x:0,y:0,z:MAPS[id].D-4.4},weather)
+ assert.deepEqual(['relay','afterglow','dreadhold','gtforest'].map(id=>open(id)),['road','road','stone','soil'])
+ assert.deepEqual([on('relay','crate'),on('relay','container'),on('dreadhold','dais'),on('gtforest','log'),on('gtforest','rock')],['wood','metal','stone','wood','stone'])
+ assert.deepEqual([open('relay','snow'),open('relay','rain'),open('gtforest','storm'),on('relay','crate','snow')],['snow','wet','soil','wood'])
+ const shop=MAPS.afterglow.boxes.find(b=>b.k==='shop');assert.equal(footing(MAPS.afterglow,{x:shop.x,y:0,z:shop.b+.6}),'stone')
+ // No surface may be much quieter than another, or it would be worth more to stand on.
+ const loud=name=>{const a=foley(name)[0];let peak=0,low=0,last=0,best=0;const w=2205;let sum=0,e=[];for(let i=0;i<a.length;i++){assert.ok(Number.isFinite(a[i]));peak=Math.max(peak,Math.abs(a[i]));low+=(a[i]-low)*.034;const h=a[i]-low;e.push(h*h);sum+=h*h;if(i>=w)sum-=e[i-w];best=Math.max(best,sum)}assert.ok(peak>.1&&peak<=1,name+' '+peak);return Math.sqrt(best/w)}
+ const steps=SURFACES.map(s=>loud('step-'+s+':0'));assert.ok(Math.max(...steps)/Math.min(...steps)<1.5,'even: '+steps.map(v=>v.toFixed(3)))
+ for(const name of EFFECTS)loud(name);assert.equal(new Set(NOISES).size,NOISES.length)
 })
 test('Every gun has its own sound, silencers are quiet, and nothing distorts',()=>{
  const guns=Object.values(GUNS).filter(g=>!g.melee&&!g.nade&&!g.empty).map(g=>g.id);assert.deepEqual([...shots].sort(),guns.sort())

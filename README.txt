@@ -171,6 +171,8 @@ keeps your speed between hops, up to a tenth faster than running.
 
 Footsteps get quieter with distance and through walls. You can hear someone
 run from about a third of the way across the map, so further on big maps.
+Steps sound different on road, stone, wood, metal, earth, snow and wet ground,
+so you can tell when someone climbs a crate. All are equally loud.
 Landing from a jump is louder and carries further, hopping included. Walking
 and crouching are silent.
 

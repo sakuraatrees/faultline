@@ -36,7 +36,8 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - `public/gloves.mjs`: the hand model, gloved or bare, and the joints that bend it into poses.
 - `public/volume.mjs`: distance volumes and the mesher, used by hands and bodies.
 - `public/materials.mjs`: the surfaces used on maps (concrete, brick, bark and so on), painted in code into one texture array, and the material that shows them.
-- `public/gunfire.mjs`: every gun's shot and reload sounds, made from the numbers in `SOUND`. Also runs as a worker that builds them in the background.
+- `public/gunfire.mjs`: every gun's shot and reload sounds, made from the numbers in `SOUND`, and the tools for making sounds.
+- `public/foley.mjs`: footsteps for each surface, knives and grenades. Also runs as the worker that builds every made sound in the background.
 - `public/weapons.mjs`: shared. Weapon stats (`GUNS`), equipment prices (`EXTRAS`), buy menu slots (`DEFAULTS`, `validSlots`).
 - `public/sim.mjs`: shared by server and browser. `walk` movement, ray tests, objectives.
 - `public/maps.mjs`: shared. Collision boxes, sites, bot posts and place names per map.
@@ -124,6 +125,8 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - The view you see is your player carried on to the current frame with one extra `walk` on a copy in `game.mjs`. Never do that on `me` itself.
 - A new gun needs an entry in `SOUND`. `level` sets loudness from `vol`, so change that rather than the layers. Keep most energy above 100 Hz, or small speakers lose the shot. The tests check that no two guns sound alike.
 - `headshot.mp3` plays for your own headshot kills. `HEADSHOT` in `game.mjs` is its volume.
+- `footing` in `foley.mjs` decides the surface from the map, the box underfoot and the weather. A new map needs an entry in `FLOOR`, and a new kind of box one in `TOPS` unless it is stone. Keep all surfaces equally loud, which the tests check.
+- `SKIN` in `sim.mjs` forgives touching a wall by a couple of millimetres. Without it, rounded positions threw players out of the far side of a box.
 - Footsteps: `stride` in `match.mjs` wraps `walk` and sends `step` events with a loudness `v`. `footfall` in `net.mjs` fades them with distance, scaled to the map's size. Anything slower than `QUIET` and crouching must stay silent.
 - Practice is `Match.free`, its settings object, or null in every other mode. It stays in phase `live` for ever. New rules about rounds, money or rewards must check it.
 - `launch`, `glide` and `spent` in `sim.mjs` are the grenade flight. The server throws with them and practice draws the path with them.
