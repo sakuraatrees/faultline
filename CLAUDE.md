@@ -6,13 +6,15 @@ Player-facing rules, controls and hosting steps are in README.txt.
 
 ## Before and after each request
 
-The game is tracked in a local Git repository with no remote. Commits replace the old `Faultline-backup-...` folder copies, so don't make new ones. Leave the existing ones alone.
+The game is tracked in Git and published at https://github.com/sakuraatrees/faultline (`origin`, branch `main`). The repository is public. Commits replace the old `Faultline-backup-...` folder copies, so don't make new ones. Leave the existing ones alone.
 
 - Before editing, run `git status`. If anything is uncommitted, commit it on its own first, so the user's or another tool's changes stay separate from yours.
 - After the work is done and the tests pass, commit it with a short message saying what changed. If you must stop with something broken, say so in the message.
+- Push every game update to GitHub once it is committed and the tests pass (`git push origin main`). The user has approved this for all updates. Never force-push.
+- Never make a release or a version tag until the user asks for one.
 - Delete temporary test files before committing, and check the staged list.
 - `.gitignore` keeps out `music.json`, `data/` and `data-dev/`. Never force-add them or print secrets from `music.json`. Git therefore doesn't back up inventories: before changing how `locker.mjs` saves or reads them, copy `data/` to a new folder beside the game.
-- To undo work, prefer `git revert`, or `git restore` on named files. Don't rewrite history, use `reset --hard` or `clean`, add a remote or push unless the user asks.
+- To undo work, prefer `git revert`, or `git restore` on named files. Don't rewrite history, use `reset --hard` or `clean`, or add another remote unless the user asks.
 - If `git` isn't on the PATH, use `C:\Program Files\Git\cmd\git.exe`.
 
 ## Commands
