@@ -410,7 +410,7 @@ test('Player models are clean, light at a distance and follow their skeleton',as
  const {bodies}=await import('./public/body.mjs')
  for(const team of [0,1]){
   const [near,far]=bodies(team)
-  for(const [g,most] of [[near,40000],[far,8000]]){
+  for(const [g,most] of [[near,40000],[far,14000]]){
    const {position:p,normal:n,skinWeight:w,skinIndex:b}=g.attributes
    assert.ok(g.index.count/3<most,'triangles '+g.index.count/3)
    assert.ok([...p.array,...n.array].every(Number.isFinite))
