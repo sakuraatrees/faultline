@@ -2,7 +2,7 @@
 // pen: share of damage kept against armor. fall: damage kept per 12.7 m. speed: run speed, 250 is a knife.
 // spread and run: how far shots can stray in radians, standing and at full speed. Most land nearer the middle.
 // power: how well shots go through cover. tag: speed left when hit. draw: seconds to take it out.
-// team: 0 Raiders only, 1 Wardens only. kick: [recovery, scale, own pattern], see recoil.mjs. Sounds are in gunfire.mjs.
+// team: 0 Raiders only, 1 Wardens only. kick: [recovery, scale, own pattern], see recoil.mjs. Sounds are mixed in tools/sound/build.mjs.
 export const GUNS={}
 const TYPE={Pistol:[1,.62,.65],'Submachine gun':[1,.58,.75],Shotgun:[1,.55,.85],'Machine gun':[2,.5,1.1],Rifle:[2,.5,.85],'Sniper rifle':[2.5,.38,1]}
 function add(group,slot,type,list){

@@ -19,10 +19,6 @@ export class Unpacker{
   return {type:'state',r:this.r,players:this.players,events:m.events}
  }
 }
-// Keys the game already uses, so nothing else can be put on them.
-const TAKEN=/^(Key[WASDCEFGHBMNQR]|Digit\d|Arrow(Up|Down|Left|Right)|Space|Tab|Escape|Enter|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Meta(Left|Right)|F([1-9]|1[0-2]))$/
-export const bindable=code=>typeof code==='string'&&/^[A-Z][A-Za-z0-9]{1,24}$/.test(code)&&!TAKEN.test(code)
-export const keyName=code=>({Backquote:'`',Minus:'-',Equal:'=',BracketLeft:'[',BracketRight:']',Backslash:'\\',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',CapsLock:'Caps Lock'})[code]||code.replace(/^Key/,'').replace(/^Numpad/,'Num ')
 // How loud footsteps are from d metres away. They fade to nothing a third of the way across the map,
 // so a bigger map carries them further. v is the loudness of the step: hard landings carry further.
 export const earshot=(map,v=1)=>Math.hypot(map.W,map.D)*2*.34*Math.sqrt(v)

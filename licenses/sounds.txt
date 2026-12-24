@@ -1,0 +1,22 @@
+SOUNDS
+
+Every recording below is CC0 (public domain). No credit is required. It is given with thanks.
+They were cut, pitched, layered and mixed by tools/sound/build.mjs, together with sounds made in code.
+
+OpenGameArt (https://opengameart.org/content/...)
+the-free-firearm-sound-library   Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. All gunshots.
+gun-reload-sounds, gun-reload-sound-effects, handgun-reload-sound-effect,
+shotgun-reload-sound-effects     Reloads.
+rain-loopable                    Rain and storms.
+crickets-ambient-noise-loopable  Night in the forest.
+75-cc0-breaking-falling-hit-sfx  Impacts and falling things.
+100-cc0-sfx-2                    Impacts.
+
+BigSoundBank (https://bigsoundbank.com), by Joseph Sardin. By number:
+0085 0134 0135 0147 0148 0165 0222 0321 0606 0608 0680 0690 0854 0904 0952 
+0987 1020 1023 1137 1138 1289 1290 1318 1341 1355 1361 1367 1450 1486 1670 
+1763 1764 1771 1796 1799 1808 1835 1836 1838 1840 1842 1988 1989 1991 1992 
+2452 2580 2855 2987 3113 3115 3116 3179 3180 3182 3184 3363 3474 3476 3486 
+3503 
+
+headshot.mp3 and sedated.mp3 were supplied by the host and are not covered by the above.

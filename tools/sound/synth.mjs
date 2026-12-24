@@ -1,13 +1,13 @@
 // Every gun's own sound, made here from what a real shot is: the pressure blast, the crack of the bullet,
 // the ring of the barrel and body, the action working, and the echo coming back off the walls.
-import {GUNS} from './weapons.mjs'
-export const RATE=44100
+import {GUNS} from '../../public/weapons.mjs'
+export const RATE=48000
 const TAU=Math.PI*2
 // len: seconds. blast: [milliseconds, amount], longer is deeper. boom: [from Hz, to Hz, seconds, amount].
 // body: [Hz, sharpness, amount] tones the noise. fade: how fast the body dies, quick part then slow part.
 // crack: [Hz, amount, seconds]. tail: [amount, seconds, Hz]. drive: grit. vol: loudness.
 // act: [seconds, amount, Hz, seconds of ring] for each part of the action you hear. hush: silenced.
-const SOUND={
+export const SOUND={
  // Pistols
  glock:{len:.62,blast:[1.1,1],boom:[190,88,.05,.5],body:[[640,1.1,1],[1750,1.4,.8],[3600,1.2,.4]],fade:[.016,.06],crack:[4200,.62,.007],tail:[.17,.13,2100],drive:2.1,vol:.66,act:[[.031,.16,2900,.014],[.058,.2,2150,.018]]},
  usp:{len:.42,hush:true,blast:[.8,.3],boom:[150,95,.035,.35],body:[[420,.8,.8],[1150,.9,.7],[2700,1,.3]],fade:[.021,.05],crack:[5200,.14,.012],tail:[.05,.08,1300],drive:1.1,vol:.3,act:[[.022,.36,3300,.02],[.05,.42,2450,.026]]},

@@ -12,8 +12,8 @@ const GEAR={armor:'Cuts damage to your body.',helmet:'A vest, plus cover for you
 export class Loadout{
  constructor(inventory,send,sound,toast){
   Object.assign(this,{inventory,send,sound,toast,team:1,picked:null,sets:structuredClone(DEFAULTS)})
-  for(const b of $('sides').children)b.onclick=()=>{this.team=+b.dataset.side;this.picked=null;this.sound('reload',.3,1.8);this.draw()}
-  $('resetLoadout').onclick=()=>{for(const g of columns)this.store(g,[...DEFAULTS[this.team][g]]);this.picked=null;this.sound('reload',.5,1.2);this.draw()}
+  for(const b of $('sides').children)b.onclick=()=>{this.team=+b.dataset.side;this.picked=null;this.sound('click');this.draw()}
+  $('resetLoadout').onclick=()=>{for(const g of columns)this.store(g,[...DEFAULTS[this.team][g]]);this.picked=null;this.sound('click');this.draw()}
   for(const [id,g] of Object.entries(EXTRAS)){
    const b=document.createElement('button');b.id='buy-'+id;b.className='buy gear'
    b.innerHTML='<em></em>'+(GUNS[id]?'':symbol(id))+'<label>'+g.name+'</label><span class="price">'+money(g.price)+'</span>'
@@ -35,7 +35,7 @@ export class Loadout{
   if(group==='pistol'&&!!GUNS[id].start!==(slot===0)||from===0&&group==='pistol'&&slot){this.toast(slot?'Starting pistols only fit the first slot.':'The first slot is for your starting pistol.');return}
   if(from===slot)return
   if(from>=0)slots[from]=slots[slot]
-  slots[slot]=id;this.store(group,slots);this.sound('reload',.6,1.35);this.picked={id,group,slot};this.draw()
+  slots[slot]=id;this.store(group,slots);this.sound('equip',.8);this.picked={id,group,slot};this.draw()
  }
  // Anything you can click to look at: a slot, the knife or your gloves.
  tile(id,group,slot){
@@ -63,7 +63,7 @@ export class Loadout{
   const own=['',...Object.keys(d?.skins||{}).filter(k=>SKINS[k]?.gun===id).sort((a,b)=>!!SKINS[b].plain-!!SKINS[a].plain||SKINS[b].tier-SKINS[a].tier)]
   $('finishes').replaceChildren(...own.map(k=>{
    const b=document.createElement('button');b.className='gun';b.setAttribute('aria-pressed',k===now);b.style.setProperty('--r',TIERS[SKINS[k]?.tier||0].color)
-   b.append(this.inventory.picture(id,k));b.insertAdjacentHTML('beforeend','<label>'+(SKINS[k]?.name||PLAIN[id]||'Default')+'</label>');b.onclick=()=>{this.send({type:'equip',gun:id,id:k});this.sound('reload',.6,1.35)};return b
+   b.append(this.inventory.picture(id,k));b.insertAdjacentHTML('beforeend','<label>'+(SKINS[k]?.name||PLAIN[id]||'Default')+'</label>');b.onclick=()=>{this.send({type:'equip',gun:id,id:k});this.sound('equip',.8)};return b
   }))
   const rest=group?Object.keys(GUNS).filter(k=>allowed(k,this.team,group)&&!this.sets[this.team][group].includes(k)&&(group!=='pistol'||!!GUNS[k].start===(slot===0))):[]
   $('swapTitle').hidden=!rest.length;$('stock').replaceChildren(...rest.map(k=>this.tile(k,group)))
@@ -71,12 +71,12 @@ export class Loadout{
  // The back arrow sits inside the item's button, so a click is matched to it by place.
  press(b,id,e){
   const u=b.querySelector('.undo'),q=u&&!u.hidden&&e.detail?u.getBoundingClientRect():null
-  if(q&&e.clientX>=q.left&&e.clientX<=q.right&&e.clientY>=q.top&&e.clientY<=q.bottom){this.send({type:'refund',item:id});this.sound('reload',.5,.9)}else this.buy(id)
+  if(q&&e.clientX>=q.left&&e.clientX<=q.right&&e.clientY>=q.top&&e.clientY<=q.bottom){this.send({type:'refund',item:id});this.sound('click')}else this.buy(id)
  }
  buy(id){
   const b=$('buy-'+id)||$('buyGuns').querySelector('[data-gun='+id+']')
   if(b?.getAttribute('aria-disabled')==='true'){if(b.classList.contains('short'))this.toast(NADES.includes(id)&&!b.classList.contains('poor')?'You can carry four grenades.':'Not enough money.',1300);return}
-  this.send({type:'buy',item:id});this.sound('reload',.6,1.35)
+  this.send({type:'buy',item:id});this.sound('equip',.8)
  }
  // Shows the weapon or gear under the pointer beside the buy menu.
  look(id){

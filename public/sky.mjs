@@ -159,6 +159,8 @@ export class Sky{
    #include <colorspace_fragment>
    }`}));drops.frustumCulled=false;drops.visible=false;drops.renderOrder=3;scene.add(drops)
  }
+ // How much of the rain and snow is drawn.
+ density(share=1){this.share=share;this.drops.geometry.instanceCount=Math.round((this.fall||0)*share)}
  // Sets the sky, fog and lights for a map. st is what buildStage returned.
  set(st,air){
   const key=st.id+air.time+air.weather;if(this.key===key)return;this.key=key;this.st=st;this.air=air
@@ -186,7 +188,7 @@ export class Sky{
   ground.shade.value=shadeOf(st.id);ground.wet.value=w.wet||0;ground.snow.value=w.snow||0;ground.shine.value.copy(fog)
   const f=this.hand,k=this.lit=TIME[air.time].hand*(w.over?.92:1);this.smoke=TIME[air.time].smoke.map(n=>n*(w.over?.94:1));f.hemi.color.copy(hemi.color);f.hemi.groundColor.copy(hemi.groundColor);f.sun.color.copy(sun.color);f.hemi.intensity=1.5*k;f.sun.intensity=Math.max(1.75,t.power??2.88)*k*(w.over?.62:1);if(f.hemi.parent)f.hemi.parent.environmentIntensity=.5*k*k
   this.wind=w.wind;this.bolts=!!w.bolts;this.next=4+Math.random()*6;this.flash=0
-  const d=this.d;this.drops.visible=!!w.fall;this.drops.geometry.instanceCount=w.fall||0;d.flake.value=w.snow?1:0;d.wind.value.set(w.snow?.35:.12+.2*w.wind,0,w.snow?.2:.08+.1*w.wind);d.tint.value.copy(w.snow?hex(0xffffff):fog.clone().lerp(hex(0xe8f1ff),.6));if(air.time==='night'&&w.snow)d.tint.value.set(0xb9c6e4);d.power.value=w.snow?.9:.34
+  const d=this.d;this.drops.visible=!!w.fall;this.fall=w.fall||0;this.density(this.share);d.flake.value=w.snow?1:0;d.wind.value.set(w.snow?.35:.12+.2*w.wind,0,w.snow?.2:.08+.1*w.wind);d.tint.value.copy(w.snow?hex(0xffffff):fog.clone().lerp(hex(0xe8f1ff),.6));if(air.time==='night'&&w.snow)d.tint.value.set(0xb9c6e4);d.power.value=w.snow?.9:.34
   d.roof.value.set(...(st.roof||[0,0,0,0]))
   // Leaves drift by day, fireflies come out after dark.
   if(st.moving?.isPoints){const lit=['night','dusk'].includes(air.time)&&!w.over;st.moving.material.color.set(lit?0xe9ff7c:0xa9b356);st.moving.material.size=lit?.1:.075;st.moving.material.fog=!lit;st.moving.material.needsUpdate=true}

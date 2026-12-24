@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readdirSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,readdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Match,route} from './match.mjs'
@@ -16,9 +16,13 @@ import {createRequire} from 'node:module'
 import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
 import {readLink,songUrl,validSong} from './public/songs.mjs'
 import {CLIMATE,climate,validAir,EVENT} from './public/climate.mjs'
-import {shot,shots,make,MOVES,RATE} from './public/gunfire.mjs'
-import {foley,footing,NOISES,EFFECTS,SURFACES} from './public/foley.mjs'
-import {changes,Unpacker,Playback,Trigger,bindable,keyName,earshot,footfall} from './public/net.mjs'
+import {clip,footing,struck,passed,SURFACES,TAKES} from './public/audio.mjs'
+import {PACKS,BEDS} from './public/sounds.mjs'
+import {layers} from './public/ambience.mjs'
+import {ACTIONS,assign,bindable,cleanBinds,defaults,keyName} from './public/controls.mjs'
+import {cleanPrefs,DEFAULTS as USUAL,PRESETS,presetOf,TURN} from './public/settings.mjs'
+import {cues} from './public/viewmodel.mjs'
+import {changes,Unpacker,Playback,Trigger,earshot,footfall} from './public/net.mjs'
 import {Jukebox} from './jukebox.mjs'
 import {Viewmodel} from './public/viewmodel.mjs'
 import {Cloud} from './public/clouds.mjs'
@@ -26,6 +30,7 @@ import {resetAim} from './public/recoil.mjs'
 import {World} from './public/world.mjs'
 import {CROSS,cleanCross,crossCode,readCode} from './public/crosshair.mjs'
 
+const REPORT=JSON.parse(readFileSync('tools/sound/report.json'))
 function ticks(m,n,p=null,overrides={}){
  for(let i=0;i<n;i++){
   if(p){
@@ -485,10 +490,24 @@ test('Shots hit where the shooter saw the target, within a quarter second',()=>{
   a.cmd={...a.cmd,view:Number.isNaN(back)?null:m.time-back};const q=m.past(a,b);assert.equal(q.x===0,hit,'looking '+back+' s back')
  }
 })
-test('The mouse key can be any key the game does not use',()=>{
- for(const k of ['KeyL','Backquote','CapsLock','NumpadAdd','KeyV'])assert.ok(bindable(k),k)
- for(const k of ['KeyW','KeyE','KeyB','Digit4','Escape','Tab','Space','ShiftLeft','F11','ArrowUp','',null,7,'<b>'])assert.ok(!bindable(k),String(k))
- assert.equal(keyName('KeyL'),'L');assert.equal(keyName('Backquote'),'`')
+test('Every control can be moved, and no key ever does two things',()=>{
+ for(const k of ['KeyL','Backquote','Mouse3','WheelUp','ControlLeft','F1','NumpadAdd'])assert.ok(bindable(k),k)
+ for(const k of ['Escape','Delete','F5','F11','MetaLeft','',null,7,'<b>','a'])assert.ok(!bindable(k),String(k))
+ const d=defaults(),all=o=>Object.values(o).flat().filter(Boolean),ids=ACTIONS.flatMap(([,l])=>l.map(a=>a[0]))
+ assert.equal(new Set(all(d)).size,all(d).length);assert.equal(new Set(ids).size,ids.length);assert.deepEqual(d.crouch,['KeyC',''],'crouch is never Ctrl by itself');assert.ok(!all(d).some(k=>/^Control/.test(k)))
+ const a=assign(d,'jump',1,'WheelDown');assert.equal(a.lost,'next');assert.deepEqual(a.binds.jump,['Space','WheelDown']);assert.deepEqual(a.binds.next,['','']);assert.deepEqual(d.next,['WheelDown',''],'the old keys are untouched')
+ assert.deepEqual(assign(d,'jump',1,'Space').binds.jump,['','Space']);assert.deepEqual(assign(d,'fire',0,'').binds.fire,['',''])
+ const c=cleanBinds({fire:['KeyC','<x>'],reload:'KeyR',evil:['KeyZ'],crouch:['KeyC','']});assert.deepEqual(c.fire,['','']);assert.deepEqual(c.crouch,['KeyC','']);assert.deepEqual(c.reload,['KeyR','']);assert.ok(!c.evil)
+ for(const junk of [null,7,'x',[],{fire:null}])assert.deepEqual(cleanBinds(junk),d)
+ assert.deepEqual([keyName('KeyL'),keyName('Mouse0'),keyName('Mouse3'),keyName('Digit4'),keyName('Backquote')],['L','Mouse 1','Mouse 4','4','`'])
+})
+test('Settings survive an update, and broken ones fall back',()=>{
+ const p=cleanPrefs({sensitivity:100,volume:30,fov:80,resolution:75,lockKey:'KeyV',cross:{size:3},muted:true})
+ assert.ok(Math.abs(p.sens*TURN-.0022)<2e-6,'aim feels the same as before');assert.equal(p.raw,false);assert.deepEqual([p.volume,p.fov,p.resolution,p.muted],[30,80,75,true]);assert.equal(p.binds.mouse[0],'KeyV');assert.deepEqual(p.cross,{size:3});assert.ok(!('lockKey' in p)&&!('sensitivity' in p))
+ assert.deepEqual(cleanPrefs(p),p,'reading twice changes nothing')
+ const bad=cleanPrefs({volume:'loud',fov:9999,shadows:'constructor',limit:7,aa:'no',sens:NaN,hud:null});assert.deepEqual([bad.volume,bad.fov,bad.shadows,bad.limit,bad.aa,bad.sens,bad.hud],[45,95,'high',0,true,5.73,100])
+ for(const junk of [null,[],'x'])for(const [k,v] of Object.entries(USUAL))assert.equal(cleanPrefs(junk)[k],v)
+ assert.equal(presetOf(USUAL),'high');for(const n in PRESETS)assert.equal(presetOf(cleanPrefs(PRESETS[n])),n)
 })
 test('Your own shots are shown once: guessed first, then confirmed',()=>{
  const t=new Trigger(),g=GUNS.ak47,me={reload:0,bag:{1:{ammo:3}}};let shown=0,now=0;const run=(n,shoot=true,free=true)=>{for(let i=0;i<n;i++){now+=1000/60;if(t.step(1/60,me,g,shoot,free,now))shown++}}
@@ -629,21 +648,33 @@ test('Footsteps match what is underfoot, and every sound is clean',()=>{
  assert.deepEqual([open('relay','snow'),open('relay','rain'),open('gtforest','storm'),on('relay','crate','snow')],['snow','wet','soil','wood'])
  const shop=MAPS.afterglow.boxes.find(b=>b.k==='shop');assert.equal(footing(MAPS.afterglow,{x:shop.x,y:0,z:shop.b+.6}),'stone')
  // No surface may be much quieter than another, or it would be worth more to stand on.
- const loud=name=>{const a=foley(name)[0];let peak=0,low=0,last=0,best=0;const w=2205;let sum=0,e=[];for(let i=0;i<a.length;i++){assert.ok(Number.isFinite(a[i]));peak=Math.max(peak,Math.abs(a[i]));low+=(a[i]-low)*.034;const h=a[i]-low;e.push(h*h);sum+=h*h;if(i>=w)sum-=e[i-w];best=Math.max(best,sum)}assert.ok(peak>.1&&peak<=1,name+' '+peak);return Math.sqrt(best/w)}
- const steps=SURFACES.map(s=>loud('step-'+s+':0'));assert.ok(Math.max(...steps)/Math.min(...steps)<1.5,'even: '+steps.map(v=>v.toFixed(3)))
- for(const name of EFFECTS)loud(name);assert.equal(new Set(NOISES).size,NOISES.length)
+ const db=SURFACES.flatMap(s=>['land-'+s,...Array.from({length:TAKES},(_,i)=>'step-'+s+':'+i)]).map(n=>REPORT.steps[n].db);assert.ok(Math.max(...db)-Math.min(...db)<2)
+ const crate=MAPS.relay.boxes.find(b=>b.k==='crate');assert.equal(struck(MAPS.relay,{x:crate.x,y:crate.h/2,z:crate.b}),'chip:wood');assert.equal(struck(MAPS.gtforest,{x:0,y:0,z:MAPS.gtforest.D-4.4}),'chip:soil')
+ for(const m of Object.values(MAPS))for(const b of m.boxes)assert.ok(clip(struck(m,{x:b.x,y:b.h/2,z:b.z})),b.k)
 })
 test('Every gun has its own sound, silencers are quiet, and nothing distorts',()=>{
- const guns=Object.values(GUNS).filter(g=>!g.melee&&!g.nade&&!g.empty).map(g=>g.id);assert.deepEqual([...shots].sort(),guns.sort())
- const band=(a,f)=>{const w=2*Math.PI*f/RATE,c=Math.cos(w),k=Math.sin(w)/2.8;let x1=0,x2=0,y1=0,y2=0,s=0;for(const x of a){const y=(k*x-k*x2+2*c*y1-(1-k)*y2)/(1+k);x2=x1;x1=x;y2=y1;y1=y;s+=y*y}return s}
- const seen={};for(const id of guns){
-  const a=shot(id)[0];let peak=0,sum=0;for(const x of a){assert.ok(Number.isFinite(x));peak=Math.max(peak,Math.abs(x));sum+=x*x}
-  assert.ok(peak<=1&&peak>.1,id+' peak '+peak);let c=0,end=0;while(c<sum*.95)c+=a[end++]**2
-  const e=[100,200,400,800,1600,3200,6400,12800].map(f=>band(a,f)),t=e.reduce((x,y)=>x+y);seen[id]={v:[...e.map(x=>100*x/t),40*Math.log2(end/RATE)],sum}
+ const guns=Object.values(GUNS).filter(g=>!g.melee&&!g.nade&&!g.empty),g=id=>REPORT.guns[id+':0']
+ for(const a of guns){
+  for(const n of [0,1])assert.ok(clip(a.id+':'+n),a.id);if(a.id==='zeus')continue
+  assert.ok(clip(a.id+':far'),a.id+' far');for(const [,,part] of cues(a.id,true))assert.ok(clip(a.id+':'+part),a.id+' '+part);if(a.pump||a.bolt)assert.ok(clip(a.id+':back')&&clip(a.id+':home'))
+  for(const b of guns)if(a.id<b.id&&b.id!=='zeus')assert.ok(Math.hypot(...g(a.id).tone.map((v,i)=>v-g(b.id).tone[i]))>2.5,a.id+' sounds like '+b.id)
+  assert.ok(g(a.id).tone.slice(1).reduce((x,y)=>x+y)>50,a.id+' is lost on small speakers')
  }
- for(const a of guns)for(const b of guns)if(a<b)assert.ok(Math.hypot(...seen[a].v.map((x,i)=>x-seen[b].v[i]))>4,a+' sounds like '+b)
- assert.ok(seen.usp.sum*3<seen.glock.sum&&seen.m4a1s.sum*3<seen.m4a4.sum&&seen.awp.sum>seen.ssg08.sum)
- for(const part of MOVES)assert.ok(make('ak47',part)[0].some(x=>Math.abs(x)>.1),part)
+ for(const [loud,quiet] of [['glock','usp'],['m4a4','m4a1s'],['mp9','mp5sd']])assert.ok(g(loud).db-g(quiet).db>5)
+ for(const pack of Object.values(REPORT))for(const [k,v] of Object.entries(pack))assert.ok(v.peak<=1&&v.peak>.05&&Number.isFinite(v.db),k)
+})
+test('Sound files are all there and match their list, and ambience stays under footsteps',()=>{
+ for(const [pack,clips] of Object.entries(PACKS)){
+  assert.deepEqual(Object.keys(clips),Object.keys(REPORT[pack]));assert.ok(statSync('public/sound-'+pack+'.ogg').size>5e4)
+  let end=0;for(const [k,[at,len]] of Object.entries(clips)){assert.ok(at>=end+.03&&len>.03,k);end=at+len}
+  // The last Ogg page says how long the file is.
+  const f=readFileSync('public/sound-'+pack+'.ogg'),last=f.lastIndexOf('OggS');assert.ok(Number(f.readBigInt64LE(last+6))/48000>end,pack+' is cut short')
+ }
+ for(const map in MAPS)for(const time of ['dawn','day','dusk','night'])for(const weather of ['clear','cloudy','rain','storm','snow','fog']){
+  const want=layers(map,{time,weather});assert.ok(Object.keys(want).length,map);for(const [k,v] of Object.entries(want)){assert.ok(BEDS[k]&&statSync('public/bed-'+k+'.ogg').size,k);assert.ok(v>0&&v<=.125,map+' '+weather+' '+k)}
+  assert.ok(!(want.birds&&want.night)&&!(['rain','storm'].includes(weather)&&want.birds))
+ }
+ const near=passed({x:0,y:1.5,z:0},{x:0,y:1.5,z:-20},{x:1,y:1.5,z:-10});assert.ok(Math.abs(near.d-1)<1e-9);assert.equal(passed({x:0,y:1.5,z:0},{x:0,y:1.5,z:-5},{x:1,y:1.5,z:-10}),null,'it stopped before you')
 })
 test('Bunny hopping is louder than running, and footsteps fade out across the map',()=>{
  const m=new Match(),p=m.join('A');m.phase='live';m.left=60;Object.assign(p,{x:0,z:22,y:0,vy:0,ground:true,yaw:0,alive:true})

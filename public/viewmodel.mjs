@@ -166,7 +166,7 @@ export class Viewmodel{
  eject(){
   const h=this.now,port=h?.meta.port
   if(!port)return
-  const b=this.brass.find(b=>b.ttl<=0);if(!b)return
+  const b=this.brass.slice(0,Math.ceil(14*(this.casings??1))).find(b=>b.ttl<=0);if(!b)return
   h.root.updateMatrixWorld();b.m.position.copy(h.root.localToWorld(P(...port)));b.m.rotation.set(1.4,rand(),rand());b.ttl=.7;b.spin=9+rand()*16
   b.v.set(.75+rand()*.5,.75+rand()*.45,.12+rand()*.3);b.m.visible=true;b.m.scale.setScalar(h.meta.kind==='shell'?2.1:h.meta.kind==='pistol'?.75:1)
  }

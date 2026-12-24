@@ -4,6 +4,7 @@ import {VIEW} from './recoil.mjs'
 import {Haze} from './haze.mjs'
 import {MAPS} from './maps.mjs'
 import {buildStage,lights} from './stages.mjs'
+import {sharpen} from './materials.mjs'
 import {Sky} from './sky.mjs'
 import {coat,distant,modelOf,surroundings,wear} from './guns.mjs'
 import {SKINS} from './skins.mjs'
@@ -38,8 +39,8 @@ function holeTex(){
 }
 const FRONT=V(0,0,1),spot=new T.Matrix4(),tilt=new T.Quaternion(),turned=new T.Quaternion(),size3=V(1,1,1)
 export class World{
- constructor(canvas){
-  const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+ constructor(canvas,smooth=true){
+  const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:smooth,alpha:false,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.autoClear=false
@@ -78,7 +79,19 @@ export class World{
   const st=this.stage=this.stages[id]??=buildStage(this.scene,id)
   // Maps not in play leave the scene.
   for(let [k,v] of Object.entries(this.stages))if(k!==id)v.root.removeFromParent()
-  this.scene.add(st.root)
+  this.scene.add(st.root);this.shade(st)
+ }
+ // Applies the Video page of the settings.
+ graphics(p){
+  this.set_=p;this.fpCam.fov=p.gunFov;this.resize(p.resolution/100);const share={low:.35,medium:.65,high:1}[p.detail]
+  this.renderer.domElement.style.filter=p.bright===100?'':'brightness('+p.bright+'%)'
+  this.sky.density(share);this.room=Math.round(240*share);this.marks.count=this.markAt=0;this.view.casings=share
+  sharpen(Math.min(p.filter,this.renderer.capabilities.getMaxAnisotropy()));if(this.stage)this.shade(this.stage)
+ }
+ // Shadows are drawn once per map, so their size costs memory more than speed.
+ shade(st){
+  const sun=st.root.userData.lit.sun,n={off:0,low:1024,medium:2048,high:4096}[this.set_?.shadows]??4096;if(sun.castShadow===!!n&&(!n||sun.shadow.mapSize.x===n))return
+  sun.castShadow=!!n;if(n){sun.shadow.mapSize.set(n,n);sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.needsUpdate=true}
  }
  resize(factor=this.factor){
   this.factor=factor
@@ -169,7 +182,7 @@ export class World{
  // Leaves a mark flat on a surface. Instances share one draw call.
  mark(at,normal,size){
   const m=this.marks;tilt.setFromUnitVectors(FRONT,normal).multiply(turned.setFromAxisAngle(FRONT,rand()*6.28));spot.compose(at.addScaledVector(normal,.006),tilt,size3.setScalar(size*(.85+rand()*.3)))
-  m.setMatrixAt(this.markAt,spot);m.instanceMatrix.needsUpdate=true;this.markAt=(this.markAt+1)%240;m.count=Math.min(240,Math.max(m.count,this.markAt||240))
+  m.setMatrixAt(this.markAt,spot);m.instanceMatrix.needsUpdate=true;const most=this.room||240;this.markAt=(this.markAt+1)%most;m.count=Math.min(most,Math.max(m.count,this.markAt||most))
  }
  // Which way the surface at a hit faces, from the collision boxes.
  facing(p,away){
@@ -232,7 +245,7 @@ export class World{
   // From the hip your view shows part of the climb, and shots land above the crosshair by the rest. gap is that rest.
   this.follow+=((me.zoom?1:VIEW)-this.follow)*(1-Math.exp(-15*dt));const kx=me.rx||0,ky=me.ry||0;this.gap=[kx*(1-this.follow),ky*(1-this.follow)]
   cam.rotation.set(clamp(me.pitch+ky*this.follow+(me.jolt||0),-1.54,1.54),-me.yaw-kx*this.follow,0)
-  this.shake*=Math.exp(-5*dt);if(this.shake>.01){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z=Math.sin(clock*53+2)*k*.8}
+  this.shake*=Math.exp(-5*dt);if(this.shake>.01&&opts.shake!==false){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z=Math.sin(clock*53+2)*k*.8}
   // Bolt-action scopes drop while the bolt is worked, as in CS2.
   const gun=GUNS[me.gun],scoped=this.scoped=!!(me.alive&&me.zoom&&gun.scope&&!me.reload&&!(gun.bolt&&this.view.now?.a.id===me.gun&&this.view.since<1.05))
   let fov=scoped?(gun.scope==='optic'?38:me.close?10:27):me.zoom&&gun.slot<3&&!gun.scope?opts.fov*.78:opts.fov

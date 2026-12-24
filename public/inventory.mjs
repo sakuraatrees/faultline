@@ -23,7 +23,7 @@ export class Inventory{
   $('dropEquip').onclick=()=>{
    const {gun,skin}=this.shown
    this.send({type:'equip',gun,id:this.data.equipped[gun]===skin?'':skin})
-   this.sound('reload',.6,1.35)
+   this.sound('equip',.8)
   }
   addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('drop').hidden&&!this.busy)this.close()})
   let grab=null
@@ -41,11 +41,11 @@ export class Inventory{
  workshop(){
   if(this.dev)return
   this.dev={kind:'pistol',find:'',game:false};$('devTab').hidden=false;$('shopTabs').hidden=false
-  for(const [box,list,key] of [[$('devTime'),TIMES,'time'],[$('devSky'),WEATHER,'weather']])for(const [id,name] of Object.entries(list)){const b=document.createElement('button');b.textContent=name;b.dataset.id=id;b.onclick=()=>{this.send({type:'dev',air:{...this.dev.air,[key]:id}});this.sound('reload',.4,1.8)};box.append(b)}
+  for(const [box,list,key] of [[$('devTime'),TIMES,'time'],[$('devSky'),WEATHER,'weather']])for(const [id,name] of Object.entries(list)){const b=document.createElement('button');b.textContent=name;b.dataset.id=id;b.onclick=()=>{this.send({type:'dev',air:{...this.dev.air,[key]:id}});this.sound('click')};box.append(b)}
   $('devEvent').onclick=()=>this.send({type:'dev',finale:true});this.tools(null)
   for(const [id,box] of Object.entries(CASES))if(!box.free){
    const el=document.createElement('div');el.className='case';el.innerHTML=caseArt(box.color)+'<div><label>'+box.name+' <b class="count"></b></label></div>'
-   for(const n of [1,10]){const b=document.createElement('button');b.className='outline';b.textContent='+'+n;b.setAttribute('aria-label','Add '+n+' '+box.name);b.onclick=()=>{this.send({type:'dev',box:id,n});this.sound('reload',.4,1.8)};el.append(b)}
+   for(const n of [1,10]){const b=document.createElement('button');b.className='outline';b.textContent='+'+n;b.setAttribute('aria-label','Add '+n+' '+box.name);b.onclick=()=>{this.send({type:'dev',box:id,n});this.sound('click')};el.append(b)}
    $('devCases').append(el);this.dev[id]=el.querySelector('.count')
   }
   this.filters($('devFilters'),'pistol',id=>{this.dev.kind=id;this.stock()})
@@ -62,7 +62,7 @@ export class Inventory{
  }
  stock(){
   const {kind,find}=this.dev,list=Object.values(SKINS).filter(s=>(this.dev.game||!s.gift)&&(find?(s.name+' '+GUNS[s.gun].name).toLowerCase().includes(find):!kind||GUNS[s.gun].group===kind)).sort((a,b)=>b.tier-a.tier||a.gun.localeCompare(b.gun))
-  this.todo=[];$('devSkins').replaceChildren(...list.map(s=>{const b=this.card(s,'button',true);b.dataset.skin=s.id;b.insertAdjacentHTML('beforeend','<em></em>');b.title=(this.dev.game?'Put on ':'Give me ')+s.name;b.onclick=()=>{this.send(!this.dev.game?{type:'dev',skin:s.id}:this.data?.equipped[s.gun]===s.id?{type:'equip',gun:s.gun,id:''}:{type:'dev',skin:s.id,wear:true});this.sound('reload',.4,1.8)};return b}))
+  this.todo=[];$('devSkins').replaceChildren(...list.map(s=>{const b=this.card(s,'button',true);b.dataset.skin=s.id;b.insertAdjacentHTML('beforeend','<em></em>');b.title=(this.dev.game?'Put on ':'Give me ')+s.name;b.onclick=()=>{this.send(!this.dev.game?{type:'dev',skin:s.id}:this.data?.equipped[s.gun]===s.id?{type:'equip',gun:s.gun,id:''}:{type:'dev',skin:s.id,wear:true});this.sound('click')};return b}))
   if(!list.length)$('devSkins').innerHTML='<p>No skin matches that.</p>';this.tally()
  }
  tally(){
@@ -142,7 +142,7 @@ export class Inventory{
   const tick=()=>{
    if($('drop').className!=='rolling'||$('drop').hidden)return
    const x=-new DOMMatrixReadOnly(getComputedStyle(reel).transform).m41+$('window').clientWidth/2,n=Math.floor(x/CARD)
-   if(n!==at){at=n;this.sound('reload',.3,2.7,null,.045)}
+   if(n!==at){at=n;this.sound('tick',.6,1.2)}
    requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -152,7 +152,7 @@ export class Inventory{
   clearTimeout(this.timer)
   const s=SKINS[this.prize];this.prize=null;this.busy=false
   this.inspect(s.gun,s.id,true)
-  this.sound('beep',.3,[.8,1,1.25,1.5,1.9][s.tier],null,.3);if(s.tier>2)this.sound('blast',.3,1.6)
+  this.sound('reveal',.8,[.75,.84,1,1.12,1.26][s.tier]);if(s.tier>2)this.sound('boom-far',.3,1.3)
  }
  inspect(gun,skin,won=false){
   const s=SKINS[skin]

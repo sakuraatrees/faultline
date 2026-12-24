@@ -36,8 +36,10 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - `public/gloves.mjs`: the hand model, gloved or bare, and the joints that bend it into poses.
 - `public/volume.mjs`: distance volumes and the mesher, used by hands and bodies.
 - `public/materials.mjs`: the surfaces used on maps (concrete, brick, bark and so on), painted in code into one texture array, and the material that shows them.
-- `public/gunfire.mjs`: every gun's shot and reload sounds, made from the numbers in `SOUND`, and the tools for making sounds.
-- `public/foley.mjs`: footsteps for each surface, knives and grenades. Also runs as the worker that builds every made sound in the background.
+- `public/audio.mjs`: `Mixer` plays every sound, places it around you and holds the volume groups. Also `footing`, `struck` and `passed`.
+- `public/sounds.mjs`: made by the builder, don't edit. Which clip sits where in each `sound-*.ogg`, and the `bed-*.ogg` loops.
+- `tools/sound`: mixes the sound files from recordings (`build.mjs`, recipes) and encodes them in a browser (`lab.mjs`). Not needed to run the game. Its README has the steps. `report.json` is measurements the tests read.
+- `public/controls.mjs`: shared. Every action (`ACTIONS`), its default keys, and key names. `public/settings.mjs`: every setting (`TABS`), limits, presets, and the Settings panel.
 - `public/recoil.mjs`: shared. Recoil patterns, how fast they settle, and `VIEW`, the share of the climb your view follows.
 - `public/clouds.mjs`: shared. Which space a smoke fills (`Cloud`), holes in it, and which floor a fire covers (`flames`). `public/haze.mjs` draws both.
 - `public/weapons.mjs`: shared. Weapon stats (`GUNS`), equipment prices (`EXTRAS`), buy menu slots (`DEFAULTS`, `validSlots`).
@@ -49,7 +51,7 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - `public/game.mjs`: client entry. Input, prediction, networking, menus, shop, audio.
 - `public/world.mjs`: Three.js scene, thrown grenades, effects.
 - `public/sky.mjs`: sky dome, light, fog, rain and snow, lightning, and the wet, snowy or shattering ground shader.
-- `public/ambience.mjs`: background sound and live event sounds, all made with WebAudio.
+- `public/ambience.mjs`: which loops play on each map, time and weather (`layers`), far-off sounds, and the live event's sounds, which are made in code.
 - `public/finale.mjs`: the live event's scenes, camera and timing. `public/giant.mjs`: the giant and the dog.
 - `public/viewmodel.mjs`: first-person weapon, hands, firing, reload, knife and inspect animation, plus reload sound `cues`.
 - `public/body.mjs`: player models. Clothes are distance volumes turned into one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
@@ -113,7 +115,7 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - `Trigger` is only for show. Ammo, spread and hits come from the server.
 - The DEV tools are one element, `#devBox`, moved between the DEV page and the buy menu by `Inventory.bench`.
 - `pack` in `stages.mjs` merges still scenery by material after a map is built. Anything animated must be returned as `moving`, or it will freeze.
-- `L` (`prefs.lockKey`) frees or captures the mouse in a match. `loose` in `game.mjs` means the player let go on purpose, and `relock` takes it back. The click that recaptures must never fire. `bindable` in `net.mjs` refuses keys the game already uses.
+- The `mouse` action (L) frees or captures the mouse in a match. `loose` in `game.mjs` means the player let go on purpose, and `relock` takes it back. The click that recaptures must never fire.
 - `rig.mjs` helpers for guns: `clip` for curved magazines, `seam` for panel lines, `port` for ejection ports, and `bt` in `poly` for deep oval bevels. A bevel wider than its outline folds faces inside out, which the tests catch. The `grip` material gets its checkering from the shader in `guns.mjs`, chosen by roughness.
 - `gather` in `gloves.mjs` draws the fingers together before `close` curls them. Palms and cloth keep `surf` roughness above .7, so the shader dulls their shine.
 - `weight` in `viewmodel.mjs` is the sway and landing dip. It fades out while aiming, so sights stay true.
@@ -132,9 +134,12 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - Map surfaces: call `as('brick')` in `kit.mjs` before adding shapes, or pass `kind` to `batch`. `KIND` in `materials.mjs` lists them. `batch` writes the `lay` attribute (texture position and layer), and `surfaced` samples it, so one draw call can hold many surfaces. Colour comes from vertices, so keep it natural. Its shader must keep the includes that `weathered` patches.
 - `walk` follows Source: friction, acceleration and air strafing act on `p.vx` and `p.vz`, so set those as well as the position when you place a player. The snapshot sends them for people, and zero for bots. Never leave a field out for some players, since updates can't remove one. `p.motion` (shot spread) comes from real speed, and bots press keys through `steer`.
 - The view you see is your player carried on to the current frame with one extra `walk` on a copy in `game.mjs`. Never do that on `me` itself.
-- A new gun needs an entry in `SOUND`. `level` sets loudness from `vol`, so change that rather than the layers. Keep most energy above 100 Hz, or small speakers lose the shot. The tests check that no two guns sound alike.
-- `headshot.mp3` plays for your own headshot kills. `HEADSHOT` in `game.mjs` is its volume.
-- `footing` in `foley.mjs` decides the surface from the map, the box underfoot and the weather. A new map needs an entry in `FLOOR`, and a new kind of box one in `TOPS` unless it is stone. Keep all surfaces equally loud, which the tests check.
+- A new gun needs entries in `SOUND` (`tools/sound/synth.mjs`) and `GUN` (`build.mjs`), then a rebuild. `level` sets loudness from `vol`, so change that rather than the layers. Keep most energy above 100 Hz, or small speakers lose the shot. The tests check that no two guns sound alike.
+- Sound files are Ogg Opus at 48 kHz with sample-exact starts. Clips are played as slices of a pack, so a rebuilt pack and `sounds.mjs` must change together.
+- Your own sounds skip the limiter to save a few milliseconds. Others go through `world`. Nothing else should connect to the speakers.
+- Never test for a key by its code in `game.mjs`. Use `bound`, `holding` and `pressed`, and `hud.key` or `data-key` to show one. Never make Ctrl a default. `cleanPrefs` must accept settings saved by any older version.
+- `headshot.mp3` plays for your own headshot kills. `HEADSHOT` in `game.mjs` is its volume before the player's own slider.
+- `footing` in `audio.mjs` decides the surface from the map, the box underfoot and the weather. A new map needs an entry in `FLOOR`, and a new kind of box one in `TOPS` unless it is stone. Keep all surfaces equally loud, which the tests check.
 - `SKIN` in `sim.mjs` forgives touching a wall by a couple of millimetres. Without it, rounded positions threw players out of the far side of a box.
 - Footsteps: `stride` in `match.mjs` wraps `walk` and sends `step` events with a loudness `v`. `footfall` in `net.mjs` fades them with distance, scaled to the map's size. Anything slower than `QUIET` and crouching must stay silent.
 - Practice is `Match.free`, its settings object, or null in every other mode. It stays in phase `live` for ever. New rules about rounds, money or rewards must check it.

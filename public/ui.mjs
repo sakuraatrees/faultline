@@ -1,5 +1,6 @@
 import {colors} from './sim.mjs'
 import {GUNS} from './weapons.mjs'
+import {ACTIONS} from './controls.mjs'
 import {MAPS,mapIds} from './maps.mjs'
 export const $=id=>document.getElementById(id)
 const paths={
@@ -87,7 +88,8 @@ export function initUI(){
   }
   $('menu').classList.toggle('other',b.dataset.tab!=='play')
  })
- for(let [k,v] of Object.entries({'W A S D':'Move','Mouse 1':'Fire','Space':'Hold to hop (loud)','Mouse 2':'Aim / scope / stab','Shift':'Walk quietly','C':'Crouch','R':'Reload','1 / 2 / 3 / 4':'Weapons, knife, Zeus','5':'Next grenade','6 / 7 / 8 / 0':'HE, flash, smoke, fire','G':'Drop weapon','H / 9':'Empty hands','F':'Inspect weapon','Q':'Last weapon','E':'Plant / defuse / pick up','B':'Buy gear','Tab':'Scoreboard','L':'Release or lock mouse','Esc':'Match menu','M':'Mute effects','N':'Bots, in practice'}))$('keys').innerHTML+='<span><kbd'+(k==='L'?' data-bind':'')+'>'+k+'</kbd>'+v+'</span>'
+ for(const [,list] of ACTIONS.slice(0,4))for(const [id,label] of list)$('keys').insertAdjacentHTML('beforeend','<span><kbd data-key="'+id+'"></kbd>'+label+'</span>')
+ $('keys').insertAdjacentHTML('beforeend','<span><kbd>Esc</kbd>Match menu</span>')
  for(let id of mapIds){
   let b=document.createElement('button')
   b.textContent=MAPS[id].name

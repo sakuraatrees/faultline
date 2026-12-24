@@ -11,8 +11,8 @@ export class Hud{
   this.canvas=el;this.c=el.getContext('2d');this.radar=document.createElement('canvas');this.radar.width=this.radar.height=384
   this.resize();this.reset()
  }
- resize(){
-  this.w=innerWidth;this.h=innerHeight;this.scale=clamp(Math.min(this.w/1366,this.h/768),.64,1.7)
+ resize(size=100){
+  this.w=innerWidth;this.h=innerHeight;this.scale=clamp(Math.min(this.w/1366,this.h/768),.64,1.7)*size/100
   let ratio=Math.min(1.5,devicePixelRatio)
   this.canvas.width=this.w*ratio;this.canvas.height=this.h*ratio
   this.c.setTransform(ratio*this.scale,0,0,ratio*this.scale,0,0)
@@ -50,7 +50,7 @@ export class Hud{
   if(id==='incendiary'){c.fillRect(x-4.5,y-4,9,13);c.fillRect(x-2.5,y-8.5,5,3.5);c.fillStyle='#ff7a22';c.fillRect(x-4.5,y-1,9,3);return}
   c.beginPath();if(id==='frag')c.arc(x,y+2,6,0,Math.PI*2);else c.rect(x-(id==='flash'?3.5:4.5),y-4,id==='flash'?7:9,12);c.fill();c.fillRect(x-2.5,y-8.5,5,3.5);c.fillRect(x+1,y-8.5,5,1.8);if(id==='smoke'){c.fillStyle='#0008';c.fillRect(x-4.5,y,9,2.4)}
  }
- draw(me,p,players,r,settings,tab,world,now,mode,ping){
+ draw(me,p,players,r,settings,tab,world,now,mode,ping,rate=0){
   const map=MAPS[r.map];this.free=!!r.free
   let c=this.c,s=this.scale,w=this.w/s,h=this.h/s,x=w/2,y=h/2
   const rect=(l,t,a,b,color)=>{c.fillStyle=color;c.fillRect(l,t,a,b)}
@@ -101,12 +101,13 @@ export class Hud{
    drawCross(c,x+Math.tan(ox)*reach,y-Math.tan(oy)*reach,settings.cross,(GUNS[p.gun].nade?0:p.cone||0)*h/(2*Math.tan(world.cam.fov*Math.PI/360)))
   }
   if(this.hit>now)for(let i of [-1,1])for(let j of [-1,1])line(x+i*9,y+j*9,x+i*16,y+j*16,this.lethal?red:white,2.6)
-  const side=174
+  const side=174;c.save();c.translate(19,19);c.scale(settings.radar/100,settings.radar/100);c.translate(-19,-19)
   radar(this.radar.getContext('2d'),players,p,r,map)
   rect(19,19,side+2,side+2,'#b1bac8a6');c.drawImage(this.radar,20,20,side,side)
   rect(19,194,side+2,31,dark)
   text(placeName(p,map).toUpperCase(),30,209,16,white,'left')
-  text(money(me.cash),185,209,16,'#80edaa','right')
+  text(money(me.cash),185,209,16,'#80edaa','right');c.restore()
+  if(settings.fps)text(Math.round(rate)+' FPS   '+ping+' MS',22,h-107,13,gray,'left','Mono')
   rect(x-121,15,242,57,dark)
   for(let t of [0,1]){
     let f=t?1:-1
@@ -128,7 +129,7 @@ export class Hud{
   if(r.phase==='armed'){rect(x-90,75,180,27,'#992b21eb');text('CHARGE AT '+r.bomb.site,x,89,17)}
   if(r.phase==='buy'&&!tab){
     rect(x-183,83,366,65,dark);rect(x-183,83,4,65,gold)
-    text('BUY PHASE     [ B ]   OPEN SHOP',x,105,21,gold)
+    text('BUY PHASE     [ '+this.key('shop')+' ]   OPEN SHOP',x,105,21,gold)
     text(me.team?'WARDENS   /   DEFEND A AND B':'RAIDERS   /   PLANT AT A OR B',x,131,15,colors[me.team])
   }
   this.feed=this.feed.filter(a=>a.until>now).slice(0,5)
@@ -153,21 +154,21 @@ export class Hud{
   rect(42,h-40,205,4,'#393f47');rect(42,h-40,p.hp*2.05,4,p.hp<35?red:colors[me.team])
   rect(w-269,h-91,247,67,dark);rect(w-26,h-91,4,67,colors[me.team])
   text(mg.empty?'EMPTY HANDS':mg.name.toUpperCase(),w-250,h-69,22,white,'left')
-  text((mg.empty?'[H]  ':'['+mg.slot+']  ')+(p.bag[4]&&mg.slot!==4?'4  ZEUS   ':'')+(mg.slot===5?'NEXT':''),w-250,h-44,13,gray,'left','Mono')
+  text('['+this.key(mg.empty?'hands':'slot'+mg.slot)+']  '+(p.bag[4]&&mg.slot!==4?this.key('slot4')+'  ZEUS   ':'')+(mg.slot===5?'NEXT':''),w-250,h-44,13,gray,'left','Mono')
   // Grenades you carry sit in a row above the weapon. The one in hand is lit.
   let gx=w-26;for(const id of [...NADES].reverse())for(let i=0;i<(p.nades?.[id]||0);i++){const lit=p.gun===id&&!i;gx-=30;rect(gx,h-121,27,26,lit?gold:dark);this.grenade(c,id,gx+13.5,h-108,lit?'#14150f':{frag:'#a8c06a',flash:'#e8edf0',smoke:'#9fb4c0',molotov:'#c98a4a',incendiary:'#9aa6ae'}[id])}
   if(mg.nade&&p.pin){rect(x-60,y+86,120,30,dark);text(p.pin<.42?'PULLING PIN':p.low?p.low<1?'MEDIUM':'TOSS':'THROW',x,y+101,16,p.pin<.42?gray:gold);rect(x-60,y+116,120*clamp(p.pin/.42,0,1),3,gold)}
   if(!mg.melee&&!mg.nade&&!mg.empty&&ammo)text(ammo.ammo,w-101,h-57,38,ammo.ammo<mg.ammo*.3?gold:white,'right')
   if(mg.slot<3)text('/ '+ammo.res,w-92,h-54,22,gray,'left')
-  text(r.free?'[ B ]  SHOP     [ N ]  BOTS '+(r.free.bots?'ON':'OFF')+'     [ ESC ]  OPTIONS':'[ TAB ]  SCORE     [ ESC ]  MENU',x,h-34,13,white,'center','Mono')
+  text(r.free?'[ '+this.key('shop')+' ]  SHOP     [ '+this.key('bots')+' ]  BOTS '+(r.free.bots?'ON':'OFF')+'     [ ESC ]  OPTIONS':'[ '+this.key('board')+' ]  SCORE     [ ESC ]  MENU',x,h-34,13,white,'center','Mono')
   let task=r.phase==='over'?null:objective(me,r,map)
   if(task||p.reload||mg.slot<3&&!ammo.ammo&&ammo.res){
-   let msg=p.reload?'RELOADING':task?'HOLD  E   /   '+task.label.toUpperCase():'[ R ]   RELOAD'
+   let msg=p.reload?'RELOADING':task?'HOLD  '+this.key('use')+'   /   '+task.label.toUpperCase():'[ '+this.key('reload')+' ]   RELOAD'
    rect(x-126,y+86,252,37,dark);text(msg,x,y+104,18,white)
    let f=p.reload?1-p.reload/mg.reload:task?me.use/task.time:0
    rect(x-126,y+120,252*clamp(f,0,1),3,gold)
   }
-  const find=!task&&!p.reload&&me.alive&&p.id===me.id&&loot(me,r.drops);if(find&&!(p.pin>0)){rect(x-170,y+130,340,34,dark);text('[ E ]   TAKE  '+GUNS[find.id].name.toUpperCase(),x,y+147,17,gold)}
+  const find=!task&&!p.reload&&me.alive&&p.id===me.id&&loot(me,r.drops);if(find&&!(p.pin>0)){rect(x-170,y+130,340,34,dark);text('[ '+this.key('use')+' ]   TAKE  '+GUNS[find.id].name.toUpperCase(),x,y+147,17,gold)}
   if(!me.alive&&this.tally.size&&!tab){
    const rows=[...this.tally].map(([id,t])=>[players.find(q=>q.id===id),t]).filter(([q])=>q).slice(0,5),top=h-150-rows.length*24
    rect(x-210,top-28,420,rows.length*24+34,dark);text('DAMAGE GIVEN',x-196,top-12,13,gray,'left');text('TAKEN',x+196,top-12,13,gray,'right')

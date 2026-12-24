@@ -18,7 +18,7 @@ const files=new Set(await readdir(root))
 const port=Number(process.env.PORT||8787)
 const vpn=Object.entries(networkInterfaces()).find(([name])=>/radmin/i.test(name))?.[1]?.find(a=>a.family==='IPv4'&&!a.internal)?.address
 const local='127.0.0.1'
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.wav':'audio/wav','.mp3':'audio/mpeg','.svg':'image/svg+xml'}
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.wav':'audio/wav','.mp3':'audio/mpeg','.ogg':'audio/ogg','.svg':'image/svg+xml'}
 const rooms={duel:new Match('duel'),bots:new Match('bots'),squad:new Match('squad')}
 const lockers=new Lockers(join(process.env.DATA_DIR||fileURLToPath(new URL('data/',import.meta.url)),'lockers.json'))
 const jukebox=new Jukebox(fileURLToPath(new URL('music.json',import.meta.url)))

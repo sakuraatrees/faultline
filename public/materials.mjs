@@ -63,10 +63,12 @@ function paint(){
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,[a,b,c]=f(x,y);h[i]=a;data[o+i*4]=clamp(b/1.6)*255;data[o+i*4+3]=clamp(c)*255}
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;data[o+i*4+1]=clamp(.5+(at(h,x-1,y)-at(h,x+1,y))*scale*.035)*255;data[o+i*4+2]=clamp(.5+(at(h,x,y-1)-at(h,x,y+1))*scale*.035)*255}
  })
- const t=new T.DataArrayTexture(data,N,N,make.length);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
+ const t=new T.DataArrayTexture(data,N,N,make.length);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=filtering;t.needsUpdate=true
  return t
 }
-const sheet={value:null}
+const sheet={value:null};let filtering=8
+// Texture filtering for every map surface.
+export function sharpen(n){filtering=n;if(sheet.value&&sheet.value.anisotropy!==n){sheet.value.anisotropy=n;sheet.value.needsUpdate=true}}
 function dress(s){
  s.uniforms.surfaces=sheet
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 lay;varying vec2 vLay;flat varying float vKind;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLay=lay.xy;vKind=lay.z;')

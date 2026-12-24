@@ -71,15 +71,16 @@
    <div class="kicker"><b></b>Field guide</div>
    <h2 id="atlasName">RELAY</h2>
    <div class="guideGrid">
-    <div><p><strong class="gold">RAIDERS</strong> Clear the Wardens or plant a charge at A or B. Stand still and hold E for 3 seconds. Guard it for 40 seconds, then get clear of the blast.</p>
-    <p><strong class="blue">WARDENS</strong> Defend both sites for 100 seconds or eliminate the Raiders. After a plant, hold E next to the charge for 10 seconds to defuse, or 5 with a kit.</p>
+    <div><p><strong class="gold">RAIDERS</strong> Clear the Wardens or plant a charge at A or B. Stand still and hold <b data-key="use">E</b> for 3 seconds. Guard it for 40 seconds, then get clear of the blast.</p>
+    <p><strong class="blue">WARDENS</strong> Defend both sites for 100 seconds or eliminate the Raiders. After a plant, hold <b data-key="use">E</b> next to the charge for 10 seconds to defuse, or 5 with a kit.</p>
     <p>Win five rounds to take the match. Survive to keep your gear. The first 12 seconds of each round are for buying equipment. Everyone starts with $800. Wins pay $3250 or more, and losses pay more each time in a row, so sometimes it is worth saving. Time of day and weather change with every match. Set up your aim on the Crosshair page.</p>
     <p>Every round you play earns a Relay Case. Finishing a match earns a Monarch Case, or two if you win. Field Cases are free. Cases hold weapon skins, knives and gloves. They only change how things look.</p>
-    <p>Pick the weapons in your buy menu on the Armory page. In the buy menu, press a column number, then a slot number. The back arrow on an item refunds it until you reopen the menu. Press G to drop your weapon for a teammate. Walk over a weapon to pick it up, or press E to swap. The fallen leave theirs behind. Everyone sees the original finish until you lose or replace the gun, even next round. The skin stays in its owner’s inventory. Knives kill in one stab from behind.</p>
-    <p>Press 5 to take out a grenade and again for the next one. Hold Mouse 1 to pull the pin and let go to throw, or use Mouse 2 for a short underhand toss. Hold both for a medium throw. Look away from flashbangs. Smoke fills rooms, but bullets and HE grenades open it. Fire keeps people out, and smoke puts it out.</p>
+    <p>Pick the weapons in your buy menu on the Armory page. In the buy menu, press a column number, then a slot number. The back arrow on an item refunds it until you reopen the menu. Press <b data-key="drop">G</b> to drop your weapon for a teammate. Walk over a weapon to pick it up, or press <b data-key="use">E</b> to swap. The fallen leave theirs behind. Everyone sees the original finish until you lose or replace the gun, even next round. The skin stays in its owner’s inventory. Knives kill in one stab from behind.</p>
+    <p>Press <b data-key="slot5">5</b> to take out a grenade and again for the next one. Hold <b data-key="fire">Mouse 1</b> to pull the pin and let go to throw, or use <b data-key="aim">Mouse 2</b> for a short underhand toss. Hold both for a medium throw. Look away from flashbangs. Smoke fills rooms, but bullets and HE grenades open it. Fire keeps people out, and smoke puts it out.</p>
     <p>Shots climb above the crosshair as you fire, so pull down. Crates, vans and thin wall edges don't stop bullets, they only weaken them. Being hit slows you.</p>
-    <p>Tap the opposite key to stop at once: shots are accurate only when you are nearly still. In the air, hold A or D and turn the same way to curve. Running can be heard about a third of the way across the map, and hopping carries further. Walk or crouch to stay silent. Practice gives you a map alone, with endless money and grenades. Press N to add or remove bots, and Esc for the other switches. Hold a grenade's pin to see where it will land.</p>
-    <p>Press H to put your weapon away and empty your hands. Press F to inspect whatever you hold, gloves included.</p>
+    <p>Tap the opposite key to stop at once: shots are accurate only when you are nearly still. In the air, hold <b data-key="left">A</b> or <b data-key="right">D</b> and turn the same way to curve. Running can be heard about a third of the way across the map, and hopping carries further. Walk or crouch to stay silent. Practice gives you a map alone, with endless money and grenades. Press <b data-key="bots">N</b> to add or remove bots, and Esc for the other switches. Hold a grenade's pin to see where it will land.</p>
+    <p>Press <b data-key="hands">H</b> to put your weapon away and empty your hands. Press <b data-key="inspect">F</b> to inspect whatever you hold, gloves included.</p>
+    <p>Listen for more than steps. Planting and defusing can be heard nearby, shots that just miss you snap past, and a flashbang leaves your ears ringing. Every key, sound and picture option is in Settings, at the top right.</p>
     <div id="keys"></div></div>
     <div class="map"><div id="atlasTabs"></div><canvas id="atlas" width="560" height="560"></canvas></div>
    </div>
@@ -108,8 +109,9 @@
 <div id="cinema" hidden><i></i><i></i><b></b></div>
 <div id="overlay" hidden>
  <section class="panel" id="options" hidden>
-  <div class="kicker"><b></b>Preferences</div><h2>SETTINGS</h2>
-  <div id="sliders"></div><h3 class="bindTitle">Keys</h3><div id="binds"></div><button class="cta wide" id="closeSettings">Done</button>
+  <div class="setTop"><h2>SETTINGS</h2><div id="setTabs" class="segments" role="group" aria-label="Settings page"></div></div>
+  <div id="setBody"></div>
+  <div class="setEnd"><button class="outline" id="setReset">Reset this page</button><button class="cta" id="closeSettings">Done</button></div>
  </section>
  <section class="panel" id="pause" hidden>
   <div class="kicker"><b></b><span id="pauseLabel">Match in progress</span></div><h2>FAULTLINE</h2>
@@ -139,7 +141,7 @@
   <div class="buyMenu"><div class="column" id="buyGear"><h3><kbd>1</kbd>Equipment</h3></div><div id="buyGuns"></div>
    <aside id="buyInfo"><canvas width="640" height="300"></canvas><small class="type"></small><b class="title"></b><div class="bars"></div><dl></dl></aside></div>
   <div id="devShop" hidden></div>
-  <div class="shopEnd"><div id="carry"></div><button class="cta" id="ready">Return to match<kbd>B</kbd></button></div>
+  <div class="shopEnd"><div id="carry"></div><button class="cta" id="ready">Return to match<kbd data-key="shop"></kbd></button></div>
  </section>
 </div>
 <section id="drop" hidden>
@@ -148,7 +150,7 @@
  <canvas id="inspect" width="1100" height="500"></canvas>
  <div class="dropRow"><button class="outline" id="dropSkip">Skip</button><button class="cta" id="dropEquip">Equip</button><button class="outline" id="dropAgain">Open another</button><button class="outline" id="dropClose">Close</button></div>
 </section>
-<div id="freeMouse" hidden>Mouse released <span><kbd></kbd> or click to lock</span></div>
+<div id="freeMouse" hidden>Mouse released <span><kbd data-key="mouse"></kbd> or click to lock</span></div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="game.mjs"></script>
 </body></html>

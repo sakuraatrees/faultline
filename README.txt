@@ -195,7 +195,8 @@ B          Buy gear              Tab           Hold for scoreboard
 H / 9      Empty hands           N             Practice: bots on or off
 M          Mute effects          Esc           Match menu
 G          Drop weapon
-L          Release or lock mouse (change the key in Settings)
+L          Release or lock mouse
+These are the usual keys. Change any of them in Settings, Mouse and keys.
 Left click while spectating cycles living teammates.
 
 Movement has weight, as in CS2. You take a moment to reach full speed and slide
@@ -209,7 +210,8 @@ run from about a third of the way across the map, so further on big maps.
 Steps sound different on road, stone, wood, metal, earth, snow and wet ground,
 so you can tell when someone climbs a crate. All are equally loud.
 Landing from a jump is louder and carries further, hopping included. Walking
-and crouching are silent.
+and crouching are silent. Planting and defusing can be heard nearby, and shots
+that just miss you snap past. Far shots sound distant, with the map's echo.
 
 Music plays in the main menu. Click the speaker at the top to mute it, or
 point at it for a volume slider. Your browser may hold the music back until
@@ -237,8 +239,21 @@ spotifySecret   app needs Spotify Premium.
 Leave the ones you don't use empty. Changes work without a restart. The keys
 stay on the host, so don't share music.json with anyone.
 
-In Settings you can adjust sensitivity, volume, field of view and
-rendering resolution. Lower resolution for slower graphics.
+SETTINGS
+Open them with the gear on the menu, or from the match menu (Esc).
+Game            Field of view, weapon view, HUD and radar size, frame rate,
+                and whether crouch, walk and aim are held or toggled.
+Mouse and keys  Sensitivity on the same scale as CS2, zoom sensitivity, raw
+                input, and two keys or buttons for every action. Click a box
+                and press a key, a mouse button or turn the wheel. Delete
+                clears it. Browsers close the page on Ctrl+W, so avoid Ctrl
+                for moving.
+Audio           Separate volumes for the game, weather, headshots, menus and
+                music. 3D sound tells front from back on headphones.
+Video           Quality presets, or resolution, shadows, texture filtering,
+                effects, anti-aliasing, frame rate limit and brightness.
+Crosshair       The same editor as the Crosshair page.
+Everything is saved in your browser.
 The Field Guide contains a map and key bindings. The buy menu shows weapon stats.
 
 TECHNICAL NOTES
@@ -246,4 +261,5 @@ Run node --test tests.mjs in this folder for the local gameplay checks.
 Match rules run in match.mjs. Inventories and cases run in locker.mjs. server.mjs serves the browser game and syncs
 players over WebSockets. Static assets and client modules live in public.
 Three.js, ws and font licenses are in licenses. Original menu art details
-are in Art.txt. The five Sound effects are trimmed and downmixed for play.
+are in Art.txt. Sound sources, all free to use,
+are in licenses/sounds.txt.
