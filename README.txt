@@ -86,7 +86,8 @@ losing damage on the way. Rifles and snipers do it best. Solid buildings stop
 everything.
 
 DROPPING AND PICKING UP
-Press G to throw down the weapon or grenade in your hand. Buy a gun and drop
+In the buy phase, press G to throw down the weapon or grenade in your hand. You
+can't drop anything once the round is live. Practice lets you at any time. Buy a gun and drop
 it to arm a teammate. Walk over a weapon to take it if that slot is empty, or
 press E to swap. Anyone who dies leaves their best gun, one grenade and their
 defuse kit. A gun you drop can't be refunded.
@@ -198,6 +199,9 @@ G          Drop weapon
 L          Release or lock mouse
 These are the usual keys. Change any of them in Settings, Mouse and keys.
 Left click while spectating cycles living teammates.
+
+You run fastest with your knife out, about a seventh quicker than with empty
+hands. Walking is still silent with it.
 
 Movement has weight, as in CS2. You take a moment to reach full speed and slide
 briefly when you let go. Tap the opposite key to stop at once, since shots are

@@ -1,5 +1,5 @@
 // Weapon stats and loadout rules, shared by server and browser. Values follow CS2.
-// pen: share of damage kept against armor. fall: damage kept per 12.7 m. speed: run speed, 250 is a knife.
+// pen: share of damage kept against armor. fall: damage kept per 12.7 m. speed: run speed, 250 is empty hands.
 // spread and run: how far shots can stray in radians, standing and at full speed. Most land nearer the middle.
 // power: how well shots go through cover. tag: speed left when hit. draw: seconds to take it out.
 // team: 0 Raiders only, 1 Wardens only. kick: [recovery, scale, own pattern], see recoil.mjs. Sounds are mixed in tools/sound/build.mjs.
@@ -56,7 +56,7 @@ add('rifle',1,'Sniper rifle',[
  ['g3sg1','G3SG1',5000,80,.825,.98,240,20,90,4.67,215,{...T,spread:.0025,run:.17,scope:'sniper',kick:['sniper',.55]}],
  ['scar20','SCAR-20',5000,80,.825,.98,240,20,90,3.07,215,{...C,spread:.0025,run:.17,scope:'sniper',kick:['sniper',.55]}]
 ])
-add('gear',3,'Melee',[['knife','Knife',0,40,.85,1,120,1,0,0,250,{melee:true,award:1500,run:0,spread:0,draw:.5}]])
+add('gear',3,'Melee',[['knife','Knife',0,40,.85,1,120,1,0,0,285,{melee:true,award:1500,run:0,spread:0,draw:.5}]])
 add('gear',4,'Taser',[['zeus','Zeus x27',200,500,1,1,60,1,0,0,220,{auto:false,award:0,range:4.6,head:1,spread:.001,run:0}]])
 // Grenades are held in slot 5. max is how many of a kind fit in your kit.
 add('nade',5,'Grenade',[

@@ -286,7 +286,7 @@ export class Body{
   const spun=fresh?0:wrap(q.yaw+root.rotation.y);root.rotation.y=-q.yaw
   if(fresh){this.lag=0;this.dead=0;this.move.set(0,0,0);this.hp=q.hp;this.drawn=9;this.flinch=this.kick=0;this.land=9}
   const going=jump?V(0,0,0):root.position.clone().sub(old).divideScalar(Math.max(dt,.004)).setY(0).applyAxisAngle(Y,q.yaw);this.move.lerp(going,1-Math.exp(-12*dt))
-  const speed=Math.min(7.5,this.move.length()),dir=speed>.2?this.move.clone().normalize():V(0,0,-1),on=smooth(speed/1.1)
+  const speed=Math.min(8.6,this.move.length()),dir=speed>.2?this.move.clone().normalize():V(0,0,-1),on=smooth(speed/1.1)
   if(this.air>.5&&q.ground)this.land=0
   ease('crouch',q.sit??(q.duck?1:0),q.sit===undefined?14:40);ease('busy',q.reload?1:0,10);ease('air',q.ground?0:1,q.ground?20:12);this.land+=dt;this.drawn+=dt
   this.pull=q.pin?this.pull+dt:0;this.hurl+=dt;this.swing+=dt;this.kick*=Math.exp(-15*dt);if(q.hp<this.hp)this.flinch=1;this.hp=q.hp;this.flinch*=Math.exp(-7*dt)

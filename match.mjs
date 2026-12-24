@@ -227,8 +227,10 @@ export class Match{
   for(const p of this.people){Object.assign(p,{use:0,pin:0,reload:0,zoom:false,blind:0,cmd:{...blank(),yaw:p.yaw,pitch:p.pitch},q:[]});resetAim(p)}
   this.event('finale');return true
  }
+ // Buying and dropping weapons are allowed at the same times.
+ get shopping(){return this.phase==='buy'||!!this.free&&this.phase!=='event'}
  buy(p,id){
-  if(this.phase!=='buy'&&!this.free||this.phase==='event'||!p.alive)return
+  if(!this.shopping||!p.alive)return
   if(this.free)p.cash=CAP
   const had={armor:p.armor,helmet:p.helmet},note=(cost,old)=>p.bought.push({id,cost,had:old}),pay=n=>p.cash>=n&&(p.cash-=n,note(n,had),true)
   if(id==='armor'&&p.armor<100&&pay(EXTRAS.armor.price))p.armor=100
@@ -313,7 +315,7 @@ export class Match{
  }
  action(p,what){
   if(!p.alive||this.phase==='event')return
-  if(what==='drop'){this.discard(p);return}
+  if(what==='drop'){if(this.shopping)this.discard(p);return}
   // 9 puts everything away.
   if(what===9)what=6;else if(what===6)what='frag'
   if([1,2,3,4,6].includes(what)){

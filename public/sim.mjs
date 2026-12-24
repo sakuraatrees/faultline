@@ -29,7 +29,8 @@ export function walk(p,input,map,dt=STEP){
  const {yaw,keys}=input,grounded=p.ground,climb=grounded?STAIR:0
  p.duck=!!(keys&32);p.sit=clamp((p.sit??0)+(p.duck?SIT:-SIT)*dt,0,1)
  let f=(keys&1?1:0)-(keys&2?1:0), r=(keys&8?1:0)-(keys&4?1:0)
- const full=TOP*pace(p.gun)*(p.slow??1),n=Math.hypot(f,r),wish=n?Math.min(p.duck?2.45:full,keys&16?full*.52:full,input.zoom&&canZoom(p.gun)?3.4:full):0
+ // Walking tops out at the same pace with a knife, so it stays silent.
+ const full=TOP*pace(p.gun)*(p.slow??1),n=Math.hypot(f,r),wish=n?Math.min(p.duck?2.45:full,keys&16?Math.min(full,TOP)*.52:full,input.zoom&&canZoom(p.gun)?3.4:full):0
  const ux=n?(r*Math.cos(yaw)+f*Math.sin(yaw))/n:0,uz=n?(r*Math.sin(yaw)-f*Math.cos(yaw))/n:0
  p.vx||=0;p.vz||=0;p.slow=Math.min(1,(p.slow??1)+RALLY*dt)
  // Jumping skips the ground's friction, so a hop on landing keeps your speed, up to a tenth over a run.

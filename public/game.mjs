@@ -482,6 +482,7 @@ function pressed(code){
  if(hit('shop')){if(canBuy()||inventory.dev)shop();else toast('Buy phase starts next round.',1500);return}
  if(!me)return
  if(!me.alive){if(hit('fire')&&!loose)spec++;return}
+ if(hit('drop')&&!canBuy()){toast('You can only drop weapons in the buy phase.',1500);return}
  if(hit('inspect'))world?.view.inspect()
  for(const k of ['crouch','walk'])if(hit(k)&&prefs[k+'Toggle'])latched[k]=!latched[k]
  const gun=GUNS[me.gun]

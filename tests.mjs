@@ -383,7 +383,12 @@ test('Weapons can be dropped for teammates, picked up by walking over, and left 
  const m=new Match('squad'),a=m.join('A',0),c=m.join('C',0);m.join('B',1);a.cash=4200;a.skins.ak47='x';m.buy(a,'ak47');m.action(a,'drop')
  assert.equal(a.bag[1],undefined);assert.equal(a.gun,'glock');assert.equal(m.refund(a,'ak47'),false);const o=m.drops[0];assert.ok(Math.hypot(o.x-a.x,o.z-a.z)>1.5&&Math.hypot(o.x-a.x,o.z-a.z)<6);assert.equal('ammo' in m.snapshot().r.drops[0],false)
  ticks(m,725);Object.assign(c,{x:o.x,z:o.z,y:o.y});ticks(m,2);assert.equal(c.bag[1].id,'ak47');assert.equal(c.bag[1].skin,'x');assert.equal(c.gun,'ak47');assert.equal(m.drops.length,0)
- m.action(c,3);m.action(c,'drop');assert.equal(m.drops.length,0,'knives stay');c.nades.smoke=1;c.hp=0;m.fall(c);assert.deepEqual(m.drops.map(o=>o.id).sort(),['ak47','smoke']);assert.equal(c.gun,'hands');m.snapshot()
+ assert.equal(m.phase,'live');m.action(c,'drop');assert.equal(m.drops.length,0,'only while buying');assert.equal(c.gun,'ak47');m.phase='buy';m.action(c,3);m.action(c,'drop');assert.equal(m.drops.length,0,'knives stay');m.phase='live';c.nades.smoke=1;c.hp=0;m.fall(c);assert.deepEqual(m.drops.map(o=>o.id).sort(),['ak47','smoke']);assert.equal(c.gun,'hands');m.snapshot()
+})
+test('A knife is the quickest thing to run with, and walking with it stays silent',()=>{
+ const top=(gun,keys)=>{const p={x:0,y:0,z:0,vx:0,vy:0,vz:0,ground:true,gun};for(let i=0;i<90;i++){walk(p,{yaw:0,keys},{boxes:[],w:999,h:999,d:999});p.x=p.z=0}return Math.hypot(p.vx,p.vz)}
+ for(const g of Object.keys(GUNS))if(g!=='knife')assert.ok(top('knife',1)>top(g,1)*1.1,g)
+ assert.ok(top('knife',17)<3.85)
 })
 test('Hits slow you, shake an unarmored aim, and assists count',()=>{
  const m=new Match('squad'),a=m.join('A',0),c=m.join('C',0),b=m.join('B',1);ticks(m,725);m.hurt(a,b,50,'body',GUNS.ak47);assert.equal(b.slow,GUNS.ak47.tag);const raw=b.jolt;b.jolt=0;b.armor=100;m.hurt(c,b,10,'body',GUNS.ak47);assert.ok(b.jolt<raw)
@@ -627,7 +632,7 @@ test('Only the host PC can give out skins and cases',async()=>{
 })
 
 test('Movement has weight: it builds up, stops fast on the opposite key, and turns in the air',()=>{
- const map={boxes:[]},fresh=()=>({x:0,y:0,z:0,vy:0,vx:0,vz:0,ground:true,gun:'knife'}),v=p=>Math.hypot(p.vx,p.vz),go=(p,n,keys,yaw=0)=>{for(let i=0;i<n;i++)walk(p,{keys,yaw},map);return p}
+ const map={boxes:[]},fresh=()=>({x:0,y:0,z:0,vy:0,vx:0,vz:0,ground:true,gun:'hands'}),v=p=>Math.hypot(p.vx,p.vz),go=(p,n,keys,yaw=0)=>{for(let i=0;i<n;i++)walk(p,{keys,yaw},map);return p}
  const first=v(go(fresh(),6,1)),p=go(fresh(),90,1);assert.ok(first>2&&first<5);assert.ok(Math.abs(v(p)-7.2)<.01)
  const until=keys=>{const q={...p};let n=0;while(v(q)>7.2*.34&&n<200){go(q,1,keys);n++}return n};assert.ok(until(2)*2<=until(0),'the opposite key stops you sooner')
  const hop=go({...p},45,65);assert.ok(v(hop)>7.1,'a hop keeps its speed');const turn=go({...p},1,64);for(let i=0;i<40;i++)go(turn,1,8,Math.PI/2*i/40);assert.ok(turn.vx>5&&v(turn)>=7.2,'air strafing turns without losing speed')
