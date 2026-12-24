@@ -139,7 +139,7 @@ footer{border:0}.hint{display:flex;font:.8em Barlow;color:#bcc6cf;justify-conten
 .gun,.buy{position:relative;display:block;min-width:0;letter-spacing:.02em;border:1px solid var(--line);background:var(--card);text-align:left;overflow:hidden;padding:0}
 .buy{height:min(6em,12.2vh);width:100%;transition:background .14s,border-color .14s}.buy canvas,.buy .flat{position:absolute;right:-1%;top:-5%;width:88%;height:92%;object-fit:contain;filter:brightness(1.18) drop-shadow(0 4px 6px #000a);transition:transform .18s;pointer-events:none}.buy svg{position:absolute;right:6%;top:14%;width:62%;height:48%;color:#d3dde4}
 .buy em{position:absolute;left:.65em;top:.45em;font:.78em Mono;color:#8797a3}.buy label{position:absolute;left:.65em;bottom:.42em;font:1.05em Cond;color:#fff;pointer-events:none;text-shadow:0 1px 4px #000}.buy .price{position:absolute;right:.65em;bottom:.5em;font:.86em Mono;color:#8ff0bb;pointer-events:none;letter-spacing:0;text-shadow:0 1px 4px #000}
-.buy.gear{height:min(4.9em,9.9vh)}.buy.gear canvas{transform:translate(1em,-.35em)}.buy.gear label{font-size:.98em}.buy .count{position:absolute;right:.65em;top:.45em;font:.78em Mono;color:#8ff0bb}
+.buy.gear{height:min(3.95em,7.7vh)}.buy[hidden]{display:none}.buy.gear canvas{transform:translate(1em,-.35em)}.buy.gear label{font-size:.98em}.buy .count{position:absolute;right:.65em;top:.45em;font:.78em Mono;color:#8ff0bb}
 .buy:hover,.buy:focus-visible{border-color:var(--team);color:inherit;background:#17242fe6}.buy:hover canvas{transform:scale(1.06)}
 .column.chosen .buy{border-color:#ffb93380}.column.chosen .buy em{color:var(--gold)}
 .buy.short{background:#0b1218b3}.buy.short :is(canvas,svg,.flat){opacity:.32}.buy.short label{color:#8d9aa5}.buy.short .price{color:#ff7b67}

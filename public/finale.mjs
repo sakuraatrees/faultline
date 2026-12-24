@@ -78,7 +78,7 @@ export class Finale{
  scene(t,dt,clock){
   const w=this.w,cam=w.cam,b=BEAT,{giant,dog}=this,shake=.12*span(t,0,2)*(1-span(t,5,7))+.3*span(t,b.charge,b.beam)+.5*span(t,b.beam,b.boom)+this.hit;this.hit*=Math.exp(-5*dt)
   for(const m of Object.values(w.models))m.root.visible=false
-  w.charge.visible=w.trail.visible=w.ring.visible=false;for(const s of w.smokes)s.visible=false;for(const [n,o] of w.nades)w.putAway(n,o)
+  w.charge.visible=w.trail.visible=w.ring.visible=false;w.haze.reset();for(const [n,o] of w.nades)w.putAway(n,o)
   // Rises from behind the north cliff, then stands taller as the dog goes up.
   const up=span(t,b.peek,b.peek+2.6),tall=span(t,b.lift,b.lift+2),lift=span(t,b.lift+.3,b.lift+3),sway=Math.sin(clock*.9)*.006
   giant.root.scale.setScalar(SIZE);giant.root.position.set(0,mix(-84,-54,up)+9*tall,-50);giant.root.rotation.set(0,sway*3,0)

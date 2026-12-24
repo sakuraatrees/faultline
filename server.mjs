@@ -125,10 +125,10 @@ sockets.on('connection',(s,req)=>{
   if(m.type==='input'&&Array.isArray(m.frames)){
    for(let frame of m.frames.slice(0,8)){
     if(!Array.isArray(frame))continue
-    let [seq,yaw,pitch,keys,flags,view]=frame
+    let [seq,yaw,pitch,keys,flags,view,cy,cp,cv]=frame
     if(!Number.isSafeInteger(seq)||seq<=(p.q.at(-1)?.seq??p.seq)||![yaw,pitch,keys,flags].every(Number.isFinite))continue
     if(p.q.length>12)p.q.shift()
-    p.q.push({seq,yaw:yaw%(2*Math.PI),pitch:clamp(pitch,-1.5,1.5),keys:keys&127,shoot:!!(flags&1),use:!!(flags&2),zoom:!!(flags&4),view:Number.isFinite(view)?view:null})
+    p.q.push({seq,yaw:yaw%(2*Math.PI),pitch:clamp(pitch,-1.5,1.5),keys:keys&127,shoot:!!(flags&1),use:!!(flags&2),zoom:!!(flags&4),view:Number.isFinite(view)?view:null,click:[cy,cp,cv].every(Number.isFinite)?{yaw:cy%(2*Math.PI),pitch:clamp(cp,-1.5,1.5),view:cv}:null})
     p.lastInput=r.time
    }
    // Windows timers are coarse, so arriving input also keeps the clock on time.

@@ -1,9 +1,11 @@
 import {T,V,cube,dark,gold,rand,group,box,batch,texture} from './kit.mjs'
 import {eye,dist,clamp,GUNS,launch,glide,spent} from './sim.mjs'
+import {VIEW} from './recoil.mjs'
+import {Haze} from './haze.mjs'
 import {MAPS} from './maps.mjs'
 import {buildStage,lights} from './stages.mjs'
 import {Sky} from './sky.mjs'
-import {coat,distant,modelOf,surroundings} from './guns.mjs'
+import {coat,distant,modelOf,surroundings,wear} from './guns.mjs'
 import {SKINS} from './skins.mjs'
 import {Body} from './body.mjs'
 import {Viewmodel} from './viewmodel.mjs'
@@ -48,7 +50,7 @@ export class World{
   this.fps=new T.Scene();this.fpsLight=lights(this.fps,false)
   this.fpCam=new T.PerspectiveCamera(63,1,.02,5)
   this.sky=new Sky(s,this.fpsLight);this.onbolt=null
-  this.models={};this.effects=[];this.smokes=[];this.pool={beam:[],flash:[],dust:[]};this.nades=new Map();this.spare={frag:[],flash:[],smoke:[]};this.shake=0;this.queue=[];this.wait=0
+  this.models={};this.effects=[];this.haze=new Haze(s,cloud,glowTex);this.lying=new Map();this.follow=VIEW;this.pool={beam:[],flash:[],dust:[]};this.nades=new Map();this.spare={frag:[],flash:[],smoke:[],molotov:[],incendiary:[]};this.shake=0;this.queue=[];this.wait=0
   // Bullet marks share one draw call. The oldest is reused once all are on the walls.
   this.marks=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshLambertMaterial({map:holeTex(),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-30}),240);this.marks.frustumCulled=false;this.marks.count=0;this.markAt=0;s.add(this.marks)
   // Practice: dots along a grenade's flight, and a ring where it goes off.
@@ -91,7 +93,22 @@ export class World{
  drop(f){f.obj.removeFromParent();this.pool[f.kind].push(f.obj)}
  // Builds weapons ahead of time, one now and then, so buying or drawing one doesn't stutter.
  warm(list){this.queue=list.slice()}
- reset(){this.finale.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=0;for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
+ reset(){this.finale.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=0;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
+ // Guns, grenades and kits on the ground. They tumble out to where they come to rest.
+ floor(drops,now){
+  const seen=new Set()
+  for(const d of drops||[]){
+   seen.add(d.n);let o=this.lying.get(d.n)
+   if(!o){
+    o=group(this.scene);const g=GUNS[d.id]
+    if(g){const m=distant(d.id,modelOf(d.skin));m.right.removeFromParent();if(g.nade)m.root.children[0].geometry=this.loose(d.id);else wear(m,d.skin||'');m.root.rotation.z=Math.PI/2;m.root.scale.setScalar(g.nade?1.25:1.08);o.add(m.root);o.lift=g.nade?.05:.045}
+    else{const c=group(o);box(c,0x2c4a5c,0,.05,0,.3,.1,.2);box(c,0x9fb4c0,0,.105,0,.16,.02,.05);box(c,0xd6483a,.1,.105,.05,.04,.02,.04);box(c,0x1b2126,0,.12,-.06,.12,.03,.02);o.lift=0}
+    o.traverse(q=>{q.castShadow=false});this.lying.set(d.n,o)
+   }
+   const t=clamp((now-d.t)/.55,0,1),k=1-(1-t)**2;o.position.set(d.ox+(d.x-d.ox)*k,d.oy+(d.y+o.lift-d.oy)*t*t+Math.sin(t*Math.PI)*.25,d.oz+(d.z-d.oz)*k);o.rotation.set((1-t)*5,-d.yaw+(1-t)*3,0)
+  }
+  for(const [n,o] of this.lying)if(!seen.has(n)){o.removeFromParent();this.lying.delete(n)}
+ }
  // Thrown grenades reuse their models.
  putAway(n,o){o.root.removeFromParent();this.spare[o.id].push(o);this.nades.delete(n)}
  toss(e,local){if(local)this.view.toss();else if(this.models[e.id])this.models[e.id].hurl=0}
@@ -104,6 +121,7 @@ export class World{
    const q=(big?2:1)*(.6+rand()*2.6);f.v=V(Math.cos(a)*q,rand()*(big?6.5:2.5),Math.sin(a)*q);f.grow=fire?5:big?1.7:1.2
   }
   if(big){
+   this.haze.blow(e)
    for(let i=0;i<20;i++){const f=glow(.2+rand()*.16,.35+rand()*.4,0xffb347),a=rand()*6.3;f.v=V(Math.cos(a)*(3+rand()*6),2+rand()*5,Math.sin(a)*(3+rand()*6));f.fall=9}
    if(e.y<.6){const r=.55,at=V(e.x,Math.max(.01,e.y-.06),e.z);this.mark(at,V(0,1,0),r*2.6)}
    if(this.last)this.shake=Math.max(this.shake,clamp(1.3-dist(this.last,e)/16,0,1))
@@ -113,6 +131,9 @@ export class World{
  // shown means the flash and kick were already played, before the server answered.
  fire(e,local,shown){
   const g=GUNS[e.gun],o=V(e.o.x,e.o.y,e.o.z)
+  if(!e.melee)for(const hit of [e.hit,...(e.marks||[])].slice(0,3))this.haze.cut(e.o,hit)
+  // Where a bullet went into cover and came out again.
+  for(const h of e.holes||[])this.puff(h,o,false,g,true)
   if(local&&!e.extra&&!shown)this.view.fire(e,g)
   if(this.models[e.id]){if(e.melee)this.models[e.id].swing=0;else this.models[e.id].kick=Math.min(1.4,.55+g.damage/110)}
   if(e.melee){if(e.victim!=null||e.solid)this.puff(e.hit,o,e.victim!=null,g,false);return}
@@ -184,24 +205,12 @@ export class World{
   const seen=new Set()
   for(const n of r.nades||[]){
    seen.add(n.n);let o=this.nades.get(n.n)
-   if(!o){o=this.spare[n.kind].pop();if(!o){o=distant(n.kind);o.right.removeFromParent();o.root.children[0].geometry=this.loose(n.kind);const g=this.spark();g.material.color.set({frag:0xff8a4a,flash:0xe8f4ff,smoke:0x9fd0c0}[n.kind]);g.material.opacity=.4;g.scale.setScalar(.2);o.root.add(g)}o.root.scale.setScalar(1.7);o.root.position.set(n.x,n.y,n.z);s.add(o.root);this.nades.set(n.n,o)}
+   if(!o){o=this.spare[n.kind].pop();if(!o){o=distant(n.kind);o.right.removeFromParent();o.root.children[0].geometry=this.loose(n.kind);const g=this.spark();g.material.color.set({frag:0xff8a4a,flash:0xe8f4ff,smoke:0x9fd0c0}[n.kind]||0xff9a3c);g.material.opacity=.4;g.scale.setScalar(.2);o.root.add(g)}o.root.scale.setScalar(1.7);o.root.position.set(n.x,n.y,n.z);s.add(o.root);this.nades.set(n.n,o)}
    const far=o.root.position.distanceTo(V(n.x,n.y,n.z));o.root.position.lerp(V(n.x,n.y,n.z),1-Math.exp(-26*dt))
    if(far>.02){o.root.rotation.x+=far*3.4;o.root.rotation.z+=far*2.1}
   }
   for(const [n,o] of this.nades)if(!seen.has(n))this.putAway(n,o)
-  for(let i=0;i<r.smokes.length;i++){
-   let fog=r.smokes[i],m=this.smokes[i]
-   if(!m){
-    // A solid core nobody can see through, wrapped in soft puffs.
-    m=this.smokes[i]=group(s);const core=new T.Mesh(new T.SphereGeometry(.5,24,16),new T.MeshBasicMaterial({color:0x8d969b,transparent:true,depthWrite:false}));core.scale.set(7.1,6.1,7.1);m.add(core)
-    const shades=this.puffs??=[0x7d878d,0x929ca1,0xa9b2b6,0xc3cacd].map(color=>[0,2,4].map(r=>new T.SpriteMaterial({map:cloud,color,transparent:true,depthWrite:false,rotation:r})))
-    for(let j=0;j<64;j++){const h=1-(j+.5)/64*1.75,a=j*2.4,q=Math.sqrt(Math.max(0,1-h*h)),o=new T.Sprite(shades[clamp(Math.floor((h+.75)*2+rand()*.9),0,3)][j%3]);o.position.set(Math.cos(a)*q*3.45,h*3,Math.sin(a)*q*3.45);o.scale.setScalar(2.3+rand()*1.2);m.add(o)}
-   }
-   if(m.end!==fog.end){m.end=fog.end;m.born=clock}
-   m.scale.setScalar(clamp(.15+(clock-m.born)*1.9,.15,1));m.position.set(fog.x,(fog.y||0)+1.32*m.scale.y,fog.z);m.rotation.y=clock*.13;m.visible=true
-  }
-  this.smokes.slice(r.smokes.length).forEach(m=>m.visible=false)
-  this.foggy=r.smokes.some(f=>dist(f,me)<3.8)
+  this.floor(r.drops,r.t)
   this.charge.visible=!!r.bomb
   if(r.bomb){
    this.charge.position.set(r.bomb.x,r.bomb.y||0,r.bomb.z);this.red.scale.setScalar(.4+Math.sin(clock*13)*.3)
@@ -216,21 +225,21 @@ export class World{
   // Ease the view over stairs instead of snapping.
   if(this.last?.id===me.id&&me.ground&&this.last.ground)this.lift=clamp(this.lift+this.last.y-me.y,-.5,.5)
   this.lift*=Math.exp(-13*dt)
-  // Crouching eases too, quickly, so what you see stays close to where you shoot from.
-  if(this.last?.id===me.id&&this.last.duck!==me.duck)this.squat=clamp((this.squat||0)+(me.duck?.57:-.57),-.57,.57)
-  this.squat=(this.squat||0)*Math.exp(-20*dt)
   this.last={...me}
   this.bobAmp+=(speed-this.bobAmp)*Math.min(dt*12,1);this.bob+=dt*11*(.5+.5*this.bobAmp)
   let amp=this.bobAmp*(me.ground?1:0)
-  cam.position.set(me.x,eye(me)+this.lift+this.squat+Math.sin(this.bob*2)*amp*.007,me.z)
-  cam.rotation.set(clamp(me.pitch+(me.ry||0),-1.54,1.54),-me.yaw-(me.rx||0),0)
+  cam.position.set(me.x,eye(me)+this.lift+Math.sin(this.bob*2)*amp*.007,me.z)
+  // From the hip your view shows part of the climb, and shots land above the crosshair by the rest. gap is that rest.
+  this.follow+=((me.zoom?1:VIEW)-this.follow)*(1-Math.exp(-15*dt));const kx=me.rx||0,ky=me.ry||0;this.gap=[kx*(1-this.follow),ky*(1-this.follow)]
+  cam.rotation.set(clamp(me.pitch+ky*this.follow+(me.jolt||0),-1.54,1.54),-me.yaw-kx*this.follow,0)
   this.shake*=Math.exp(-5*dt);if(this.shake>.01){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z=Math.sin(clock*53+2)*k*.8}
   // Bolt-action scopes drop while the bolt is worked, as in CS2.
   const gun=GUNS[me.gun],scoped=this.scoped=!!(me.alive&&me.zoom&&gun.scope&&!me.reload&&!(gun.bolt&&this.view.now?.a.id===me.gun&&this.view.since<1.05))
-  let fov=scoped?(gun.scope==='optic'?38:21):me.zoom&&gun.slot<3&&!gun.scope?opts.fov*.78:opts.fov
+  let fov=scoped?(gun.scope==='optic'?38:me.close?10:27):me.zoom&&gun.slot<3&&!gun.scope?opts.fov*.78:opts.fov
   cam.fov+=(fov-cam.fov)*(1-Math.exp(-25*dt));cam.updateProjectionMatrix()
-  this.sky.tick(cam,dt,clock,this.onbolt)
+  this.sky.tick(cam,dt,clock,this.onbolt);cam.updateMatrixWorld();this.haze.draw(r,MAPS[r.map],cam,clock,this.sky.smoke||[1,1,1]);this.foggy=me.alive&&this.haze.inside(cam.position)
   this.renderer.clear();this.renderer.render(s,cam)
+  if(this.foggy)this.haze.veil(this.renderer,cam,clock,this.sky.smoke||[1,1,1],me.yaw,me.pitch)
   if(!me.alive)return
   const still=scoped||gun.scope&&me.zoom?{...me,zoom:false}:me
   this.view.draw(still,dt,{amp,bob:this.bob,clock})

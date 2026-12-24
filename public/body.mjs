@@ -286,7 +286,7 @@ export class Body{
   const going=jump?V(0,0,0):root.position.clone().sub(old).divideScalar(Math.max(dt,.004)).setY(0).applyAxisAngle(Y,q.yaw);this.move.lerp(going,1-Math.exp(-12*dt))
   const speed=Math.min(7.5,this.move.length()),dir=speed>.2?this.move.clone().normalize():V(0,0,-1),on=smooth(speed/1.1)
   if(this.air>.5&&q.ground)this.land=0
-  ease('crouch',q.duck?1:0,14);ease('busy',q.reload?1:0,10);ease('air',q.ground?0:1,q.ground?20:12);this.land+=dt;this.drawn+=dt
+  ease('crouch',q.sit??(q.duck?1:0),q.sit===undefined?14:40);ease('busy',q.reload?1:0,10);ease('air',q.ground?0:1,q.ground?20:12);this.land+=dt;this.drawn+=dt
   this.pull=q.pin?this.pull+dt:0;this.hurl+=dt;this.swing+=dt;this.kick*=Math.exp(-15*dt);if(q.hp<this.hp)this.flinch=1;this.hp=q.hp;this.flinch*=Math.exp(-7*dt)
   const c=this.crouch,air=this.air,fast=clamp((speed-2.6)/4,0,1)*(1-c),aim=clamp(q.pitch,-1.3,1.3),breath=Math.sin(clock*1.75+(q.id||0)*1.7)
   // Steps: a foot stays put while the body passes over it, then swings to the front.

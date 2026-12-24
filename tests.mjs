@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {Match,route} from './match.mjs'
 import {Lockers} from './locker.mjs'
 import {CASES,SKINS,TIERS,roll} from './public/skins.mjs'
-import {walk,clear,blockRay} from './public/sim.mjs'
+import {walk,clear,blockRay,pierce} from './public/sim.mjs'
 import {GUNS,DEFAULTS,GROUPS,allowed,validSlots,newGun} from './public/weapons.mjs'
 import {weapon} from './public/arsenal.mjs'
 import {fit,poseOf,transfer} from './public/guns.mjs'
@@ -21,6 +21,8 @@ import {foley,footing,NOISES,EFFECTS,SURFACES} from './public/foley.mjs'
 import {changes,Unpacker,Playback,Trigger,bindable,keyName,earshot,footfall} from './public/net.mjs'
 import {Jukebox} from './jukebox.mjs'
 import {Viewmodel} from './public/viewmodel.mjs'
+import {Cloud} from './public/clouds.mjs'
+import {resetAim} from './public/recoil.mjs'
 import {World} from './public/world.mjs'
 import {CROSS,cleanCross,crossCode,readCode} from './public/crosshair.mjs'
 
@@ -34,7 +36,7 @@ function ticks(m,n,p=null,overrides={}){
  }
 }
 function pair(){
- let m=new Match('duel'),a=m.join('Alpha',0),b=m.join('Beta',1)
+ let m=new Match('duel'),a=m.join('Alpha',0),b=m.join('Beta',1);a.cash=b.cash=4200
  return {m,a,b}
 }
 test('Duel waits indefinitely, caps each team at one human and never substitutes bots',()=>{
@@ -83,12 +85,12 @@ function lob(m,p,id,o={}){
 test('Grenades are drawn, cooked, thrown and run out',()=>{
  const {m,a}=pair();a.cash=9000;m.buy(a,'ak47')
  for(const id of ['smoke','smoke','flash','flash','flash','frag','frag'])m.buy(a,id)
- assert.deepEqual(a.nades,{frag:1,flash:2,smoke:1});assert.equal(a.cash,9000-2700-300-400-300)
+ m.buy(a,'molotov');m.buy(a,'incendiary');assert.deepEqual(a.nades,{frag:1,flash:2,smoke:1,molotov:0,incendiary:0},'four at most');assert.equal(a.cash,9000-2700-300-400-300)
  ticks(m,725);m.action(a,5);assert.equal(a.gun,'frag');m.action(a,5);assert.equal(a.gun,'flash');m.action(a,1);assert.equal(a.gun,'ak47');assert.equal(a.bag[5],undefined)
  lob(m,a,'smoke');assert.equal(m.nades.length,1);assert.equal(a.nades.smoke,0)
  ticks(m,40,a);assert.equal(a.gun,'ak47','back to the rifle');m.action(a,8);assert.equal(a.gun,'ak47','none left')
  ticks(m,260,a);assert.equal(m.nades.length,0);assert.equal(m.smokes.length,1);assert.ok(Math.hypot(m.smokes[0].x-a.x,m.smokes[0].z-a.z)>4)
- ticks(m,730,a);assert.equal(m.smokes.length,0)
+ ticks(m,1090,a);assert.equal(m.smokes.length,0)
  // Letting go early still waits for the pin, and switching away puts it back.
  m.action(a,7);ticks(m,24,a);ticks(m,3,a,{shoot:true});ticks(m,5,a);assert.equal(m.nades.length,0);ticks(m,25,a);assert.equal(m.nades.length,1)
  ticks(m,40,a);assert.equal(a.gun,'flash');ticks(m,24,a);ticks(m,10,a,{shoot:true});m.action(a,1);ticks(m,40,a);assert.equal(a.nades.flash,1)
@@ -127,19 +129,19 @@ test('Plant progress cancels on release and Wardens can defuse after a plant',()
  ticks(m,123,a,{use:true});ticks(m,1,a);assert.equal(a.use,0)
  ticks(m,182,a,{use:true});assert.equal(m.phase,'armed');assert.equal(m.bomb.site,'A')
  b.x=-16;b.z=-8;a.alive=false
- ticks(m,302,b,{use:true});assert.equal(m.reason,'Charge defused');assert.equal(m.winner,1)
+ ticks(m,590,b,{use:true});assert.equal(m.phase,'armed','ten seconds without a kit');ticks(m,14,b,{use:true});assert.equal(m.reason,'Charge defused');assert.equal(m.winner,1)
 })
 test('B detonation and unplanted timeout award opposite teams',()=>{
  let {m,a}=pair();ticks(m,725);a.x=17;a.z=-8
  ticks(m,183,a,{use:true});assert.equal(m.bomb.site,'B')
- ticks(m,2100);assert.equal(m.winner,0);assert.equal(m.reason,'Charge detonated')
+ ticks(m,2405);assert.equal(m.winner,0);assert.equal(m.reason,'Charge detonated')
  ticks(m,125+300+720+6000);assert.equal(m.winner,1);assert.equal(m.reason,'Time expired')
 })
 test('First to five resets the match for the next game',()=>{
  let {m,a,b}=pair()
  for(let i=0;i<5;i++){ticks(m,725);b.alive=false;m.tick();assert.equal(m.score[0],i+1);if(i<4)ticks(m,422)}
  ticks(m,482)
- assert.deepEqual(m.score,[0,0]);assert.equal(a.cash,4200);assert.equal(m.number,1)
+ assert.deepEqual(m.score,[0,0]);assert.equal(a.cash,800);assert.equal(m.number,1)
 })
 test('Movement hits walls and jumping lands',()=>{
  const {a}=pair()
@@ -336,9 +338,56 @@ test('Everyone owns the Temukau, it starts equipped and never drops',()=>{
  l.equip(p,'m4a4','');l.open(p,'field');assert.equal(l.get(p.token).equipped.m4a4,undefined)
  for(let i=0;i<4000;i++)assert.notEqual(roll('monarch'),'m4a4-temukau')
 })
+test('Money follows CS2: a pistol round, growing loss pay, and rewards for the charge',()=>{
+ const m=new Match('duel'),a=m.join('A',0),b=m.join('B',1),end=(t,why='x',c=false)=>{const was=[a.cash,b.cash];m.finish(t,why,c);const got=[a.cash-was[0],b.cash-was[1]];m.start();return got}
+ assert.equal(a.cash,800);assert.deepEqual(end(1),[1900,3250]);assert.deepEqual(end(1),[2400,3250]);assert.deepEqual(end(0),[3250,1400]);assert.deepEqual(end(0,'x',true),[3500,1900])
+ a.cash=b.cash=0;m.bomb={x:0,z:0,site:'A'};assert.deepEqual(end(1,'Charge defused',true),[1900+800,3500],'planting pays even when you lose')
+ a.cash=0;m.phase='live';assert.equal(end(1,'Time expired')[0],0,'nothing for hiding until time runs out')
+})
+test('A defuse kit halves the defuse, only Wardens buy it, and it drops with them',()=>{
+ const {m,a,b}=pair();m.buy(a,'kit');assert.equal(a.kit,false);m.buy(b,'kit');assert.ok(b.kit&&b.cash===3800);assert.ok(m.refund(b,'kit'));assert.ok(!b.kit&&b.cash===4200);m.buy(b,'kit')
+ ticks(m,725);a.x=-17;a.z=-8;ticks(m,182,a,{use:true});assert.equal(m.phase,'armed');assert.ok(m.until-m.time>39);b.x=-16;b.z=-8;b.y=0
+ ticks(m,304,b,{use:true});assert.equal(m.reason,'Charge defused')
+ m.fall(b);assert.ok(!b.kit&&m.drops.some(o=>o.id==='kit'))
+})
+test('Fire needs the ground, burns harder with time, spares teammates and dies in smoke',()=>{
+ const m=new Match('squad'),a=m.join('A',0),mate=m.join('C',0),b=m.join('B',1);ticks(m,725)
+ const at={x:0,y:.07,z:20};for(const p of [mate,b])Object.assign(p,{x:0,z:20.2});a.x=3;a.z=26
+ m.burst({kind:'molotov',by:a,landed:false,...at,y:3});assert.equal(m.fires.length,0,'nothing in the air')
+ m.burst({kind:'molotov',by:a,landed:true,...at});assert.equal(m.fires.length,1);ticks(m,62);const one=100-b.hp;ticks(m,60);const two=100-b.hp-one
+ assert.ok(one>8&&two>one&&two<=40,one+' then '+two);assert.equal(mate.hp,100)
+ b.x=9;b.z=5.5;const hp=b.hp;ticks(m,60);assert.equal(b.hp,hp,'safe outside');m.burst({kind:'smoke',by:b,...at});assert.equal(m.fires.length,0)
+ m.burst({kind:'incendiary',by:b,landed:true,...at});assert.equal(m.fires.length,0,'not inside smoke either')
+})
+test('Smoke fills the space it has, hides people, and opens for bullets and blasts',()=>{
+ for(const map of Object.values(MAPS)){const c=new Cloud(map,{x:0,y:0,z:20});assert.ok(c.cells.length>150,map.id);assert.ok(c.cells.every(q=>!map.boxes.some(b=>q.y<b.h&&q.x>b.l&&q.x<b.r&&q.z>b.t&&q.z<b.b)),'never inside a wall')}
+ const {m,a}=pair();ticks(m,725);m.burst({kind:'smoke',by:a,x:0,y:.07,z:20});const s=m.smokes[0].cloud,o={x:0,y:1.5,z:27},e={x:0,y:1.5,z:14}
+ assert.ok(m.hidden(o,e));assert.ok(!m.hidden({x:-6,y:1.5,z:27},{x:-6,y:1.5,z:24}))
+ s.cut(o,e,m.time);assert.ok(!m.hidden(o,e),'a hole');ticks(m,60);assert.ok(m.hidden(o,e),'which closes')
+ m.burst({kind:'frag',by:a,x:0,y:1,z:20});assert.ok(!m.hidden(o,e));ticks(m,60);assert.ok(!m.hidden(o,e));ticks(m,200);assert.ok(m.hidden(o,e))
+ assert.equal(JSON.stringify(m.snapshot().r.smokes).includes('cells'),false)
+})
+test('Bullets go through crates and thin cover for less damage, but never through solid walls',()=>{
+ const box=(k,w)=>({boxes:[{l:-1,r:1,t:-w,b:0,h:3,k,x:0,z:-w/2}]}),go=(k,w,power)=>pierce(box(k,w),{x:0,y:1,z:3},{x:0,y:0,z:-1},50,power),keep=(...q)=>go(...q).through[0]?.keep||0
+ assert.ok(keep('crate',2,2)>.4&&keep('crate',2,2)<.8);assert.ok(keep('crate',2,2.5)>keep('crate',2,2)&&keep('crate',2,1)<keep('crate',2,2))
+ assert.equal(keep('wall',.3,2.5),0);assert.ok(keep('base',.5,2)>0&&keep('base',5,2.5)===0);assert.equal(go('base',5,2).end,3)
+ const {m,a,b}=pair();ticks(m,725);const c=m.map.boxes.find(b=>b.k==='crate'&&b.h>2);Object.assign(a,{x:c.x,z:c.b+1,y:0,bag:{1:newGun('ak47')},gun:'ak47'});Object.assign(b,{x:c.x,z:c.t-1,y:0,history:[]})
+ for(let i=0;i<9&&b.hp===100;i++){a.cd=0;a.motion=0;resetAim(a);m.shot(a)}const e=m.events.findLast(e=>e.kind==='shot'&&e.victim===b.id);assert.ok(e?.wall&&e.holes.length>=2);assert.ok(b.hp<100)
+})
+test('Weapons can be dropped for teammates, picked up by walking over, and left behind on death',()=>{
+ const m=new Match('squad'),a=m.join('A',0),c=m.join('C',0);m.join('B',1);a.cash=4200;a.skins.ak47='x';m.buy(a,'ak47');m.action(a,'drop')
+ assert.equal(a.bag[1],undefined);assert.equal(a.gun,'glock');assert.equal(m.refund(a,'ak47'),false);const o=m.drops[0];assert.ok(Math.hypot(o.x-a.x,o.z-a.z)>1.5&&Math.hypot(o.x-a.x,o.z-a.z)<6);assert.equal('ammo' in m.snapshot().r.drops[0],false)
+ ticks(m,725);Object.assign(c,{x:o.x,z:o.z,y:o.y});ticks(m,2);assert.equal(c.bag[1].id,'ak47');assert.equal(c.bag[1].skin,'x');assert.equal(c.gun,'ak47');assert.equal(m.drops.length,0)
+ m.action(c,3);m.action(c,'drop');assert.equal(m.drops.length,0,'knives stay');c.nades.smoke=1;c.hp=0;m.fall(c);assert.deepEqual(m.drops.map(o=>o.id).sort(),['ak47','smoke']);assert.equal(c.gun,'hands');m.snapshot()
+})
+test('Hits slow you, shake an unarmored aim, and assists count',()=>{
+ const m=new Match('squad'),a=m.join('A',0),c=m.join('C',0),b=m.join('B',1);ticks(m,725);m.hurt(a,b,50,'body',GUNS.ak47);assert.equal(b.slow,GUNS.ak47.tag);const raw=b.jolt;b.jolt=0;b.armor=100;m.hurt(c,b,10,'body',GUNS.ak47);assert.ok(b.jolt<raw)
+ const far=slow=>{const p={x:0,y:0,z:28,vx:0,vz:0,vy:0,ground:true,gun:'ak47',slow};for(let i=0;i<20;i++)walk(p,{yaw:0,keys:1},m.map);return 28-p.z};assert.ok(far(.4)<far(1)*.75)
+ b.hp=0;assert.ok(m.credit(c,b,GUNS.ak47));assert.deepEqual([c.k,a.a,c.a],[1,1,0])
+})
 test('Knives slash, stab, need reach and kill from behind',()=>{
  let {m,a,b}=face('knife',1.4);ticks(m,1,a,{shoot:true});assert.equal(b.hp,60)
- ticks(m,40,a);ticks(m,1,a,{zoom:true});assert.equal(b.hp,0);assert.equal(a.cash,4200+1500+3000,'kill and round reward')
+ ticks(m,40,a);ticks(m,1,a,{zoom:true});assert.equal(b.hp,0);assert.equal(a.cash,4200+1500+3250,'kill and round reward')
  ;({m,a,b}=face('knife',1.4));b.yaw=0;ticks(m,1,a,{zoom:true});assert.equal(b.hp,0);assert.equal(m.events.findLast(e=>e.kind==='shot').behind,true)
  ;({m,a,b}=face('knife',3));ticks(m,1,a,{shoot:true});assert.equal(b.hp,100)
 })
@@ -443,33 +492,33 @@ test('The mouse key can be any key the game does not use',()=>{
 })
 test('Your own shots are shown once: guessed first, then confirmed',()=>{
  const t=new Trigger(),g=GUNS.ak47,me={reload:0,bag:{1:{ammo:3}}};let shown=0,now=0;const run=(n,shoot=true,free=true)=>{for(let i=0;i<n;i++){now+=1000/60;if(t.step(1/60,me,g,shoot,free,now))shown++}}
- run(20);assert.equal(shown,0,'still drawing the gun');run(11);assert.equal(shown,1);run(30);assert.equal(shown,3,'stops when the magazine is empty')
+ run(48);assert.equal(shown,0,'still drawing the gun');run(5);assert.equal(shown,1);run(30);assert.equal(shown,3,'stops when the magazine is empty')
  assert.deepEqual([t.confirm(g),t.confirm(g),t.confirm(g),t.confirm(g)],[true,true,true,false])
  me.bag[1].ammo=30;me.reload=1;run(30);assert.equal(shown,3);me.reload=0;run(30,true,false);assert.equal(shown,3,'not while frozen')
  const s=new Trigger(),pistol=GUNS.glock,you={reload:0,bag:{2:{ammo:20}}};let n=0;for(let i=0;i<90;i++)if(s.step(1/60,you,pistol,i>40,true,i))n++;assert.equal(n,1,'one shot for each click')
 })
 test('After a round the living can walk and swap weapons with the fallen',()=>{
- const {m,a,b}=pair();ticks(m,60*13);b.bag[1]=newGun('awp');b.gun='awp';b.hp=0;b.alive=false;ticks(m,2);assert.equal(m.phase,'over');assert.ok(m.until-m.time>6.9&&m.until-m.time<=7)
+ const {m,a,b}=pair();ticks(m,60*13);b.bag[1]=newGun('awp');b.gun='awp';b.hp=0;m.fall(b);ticks(m,2);assert.equal(m.drops.length,1);assert.equal(m.phase,'over');assert.ok(m.until-m.time>6.9&&m.until-m.time<=7)
  const z=a.z;ticks(m,20,a,{keys:1});assert.ok(Math.abs(a.z-z)>.5,'can walk')
  const ammo=a.bag[2].ammo;ticks(m,20,a,{shoot:true});assert.equal(a.bag[2].ammo,ammo,'cannot shoot')
  ticks(m,2,a,{use:true});assert.equal(a.bag[1],undefined,'too far away')
- Object.assign(a,{x:b.x+.8,z:b.z,y:b.y});ticks(m,2,a,{});ticks(m,5,a,{use:true});assert.equal(a.bag[1].id,'awp');assert.equal(a.gun,'awp');assert.equal(b.bag[1],undefined);m.snapshot()
+ Object.assign(a,{x:m.drops[0].x+1.5,z:m.drops[0].z,y:0});ticks(m,2,a,{});assert.equal(a.bag[1],undefined,'not close enough to walk over');ticks(m,5,a,{use:true});assert.equal(a.bag[1].id,'awp');assert.equal(a.gun,'awp');assert.equal(b.bag[1],undefined);m.snapshot()
  ticks(m,60*7);assert.equal(m.phase,'buy');assert.equal(a.bag[1].id,'awp','kept');assert.equal(b.bag[1],undefined)
 })
 test('A swapped finish stays with the gun, including a bare gun, and never changes the locker',()=>{
  const {m,a,b}=pair(),skin=()=>m.snapshot().players.find(p=>p.id===a.id).skin
  const id='m4a4',art='m4a4-temukau'
  b.skins[id]=art;b.bag[1]=newGun(id);a.bag[1]=newGun('awp')
- ticks(m,780);b.hp=0;b.alive=false;ticks(m,2);Object.assign(a,{x:b.x,z:b.z})
+ ticks(m,780);b.hp=0;m.fall(b);ticks(m,2);Object.assign(a,{x:m.drops[0].x,z:m.drops[0].z})
  assert.ok(m.take(a));assert.equal(skin(),art);assert.deepEqual(a.skins,{})
- assert.equal(b.bag[1].skin,'')
+ assert.equal(m.drops[0].skin,'')
  assert.ok(m.take(a));assert.equal(skin(),'');assert.ok(m.take(a));assert.equal(skin(),art)
  m.action(a,2);assert.equal(skin(),'');m.action(a,1);assert.equal(skin(),art)
  ticks(m,421);assert.equal(m.phase,'buy');assert.equal(skin(),art)
  a.cash=12000;m.buy(a,'ak47');assert.equal(skin(),'');assert.ok(m.refund(a,'ak47'));assert.equal(skin(),art)
  a.alive=false;m.spawn(a);assert.equal(a.bag[1],undefined)
- a.skins[id]=art;delete b.skins[id];b.bag[1]=newGun(id);b.hp=0;b.alive=false;m.phase='over'
- Object.assign(a,{x:b.x,z:b.z});assert.ok(m.take(a));assert.equal(skin(),'');assert.equal(a.skins[id],art)
+ a.skins[id]=art;delete b.skins[id];b.bag[1]=newGun(id);b.hp=0;m.fall(b);m.phase='over'
+ Object.assign(a,{x:m.drops.at(-1).x,z:m.drops.at(-1).z});assert.ok(m.take(a));assert.equal(skin(),'');assert.equal(a.skins[id],art)
 })
 test('Purchases can be undone until the menu is reopened or the round starts',()=>{
  const {m,a}=pair();a.cash=12000;const start=a.bag[2].id,back=()=>m.snapshot().players.find(p=>p.id===a.id).back

@@ -34,6 +34,7 @@ rifle:'M7 25L38 29V32H54V24H107V28H155V33H181V31H195V40H181V38H155V44H113L122 70
 rail:'M3 29L46 35H52V27H112V31H158V33H183V30H198V39H183V37H151L146 42H98V57H82V43H66L56 60H44L51 43H31L5 53ZM46 20V12H63L72 15H92L105 9H118V24H105L92 20H88V28H78V20H69V28H61V20ZM126 41H130L151 59H147Z',
 armor:'M71 9L87 6L91 19H109L113 6L129 9L127 29L137 38L132 69H68L63 38L73 29ZM77 36V41H123V36ZM77 49V54H123V49Z',
 smoke:'M84 22H115V71H84ZM89 21V7H115L129 15L126 19L110 13V22M86 36V40H113V36ZM86 55V59H113V55Z'}
+silhouettes.kit='M60 30H88V22Q88 16 94 16H112Q118 16 118 22V30H146V68H60ZM94 30H112V22H94ZM98 38V45H90V53H98V60H108V53H116V45H108V38Z'
 silhouettes.helmet='M66 50C64 22 80 7 102 7S138 22 138 42L133 47H112L107 60H95L93 50ZM74 40H128V36H74ZM66 55H86V60H68Z'
 // Flat stand-in pictures for when 3D previews are unavailable.
 const flat=id=>silhouettes[id]||silhouettes[GUNS[id]?.group==='pistol'||id==='zeus'?'side':GUNS[id]?.type==='Sniper rifle'?'rail':GUNS[id]?.type==='Submachine gun'?'smg':'rifle']
@@ -62,6 +63,8 @@ function plan(n,map,guide){
 export function radar(c,players,me,r,map,guide=false){
  let n=c.canvas.width,s=n/64
  c.clearRect(0,0,n,n);c.drawImage(plan(n,map,guide),0,0);c.save();c.translate(n/2,n/2);c.scale(s,s)
+ for(const s of r.smokes||[]){c.fillStyle='#c3cbd0b0';c.beginPath();c.arc(s.x,s.z,3.6,0,Math.PI*2);c.fill()}
+ for(const f of r.fires||[]){c.fillStyle='#ff7a22b0';c.beginPath();c.arc(f.x,f.z,2.7,0,Math.PI*2);c.fill()}
  for(let p of players){
   if(!p.alive||me.team!==p.team)continue
   c.fillStyle=me.id===p.id?'white':colors[p.team]
@@ -84,7 +87,7 @@ export function initUI(){
   }
   $('menu').classList.toggle('other',b.dataset.tab!=='play')
  })
- for(let [k,v] of Object.entries({'W A S D':'Move','Mouse 1':'Fire','Space':'Hold to hop (loud)','Mouse 2':'Aim / scope / stab','Shift':'Walk quietly','C':'Crouch','R':'Reload','1 / 2 / 3 / 4':'Weapons, knife, Zeus','G / 5':'Next grenade','6 / 7 / 8':'HE, flash, smoke','H / 9':'Empty hands','F':'Inspect weapon','Q':'Last weapon','E':'Plant / defuse / swap','B':'Buy gear','Tab':'Scoreboard','L':'Release or lock mouse','Esc':'Match menu','M':'Mute effects','N':'Bots, in practice'}))$('keys').innerHTML+='<span><kbd'+(k==='L'?' data-bind':'')+'>'+k+'</kbd>'+v+'</span>'
+ for(let [k,v] of Object.entries({'W A S D':'Move','Mouse 1':'Fire','Space':'Hold to hop (loud)','Mouse 2':'Aim / scope / stab','Shift':'Walk quietly','C':'Crouch','R':'Reload','1 / 2 / 3 / 4':'Weapons, knife, Zeus','5':'Next grenade','6 / 7 / 8 / 0':'HE, flash, smoke, fire','G':'Drop weapon','H / 9':'Empty hands','F':'Inspect weapon','Q':'Last weapon','E':'Plant / defuse / pick up','B':'Buy gear','Tab':'Scoreboard','L':'Release or lock mouse','Esc':'Match menu','M':'Mute effects','N':'Bots, in practice'}))$('keys').innerHTML+='<span><kbd'+(k==='L'?' data-bind':'')+'>'+k+'</kbd>'+v+'</span>'
  for(let id of mapIds){
   let b=document.createElement('button')
   b.textContent=MAPS[id].name

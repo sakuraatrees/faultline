@@ -20,14 +20,18 @@ export const TOP=7.2
 // someone sliding along a wall could be pushed out of its far side.
 const SKIN=.002
 const GRIP=5.2,PUSH=5.5,AIR=12,SLOW=2.3,DRIFT=.864,HOP=1.1
-export const eye=p=>p.y+(p.duck?1.05:1.62)
+// sit is how far down a crouch is, 0 to 1. Getting down or up takes about a sixth of a second.
+export const eye=p=>p.y+1.62-.57*(p.sit??(p.duck?1:0))
+const SIT=6
+// Being hit slows you for a moment. slow is the share of your speed left, and it comes back at this rate a second.
+const RALLY=.55
 export function walk(p,input,map,dt=STEP){
  const {yaw,keys}=input,grounded=p.ground,climb=grounded?STAIR:0
- p.duck=!!(keys&32)
+ p.duck=!!(keys&32);p.sit=clamp((p.sit??0)+(p.duck?SIT:-SIT)*dt,0,1)
  let f=(keys&1?1:0)-(keys&2?1:0), r=(keys&8?1:0)-(keys&4?1:0)
- const full=TOP*pace(p.gun),n=Math.hypot(f,r),wish=n?Math.min(p.duck?2.45:full,keys&16?full*.52:full,input.zoom&&canZoom(p.gun)?3.4:full):0
+ const full=TOP*pace(p.gun)*(p.slow??1),n=Math.hypot(f,r),wish=n?Math.min(p.duck?2.45:full,keys&16?full*.52:full,input.zoom&&canZoom(p.gun)?3.4:full):0
  const ux=n?(r*Math.cos(yaw)+f*Math.sin(yaw))/n:0,uz=n?(r*Math.sin(yaw)-f*Math.cos(yaw))/n:0
- p.vx||=0;p.vz||=0
+ p.vx||=0;p.vz||=0;p.slow=Math.min(1,(p.slow??1)+RALLY*dt)
  // Jumping skips the ground's friction, so a hop on landing keeps your speed, up to a tenth over a run.
  if((keys&64)&&p.ground){
   p.vy=7.45;p.ground=false
@@ -74,26 +78,45 @@ export function blockRay(map,o,v,max=110,pad=0){
  }
  return max
 }
+// What bullets go through: the share of damage kept for entering, then for each metre inside.
+// Kinds left out stop everything. Walls and buildings only let shots through where they are thin.
+const THIN={crate:[.74,.84],container:[.58,.84],van:[.55,.84],vend:[.55,.8],kiosk:[.55,.8],bench:[.7,.7],table:[.8,.8],board:[.85,.7],slide:[.75,.8],post:[.7,.5],log:[.65,.55],stump:[.6,.5],tree:[.6,.45],tomb:[.5,.45],coil:[.5,.5],brazier:[.5,.5],pillar:[.5,.22],rampart:[.5,.3],crypt:[.5,.22],keep:[.5,.22],shop:[.55,.25],base:[.5,.25],rock:[.45,.2]}
+// Follows a bullet through cover. Returns where it stops, and each wall with the share of damage left behind it.
+export function pierce(map,o,v,max,power){
+ const ix=1/(v.x||1e-10),iy=1/(v.y||1e-10),iz=1/(v.z||1e-10),walls=[]
+ for(const b of map.boxes){
+  const x1=(b.l-o.x)*ix,x2=(b.r-o.x)*ix,z1=(b.t-o.z)*iz,z2=(b.b-o.z)*iz,y1=-o.y*iy,y2=(b.h-o.y)*iy
+  const from=Math.max(0,Math.min(x1,x2),Math.min(z1,z2),Math.min(y1,y2)),to=Math.min(Math.max(x1,x2),Math.max(z1,z2),Math.max(y1,y2))
+  if(from<=to&&from<max)walls.push({from,to,k:b.k})
+ }
+ walls.sort((a,b)=>a.from-b.from);let keep=1;const through=[]
+ for(const w of walls){
+  const q=power&&through.length<4?THIN[w.k]:null
+  if(q)keep*=(q[0]*q[1]**(w.to-w.from))**(2/power)
+  if(!q||keep<.12)return {end:w.from,through}
+  through.push({from:w.from,to:w.to,keep})
+ }
+ return {end:max,through}
+}
 export function point(o,v,t){return {x:o.x+v.x*t,y:o.y+v.y*t,z:o.z+v.z*t}}
 export function clear(map,a,b,pad=.42){
  return blockRay(map,{x:a.x,y:.5,z:a.z},{x:b.x-a.x,y:0,z:b.z-a.z},1,pad)>=1
 }
 // How fast each throw leaves the hand, and how hard grenades fall.
 export const THROW=19,LOB=8.5,DROP=13
-// After a round: the nearest fallen player within reach and the weapon you could take, a primary before a pistol.
-export function loot(p,people){
- let best=null,near=1.7
- for(const q of people){
-  if(q.id===p.id||q.alive||q.hp>0)continue
-  const d=Math.hypot(q.x-p.x,q.z-p.z,((q.y||0)-(p.y||0))*2),slot=[1,2].find(s=>q.bag[s]&&q.bag[s].id!==p.bag[s]?.id)
-  if(slot&&d<near){near=d;best={from:q,slot,id:q.bag[slot].id}}
+// The nearest weapon on the ground within reach that you aren't already holding.
+export function loot(p,drops){
+ let best=null,near=2.3
+ for(const o of drops||[]){
+  const g=GUNS[o.id];if(!(g?.slot<3)||p.bag[g.slot]?.id===o.id&&(p.bag[g.slot].skin??'')===(o.skin||''))continue
+  const d=Math.hypot(o.x-p.x,o.z-p.z,((o.y||0)-(p.y||0))*1.5);if(d<near){near=d;best=o}
  }
  return best
 }
 export function launch(p,map,kind){
- const o={x:p.x,y:eye(p)-(p.low?.45:.08),z:p.z},v=direction(p.yaw,clamp(p.pitch+(p.low?.26:.12)*Math.cos(p.pitch),-1.5,1.5)),s=p.low?LOB:THROW
+ const o={x:p.x,y:eye(p)-.08-.37*p.low,z:p.z},v=direction(p.yaw,clamp(p.pitch+(.12+.14*p.low)*Math.cos(p.pitch),-1.5,1.5)),s=THROW+(LOB-THROW)*p.low
  const at=point(o,v,Math.max(0,Math.min(.4,blockRay(map,o,v,1)-.12)))
- return {kind,...at,vx:v.x*s+(p.vx||0)*.6,vy:v.y*s,vz:v.z*s+(p.vz||0)*.6,fuse:kind==='smoke'?4:1.6,still:false}
+ return {kind,...at,vx:v.x*s+(p.vx||0)*.6,vy:v.y*s,vz:v.z*s+(p.vz||0)*.6,fuse:kind==='smoke'?4:GUNS[kind]?.fire?2.6:1.6,still:false,landed:false}
 }
 // One step of a grenade: it bounces off boxes and rolls to a stop. Returns how hard it hit something.
 export function glide(n,map){
@@ -108,15 +131,16 @@ export function glide(n,map){
  n.vy-=DROP*STEP;n.y+=n.vy*STEP
  let floor=r;for(const b of boxes)if(inside(b))floor=Math.max(floor,b.h+r)
  if(n.y<=floor){
-  n.y=floor;hard=Math.max(hard,-n.vy);n.vy=n.vy<-1.6?-n.vy*.42:0;const drag=n.vy?.72:.93;n.vx*=drag;n.vz*=drag
+  n.y=floor;n.landed=true;hard=Math.max(hard,-n.vy);n.vy=n.vy<-1.6?-n.vy*.42:0;const drag=n.vy?.72:.93;n.vx*=drag;n.vz*=drag
   if(!n.vy&&Math.hypot(n.vx,n.vz)<.25){n.still=true;n.vx=n.vz=0}
  }
  return hard
 }
-export const spent=n=>n.kind==='smoke'?n.fuse<=0||n.still&&n.fuse<3.2:n.fuse<=0
+// Fire breaks on the first ground it meets, smoke waits until it lies still, and the rest have a timer.
+export const spent=n=>GUNS[n.kind]?.fire?n.landed||n.fuse<=0:n.kind==='smoke'?n.fuse<=0||n.still&&n.fuse<3.2:n.fuse<=0
 export function objective(p,round,map){
  if(!p?.alive||!p.ground||p.y>STAIR)return null
  if(round.phase==='live'&&p.team===0&&siteAt(p,map))return {label:'Plant charge',time:3}
- if(round.phase==='armed'&&p.team===1&&dist(p,round.bomb)<2.55&&clear(map,p,round.bomb,0))return {label:'Defuse charge',time:5}
+ if(round.phase==='armed'&&p.team===1&&dist(p,round.bomb)<2.55&&clear(map,p,round.bomb,0))return {label:'Defuse charge',time:p.kit?5:10}
  return null
 }

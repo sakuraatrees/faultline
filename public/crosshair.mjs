@@ -1,10 +1,10 @@
 // Crosshair settings, drawing, share codes and the editor page. Saved in the browser, never sent to the host.
 import {clamp} from './sim.mjs'
 import {$} from './ui.mjs'
-export const CROSS={color:'#64ffbf',size:6,thick:2,gap:4,outline:1,alpha:100,lines:true,dot:true,tee:false,circle:false,spread:true}
+export const CROSS={color:'#64ffbf',size:6,thick:2,gap:4,outline:1,alpha:100,lines:true,dot:true,tee:false,circle:false,spread:true,follow:false}
 // Slider ranges: least, most, step.
 const RANGE={size:[0,30,.5],thick:[.5,8,.5],gap:[-4,24,.5],outline:[0,3,.5],alpha:[20,100,5]}
-const FLAGS=['lines','dot','tee','circle','spread'],COLORS=['#64ffbf','#5dff4f','#ffee3d','#4fe4ff','#ff5fd2','#ff4c3b','#ffffff','#ffb933']
+const FLAGS=['lines','dot','tee','circle','spread','follow'],COLORS=['#64ffbf','#5dff4f','#ffee3d','#4fe4ff','#ff5fd2','#ff4c3b','#ffffff','#ffb933']
 const PRESETS={
  Faultline:{},Classic:{color:'#5dff4f',size:8,gap:3,thick:1.5,dot:false},Small:{color:'#4fe4ff',size:3.5,gap:1.5,thick:1.5,dot:false,spread:false},
  Dot:{color:'#ffffff',thick:3.5,lines:false,spread:false},Tee:{color:'#ffee3d',size:7,gap:3,dot:false,tee:true},Ring:{color:'#ff5fd2',size:5,gap:9,thick:1.5,circle:true}
@@ -19,7 +19,7 @@ export function cleanCross(o){
 }
 export const crossCode=o=>'FL1-'+[o.color.slice(1),...Object.keys(RANGE).map(k=>o[k]*2),FLAGS.map(k=>+o[k]).join('')].join('_')
 export function readCode(text){
- const m=/^FL1-([0-9a-f]{6})_(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_([01]{5})$/i.exec(String(text).trim())
+ const m=/^FL1-([0-9a-f]{6})_(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_(-?\d{1,3})_([01]{5,6})$/i.exec(String(text).trim())
  return m?cleanCross({color:'#'+m[1],...Object.fromEntries(Object.keys(RANGE).map((k,i)=>[k,m[i+2]/2])),...Object.fromEntries(FLAGS.map((k,i)=>[k,m[7][i]==='1']))}):null
 }
 // spread is how far the shot can stray, in the same units as the canvas.
@@ -49,7 +49,7 @@ export class Crosshair{
    const box=el('div','slide'),i=el('input',''),n=el('output',''),[a,b,s]=RANGE[k];Object.assign(i,{type:'range',min:a,max:b,step:s});i.setAttribute('aria-label',name);i.oninput=()=>this.set({[k]:+i.value});box.append(i,n);row(name,box)
    this.fields.push(()=>{i.value=this.value[k];i.style.setProperty('--v',(this.value[k]-a)/(b-a)*100+'%');n.textContent=this.value[k]+(k==='alpha'?'%':'')})
   }
-  const move=el('div','chips');for(const [v,name] of [[true,'Opens with spread'],[false,'Stays still']]){const b=el('button','chip',name);b.onclick=()=>this.set({spread:v});move.append(b);this.fields.push(()=>b.setAttribute('aria-pressed',this.value.spread===v))}
+  const move=el('div','chips');for(const [k,name] of [['spread','Opens with spread'],['follow','Follows recoil']]){const b=el('button','chip',name);b.onclick=()=>this.set({[k]:!this.value[k]});move.append(b);this.fields.push(()=>b.setAttribute('aria-pressed',this.value[k]))}
   row('Movement',move)
   const code=$('crossCode');this.fields.push(()=>{if(document.activeElement!==code)code.value=crossCode(this.value);code.classList.remove('bad')})
   const paste=()=>{const o=readCode(code.value);if(o){code.blur();this.set(o);toast('Crosshair applied.')}else{code.classList.add('bad');toast('That is not a crosshair code.')}}

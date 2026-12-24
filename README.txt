@@ -71,6 +71,26 @@ A stab from behind kills. Kill rewards depend on the weapon: $1500 for a
 knife, $600 for most submachine guns, $100 for the AWP. A vest covers the
 body. Only the helmet covers your head.
 
+Guns kick upwards, and shots land above the crosshair as they do. Pull the
+mouse down to keep them on target. Turn on Follows recoil on the Crosshair
+page to see where they go. Aiming down sights shows it all.
+Running shots are wild, so stop first. Getting hit slows you down, and shakes
+your aim if you have no armor there. Hits to the stomach do a quarter more
+damage, and hits to the legs a quarter less.
+Bigger guns take longer to raise. Right click steps a sniper scope through
+two zooms, then puts it away. It needs a moment to settle. A spent Zeus
+charges again in 30 seconds.
+
+Bullets go through crates, containers, vans, trees and thin edges of walls,
+losing damage on the way. Rifles and snipers do it best. Solid buildings stop
+everything.
+
+DROPPING AND PICKING UP
+Press G to throw down the weapon or grenade in your hand. Buy a gun and drop
+it to arm a teammate. Walk over a weapon to take it if that slot is empty, or
+press E to swap. Anyone who dies leaves their best gun, one grenade and their
+defuse kit. A gun you drop can't be refunded.
+
 KNIVES, GLOVES AND INSPECTING
 Everyone owns a Classic Knife, a Karambit, a Butterfly Knife and the
 Legendary Karambit Astral. Click your knife in the Armory to change it. Knives you
@@ -84,12 +104,16 @@ them off, look them over and put them back on. The rarest skins, knives and
 gloves float.
 
 GRENADES
-Buy an HE grenade, up to two flashbangs and a smoke. Take them out with G
-or 5. Press again for the next one, or use 6, 7 and 8 for a certain kind.
-Hold left click to pull the pin and release to throw. Right click tosses it
-underhand for a short throw. HE hurts enemies and you, but not teammates.
-Flashbangs blind everyone who sees them, so look away. Smoke blocks the
-view for 12 seconds where it lands. Bots use grenades too.
+Carry up to four: one HE grenade, two flashbangs, a smoke and a Molotov or
+incendiary. Take them out with 5. Press again for the next one, or use
+6, 7, 8 and 0 for a certain kind. Hold left click to pull the pin and release
+to throw. Right click tosses it underhand for a short throw, and both buttons
+together throw a medium distance. HE hurts enemies and you, but not teammates.
+Flashbangs blind everyone who sees them, so look away. Smoke fills the
+space where it lands for 18 seconds. Bullets open small holes in it that close
+within a second, and an HE clears the middle for longer. Molotovs ($400) and
+incendiaries ($500) break on the ground and burn anyone standing there except
+the thrower's teammates. Smoke puts fire out. Bots use grenades too.
 
 CROSSHAIR
 Open Crosshair in the main menu, or press Esc in a match and choose it
@@ -129,7 +153,7 @@ one you play on.
 OBJECTIVE
 First team to win five rounds wins the match. A new match follows.
 After a round ends you have 7 seconds to walk around (8 after the last round).
-Nobody can shoot. Stand by a fallen player and press E to swap weapons.
+Nobody can shoot. Pick up what the fallen left behind.
 The weapon keeps its finish into the next round. Everyone sees it until
 you lose or replace the gun. The skin stays in its owner's inventory.
 
@@ -145,21 +169,32 @@ your mouse.
 Raiders can eliminate all Wardens or plant a charge at A or B. Any Raider
 can plant. Stand inside the yellow boundary and hold E still for 3 seconds.
 Wardens win by surviving 100 seconds without a plant or by eliminating all
-Raiders before a plant. Once armed, hold E next to the charge for 5 seconds
-to defuse it before its 35-second timer runs out.
+Raiders before a plant. Once armed, hold E next to the charge for 10 seconds
+to defuse it before its 40-second timer runs out. A defuse kit ($400) cuts
+that to 5. Get clear in the last seconds: the blast kills anyone close.
+
+MONEY
+Everyone starts a match with $800, so the first round is fought with pistols.
+Winning a round pays $3250, or $3500 with the charge. Losing pays $1900 the
+first time and more for each loss in a row, up to $3400. Planting pays the
+planter $300, and all Raiders $800 more if they still lose. Defusing pays $300.
+Each Warden gets $50 for every Raider killed. Raiders who are alive when time
+runs out without a plant get nothing. You can hold $16000. Join a match late
+and you start with $3500.
 
 CONTROLS
 W A S D    Move                  Mouse         Look
 Left       Fire                  Right         Aim, scope or stab
 1 / 2      Primary / sidearm     3 / 4         Knife / Zeus
 Wheel      Switch weapon         Q             Last weapon
-F          Inspect weapon        G / 5         Next grenade
-R          Reload                6 / 7 / 8     HE / flash / smoke
+F          Inspect weapon        5             Next grenade
+R          Reload                6 / 7 / 8 / 0 HE / flash / smoke / fire
 Space      Hold to hop                  Shift         Walk quietly
-C          Crouch                E            Hold to plant or defuse
+C          Crouch                E            Plant, defuse, pick up
 B          Buy gear              Tab           Hold for scoreboard
 H / 9      Empty hands           N             Practice: bots on or off
 M          Mute effects          Esc           Match menu
+G          Drop weapon
 L          Release or lock mouse (change the key in Settings)
 Left click while spectating cycles living teammates.
 

@@ -30,7 +30,7 @@ prefs.practice={...Object.fromEntries(Object.keys(drills).map(k=>[k,true])),...p
 delete prefs.crosshair;prefs.cross=cleanCross(prefs.cross);if(!bindable(prefs.lockKey))prefs.lockKey='KeyL'
 let server=null,ws=null,ping=0,joining=false,myId=null,modeUrl='',world,me=null,r=null,players=[],seq=0,lastInput=[],yaw=0,pitch=0,zoom=false,shoot=false,press=false,showBoard=false,spec=0,locked=false,drag=false,dragged=false,loose=false,binding=false,last=performance.now(),bank=0
 const reader=new Unpacker(),playback=new Playback(),trigger=new Trigger()
-let air=null,shopping='buy',active='',lastSlot=3,noticeTimer,audioCtx,buf={},bus,lastBeep=0,lastMove=null
+let air=null,shopping='buy',active='',lastSlot=3,noticeTimer,audioCtx,buf={},bus,lastBeep=0,lastMove=null,click=null,level=0,crackle=0
 const send=m=>{if(ws?.readyState===1)ws.send(JSON.stringify(m))}
 const isLive=()=>r?.phase==='live'||r?.phase==='armed',canMove=()=>isLive()||r?.phase==='over',canBuy=()=>r?.phase==='buy'||!!r?.free
 function toast(message,t=2600){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('toast').hidden=true,t)}
@@ -215,7 +215,7 @@ function choose(m){
 }
 choose(mode)
 function clear(){
- keys.clear();press=shoot=zoom=showBoard=false
+ keys.clear();press=shoot=zoom=showBoard=false;level=0;click=null
 }
 function panel(id){
  active=id;clear();free(false)
@@ -225,7 +225,7 @@ function panel(id){
 }
 // The mouse can be let go without leaving the game. You keep moving, but can't look or shoot.
 function free(on){loose=on;$('freeMouse').hidden=!on}
-function release(){dragged=drag;drag=false;shoot=press=zoom=false;free(true);if(document.pointerLockElement)document.exitPointerLock()}
+function release(){dragged=drag;drag=false;shoot=press=zoom=false;level=0;free(true);if(document.pointerLockElement)document.exitPointerLock()}
 function relock(){
  free(false)
  // Where the browser never lends out the mouse, go back to aiming by dragging.
@@ -332,7 +332,7 @@ for(const b of $('shopTabs').children)b.onclick=()=>{shopPage(b.dataset.shop);so
 let warmed=''
 function warm(){
  const set=loadout.sets[me.team],worn=inventory.data?.equipped||{},key=me.team+JSON.stringify([set,worn]);if(warmed===key)return
- warmed=key;world.warm(['hands',...set.pistol,'knife',...set.rifle,...set.mid,...NADES].map(g=>[g,SKINS[worn[g]]?worn[g]:'']))
+ warmed=key;world.warm(['hands',...set.pistol,'knife',...set.rifle,...set.mid,...NADES.filter(id=>(GUNS[id].team??me.team)===me.team)].map(g=>[g,SKINS[worn[g]]?worn[g]:'']))
 }
 const later=(s,...a)=>setTimeout(()=>{if(me?.alive)sound(a[0],a[1],a[2],null,a[3])},s*1000)
 // A shot's sound. from is null for your own.
@@ -365,7 +365,10 @@ function event(e){
  if(e.kind==='boom'){world.blast(e,true);sound('blast',1.1,1.25,e)}
  if(e.kind==='pop'){world.blast(e,false);sound(noise('flashbang'),1.1,1,e);if(players.find(p=>p.id===myId)?.blind>.8)sound('beep',.16,2.6,null,1.6)}
  if(e.kind==='fog')sound(noise('smoke'),.9,1,e)
- if(e.kind==='hit'&&(self||e.victim===myId))sound('reload',e.kill?.78:.34,e.kill?1.7:2.2)
+ if(e.kind==='ignite')sound(noise('ignite'),1,.96+Math.random()*.08,e)
+ if(e.kind==='douse')sound(noise('douse'),.9,1,e)
+ if(e.kind==='drop')later(.4,noise('clatter'),self?.4:.6,1)
+ if(e.kind==='hit'&&(self||e.victim===myId)&&(e.kill||!GUNS[e.gun].fire))sound('reload',e.kill?.78:.34,e.kill?1.7:2.2)
  if(e.kind==='reload'&&!self){const q=players.find(p=>p.id===e.id);if(q&&shots.includes(q.gun))sound(gunSound(q.gun,'out'),.8,1,e)}
  if(e.kind==='step')footstep(e,self)
  if(e.kind==='plant'||e.kind==='go')sound('beep',.18,e.kind==='go'?1.25:1,null,.16)
@@ -392,6 +395,7 @@ function state(m){
  if(!fresh&&me.gun!==p.gun)lastSlot=GUNS[me.gun].slot
  // Back on your feet in practice, facing the way the server put you.
  if(m.events.some(e=>e.kind==='back'&&e.id===myId)){yaw=p.yaw;pitch=p.pitch;lastInput=[];spec=0;hud.killer=''}
+ if(!p.alive||p.reload||me&&me.gun!==p.gun){if(GUNS[p.gun].scope||GUNS[me?.gun]?.scope){if(level||p.reload)zoom=false;level=0}}
  me={...p}
  lastInput=lastInput.filter(i=>i.seq>p.seq)
  if(canMove()&&me.alive)for(let i of lastInput)walk(me,i,MAPS[r.map])
@@ -454,7 +458,7 @@ addEventListener('blur',clear)
 addEventListener('contextmenu',e=>{if(myId!=null)e.preventDefault()})
 addEventListener('mousemove',e=>{
  if(myId==null||active||!locked&&!(drag&&e.buttons))return
- const s=prefs.sensitivity*.000022*(zoom?world?.scoped?GUNS[me?.gun]?.scope==='optic'?.5:.32:.69:1)
+ const s=prefs.sensitivity*.000022*(zoom?world?.scoped?GUNS[me?.gun]?.scope==='optic'?.5:level===2?.14:.38:.69:1)
  yaw+=e.movementX*s;pitch=clamp(pitch-e.movementY*s,-1.5,1.5)
 })
 addEventListener('mousedown',e=>{
@@ -462,10 +466,14 @@ addEventListener('mousedown',e=>{
  // This click only takes the mouse back. It never shoots, aims or switches who you watch.
  if(!locked&&!drag){relock();return}
  if(!me.alive&&e.button===0){spec++;return}
- if(e.button===0)press=shoot=true
- if(e.button===2)zoom=true
+ // The exact aim at the click goes along with it, since the next input can be up to a sixtieth of a second later.
+ if(e.button===0){press=shoot=true;click=[+yaw.toFixed(5),+pitch.toFixed(5),+playback.view.toFixed(3)]}
+ // Scopes stay up after a click. Snipers have two steps. Everything else aims while you hold.
+ const lens=GUNS[me.gun].scope
+ if(e.button===2&&lens){if(!me.reload&&isLive()){level=(level+1)%(lens==='sniper'?3:2);zoom=level>0;sound(noise('pin'),.18,1.5)}}
+ else if(e.button===2)zoom=true
 })
-addEventListener('mouseup',e=>{if(e.button===0)shoot=false;if(e.button===2)zoom=false})
+addEventListener('mouseup',e=>{if(e.button===0)shoot=false;if(e.button===2&&!level)zoom=false})
 addEventListener('wheel',e=>{
  if(!me?.alive||active||loose||!e.deltaY)return
  const have=[1,2,3,4,5].filter(s=>me.bag[s]||s===5&&Object.values(me.nades).some(Boolean)),n=have.indexOf(GUNS[me.gun].slot)
@@ -496,8 +504,8 @@ addEventListener('keydown',e=>{
  if(k==='KeyN'&&r?.free)drill('bots')
  if(k==='KeyB'){if(canBuy()||inventory.dev)shop();else toast('Buy phase starts next round.',1500)}
  if(k==='KeyF'&&me?.alive)world?.view.inspect()
- let action={KeyR:'reload',Digit1:1,Digit2:2,Digit3:3,Digit4:4,Digit5:5,KeyG:5,Digit6:6,Digit7:7,Digit8:8,Digit9:9,KeyH:9,KeyQ:lastSlot===6?9:lastSlot}[k]
- if(action)send({type:'action',what:action})
+ let action={KeyR:'reload',Digit1:1,Digit2:2,Digit3:3,Digit4:4,Digit5:5,KeyG:'drop',Digit6:6,Digit7:7,Digit8:8,Digit0:0,Digit9:9,KeyH:9,KeyQ:lastSlot===6?9:lastSlot}[k]
+ if(action!==undefined)send({type:'action',what:action})
 })
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')showBoard=false})
 addEventListener('resize',()=>{world?.resize();hud.resize()})
@@ -516,22 +524,25 @@ function frame(now){
   bank-=STEP
   if(!me.alive||r.phase==='event')continue
   let flags=((shoot||press)?1:0)+2*down('KeyE')+(zoom?4:0)
-  press=false;seq++
+  const shot=press&&click;press=false;click=null;seq++
   // Send a fresh jump edge on each landing, including to older hosts.
   const buttons=me.ground?mask:(mask&~64)
   let q={yaw,pitch,keys:buttons,zoom,seq}
-  frames.push([seq,+yaw.toFixed(5),+pitch.toFixed(5),buttons,flags,seen])
+  frames.push([seq,+yaw.toFixed(5),+pitch.toFixed(5),buttons,flags,seen,...(shot||[])])
   lastInput.push(q);if(lastInput.length>90)lastInput.shift()
   lastMove=q;if(canMove())walk(me,q,MAPS[r.map])
   const g=GUNS[me.gun];if(trigger.step(STEP,me,g,!!(flags&1),isLive()&&!(flags&2),now)){world.view.fire({gun:me.gun},g);bang(g,null)}
  }
  if(frames.length)send({type:'input',frames})
- me.yaw=yaw;me.pitch=pitch;me.zoom=zoom&&isLive()&&!me.reload
+ me.yaw=yaw;me.pitch=pitch;me.zoom=zoom&&isLive()&&!me.reload;me.close=level===2
+ // Your own recoil is worked out here, so it shows with the shot and not a round trip later.
+ me.rx=trigger.aim.rx;me.ry=trigger.aim.ry
  const people=playback.show(players,myId)
  let mates=people.filter(q=>q.alive&&q.team===me.team)
  // Carry your own move on to this very frame, so the view glides on screens faster than 60 Hz.
  let own=me;if(me.alive&&lastMove&&canMove()){own={...me};walk(own,{...lastMove,yaw,keys:lastMove.keys&~64},MAPS[r.map],bank)}
  let view=me.alive?own:mates[spec%mates.length]||me
+ if(r.fires?.length&&now>crackle){crackle=now+1450;for(const f of r.fires)if(f.end-r.t>.5)sound(noise('burn'),1,.94+Math.random()*.12,f)}
  if(r.phase==='armed'&&now>lastBeep){
   lastBeep=now+clamp(r.left*47,170,1070);sound('beep',.31,1.2,r.bomb,.086)
  }

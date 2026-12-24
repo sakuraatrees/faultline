@@ -1,4 +1,5 @@
 // Shared. Sends only what changed since the last snapshot, and plays other players back smoothly.
+import {kick,recover,resetAim} from './recoil.mjs'
 const same=(a,b)=>a===b||typeof a==='object'&&typeof b==='object'&&JSON.stringify(a)===JSON.stringify(b)
 const fields=(now,old)=>{const o={};for(const k in now)if(!same(now[k],old[k]))o[k]=now[k];return o}
 // What changed between two snapshots. ids lists everyone present, so players who left can be dropped.
@@ -53,23 +54,25 @@ export class Playback{
   const span=b.t-a.t,k=Math.max(0,Math.min((this.time-a.t)/span,1+Math.min(.06,span*4)/span))
   return players.map(p=>{
    const x=a.at.get(p.id),y=b.at.get(p.id);if(p.id===skip||!x||!y||!p.alive||!x.alive||!y.alive||Math.hypot(y.x-x.x,y.z-x.z)>2.5)return p
-   const f=n=>x[n]+(y[n]-x[n])*k;return {...p,x:f('x'),y:Math.max(0,f('y')),z:f('z'),yaw:x.yaw+wrap(y.yaw-x.yaw)*Math.min(1,k),pitch:x.pitch+(y.pitch-x.pitch)*Math.min(1,k)}
+   const f=n=>x[n]+(y[n]-x[n])*k;return {...p,x:f('x'),y:Math.max(0,f('y')),z:f('z'),yaw:x.yaw+wrap(y.yaw-x.yaw)*Math.min(1,k),pitch:x.pitch+(y.pitch-x.pitch)*Math.min(1,k),...(y.sit===undefined?{}:{sit:x.sit+(y.sit-x.sit)*Math.min(1,k)})}
   })
  }
 }
-// Guesses your own shots, so the flash and sound don't wait for the server. It changes nothing but looks:
+// Guesses your own shots, so the flash, sound and recoil don't wait for the server. It changes nothing but looks:
 // ammo, spread and hits still come from the server, which confirms each shot.
 export class Trigger{
  constructor(){this.reset()}
- reset(){this.cd=0;this.held=false;this.gun='';this.due=[]}
+ // aim is how far your gun has climbed.
+ reset(){this.cd=0;this.held=false;this.gun='';this.due=[];this.aim={gun:'knife'};resetAim(this.aim)}
  // Call once per input. Returns true when a shot should be shown now.
  step(dt,me,gun,shoot,free,now){
   this.cd=Math.max(0,this.cd-dt);const edge=shoot&&!this.held;this.held=shoot;this.due=this.due.filter(t=>now-t<600)
-  if(this.gun!==gun.id){this.gun=gun.id;this.cd=Math.max(this.cd,.45);this.due=[]}
+  if(this.gun!==gun.id){this.gun=gun.id;this.cd=gun.draw;this.due=[];resetAim(this.aim)}
+  Object.assign(this.aim,{gun:gun.id,duck:me.duck,zoom:me.zoom});recover(this.aim,dt)
   const mag=me.bag[gun.slot]
   if(!free||!shoot||gun.melee||gun.nade||gun.empty||this.cd>0||me.reload||!(edge||gun.auto)||!mag||mag.ammo-this.due.length<=0)return false
-  this.cd=gun.delay;this.due.push(now);return true
+  this.cd=gun.delay;this.due.push(now);kick(this.aim);return true
  }
  // The server says you fired. True means it was already shown.
- confirm(gun){if(this.due.length){this.due.shift();return true}this.cd=Math.max(this.cd,gun.delay*.6);return false}
+ confirm(gun){if(this.due.length){this.due.shift();return true}this.cd=Math.max(this.cd,gun.delay*.6);if(this.gun===gun.id)kick(this.aim);return false}
 }

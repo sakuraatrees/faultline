@@ -279,7 +279,7 @@ export class Viewmodel{
   this.pose+=((me.reload&&(g.shells||t<.86)?1:0)-this.pose)*(1-Math.exp(-13*dt))
   const ads=me.zoom&&!me.reload&&slot<3&&!meta.twin;this.aim+=((ads?1:0)-this.aim)*(1-Math.exp(-22*dt))
   this.kick*=Math.exp(-13*dt)
-  const k=this.kick,p=this.pose,aim=this.aim,hip=1-aim,long=slot===1,root=h.root,amp=o.amp*hip,use=me.use?.92:0,raise=1-smooth(this.age/.42)
+  const k=this.kick,p=this.pose,aim=this.aim,hip=1-aim,long=slot===1,root=h.root,amp=o.amp*hip,use=me.use?.92:0,raise=1-smooth(this.age/Math.max(.3,g.draw*.92))
   // Where the weapon sits.
   const at=long?V(.085,-.111,-.285):V(.064,-.092,-.445)
   if(meta.kind==='knife')at.set(.115,-.1,-.36)
@@ -311,6 +311,11 @@ export class Viewmodel{
    else{at.lerp(back,up);rot.x+=(low?-.5:.75)*up}
    const ringAt=P(-1.6,4.6).add(V(-.005,-.045,.01));left=p?track(p,[[0,V(-.2,-.3,.05)],[.13,ringAt],[.2,ringAt],[.4,V(-.3,-.2,.06)]]):V(-.3,-.42,.06)
    h.a.parts.pin.visible=p<.4;h.a.parts.pin.position.copy(p>.2?left.clone().sub(ringAt):ZERO)
+   // A lit rag.
+   if(id==='molotov'){
+    if(!this.lit){this.lit=new T.Sprite(new T.SpriteMaterial({map:this.glow,color:0xff8a30,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));this.lit.position.copy(P(.9,10.2))}
+    if(this.lit.parent!==h.a.root)h.a.root.add(this.lit);this.lit.visible=p>.2;this.lit.scale.setScalar(.13+.03*Math.sin(o.clock*31)+.02*Math.sin(o.clock*47))
+   }
   }
   // Inspecting. See flourish. Drawing a karambit or butterfly knife gets a quick spin too.
   const skin=SKINS[me.skin],tier=skin&&!skin.plain?skin.tier:0,dur=this.span=SHOW[tier],i=this.look<dur&&!nade?this.look:0

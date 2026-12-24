@@ -4,10 +4,10 @@ import {MAPS} from './maps.mjs'
 const hex=n=>new T.Color(n)
 // Light and colour for each time of day. at is where the light comes from, disc where the sun or moon is seen.
 const TIME={
- day:{low:0xffeed6,high:0x82bcdc,deep:0x4a82b5,glow:0xffd9a4,cloud:0xffffff,sky:0xddeeff,ground:0xe4d3bd,fill:2.03,sun:0xffddaa,power:2.88,at:[-27,36,-18],disc:[-.63,.8,-.41],stars:0,fog:0xbdd0dc,peak:[1,1,1],hand:1},
- dawn:{low:0xffc79a,high:0x9fb2d6,deep:0x5672a8,glow:0xffb37a,cloud:0xffd9c4,sky:0xe6d8e2,ground:0xb59c8b,fill:1.95,sun:0xffc394,power:2.5,at:[30,33,-14],disc:[.86,.26,-.42],stars:0,fog:0xdcc3b4,peak:[1,.82,.76],hand:.95},
- dusk:{low:0xff9458,high:0x6a5a96,deep:0x2c2f63,glow:0xff8a4c,cloud:0xc97a78,sky:0xd9b9c8,ground:0x97776c,fill:1.98,sun:0xffa468,power:2.35,at:[-32,31,14],disc:[-.9,.2,.38],stars:.35,fog:0xb98d88,peak:[.92,.62,.58],hand:.88},
- night:{low:0x2b3d5f,high:0x0d1530,deep:0x060a1a,glow:0xcfdcff,cloud:0x27324c,sky:0xa3b8ea,ground:0x59617a,fill:2.1,sun:0xb9caff,power:1.45,at:[22,36,20],disc:[.5,.55,-.67],stars:1,fog:0x263350,peak:[.3,.36,.54],hand:.74}
+ day:{low:0xffeed6,high:0x82bcdc,deep:0x4a82b5,glow:0xffd9a4,cloud:0xffffff,sky:0xddeeff,ground:0xe4d3bd,fill:2.03,sun:0xffddaa,power:2.88,at:[-27,36,-18],disc:[-.63,.8,-.41],stars:0,fog:0xbdd0dc,peak:[1,1,1],smoke:[1,1,1],hand:1},
+ dawn:{low:0xffc79a,high:0x9fb2d6,deep:0x5672a8,glow:0xffb37a,cloud:0xffd9c4,sky:0xe6d8e2,ground:0xb59c8b,fill:1.95,sun:0xffc394,power:2.5,at:[30,33,-14],disc:[.86,.26,-.42],stars:0,fog:0xdcc3b4,peak:[1,.82,.76],smoke:[.98,.9,.86],hand:.95},
+ dusk:{low:0xff9458,high:0x6a5a96,deep:0x2c2f63,glow:0xff8a4c,cloud:0xc97a78,sky:0xd9b9c8,ground:0x97776c,fill:1.98,sun:0xffa468,power:2.35,at:[-32,31,14],disc:[-.9,.2,.38],stars:.35,fog:0xb98d88,peak:[.92,.62,.58],smoke:[.86,.72,.72],hand:.88},
+ night:{low:0x2b3d5f,high:0x0d1530,deep:0x060a1a,glow:0xcfdcff,cloud:0x27324c,sky:0xa3b8ea,ground:0x59617a,fill:2.1,sun:0xb9caff,power:1.45,at:[22,36,20],disc:[.5,.55,-.67],stars:1,fog:0x263350,peak:[.3,.36,.54],smoke:[.36,.42,.56],hand:.74}
 }
 // cover is cloud amount, over a closed ceiling, dim the direct light left, thick the fog.
 const SKY={
@@ -184,7 +184,7 @@ export class Sky{
   if(st.root.userData.peaks){const a=TIME[air.time].peak,b=TIME[base].peak,k=w.over?.8:1;st.root.userData.peaks.material.color.setRGB(...a.map((n,i)=>n/b[i]*k))}
   ground.bounce.value=bounceOf(st);ground.strength.value=air.time==='night'?1:air.time==='day'?.37:.72
   ground.shade.value=shadeOf(st.id);ground.wet.value=w.wet||0;ground.snow.value=w.snow||0;ground.shine.value.copy(fog)
-  const f=this.hand,k=this.lit=TIME[air.time].hand*(w.over?.92:1);f.hemi.color.copy(hemi.color);f.hemi.groundColor.copy(hemi.groundColor);f.sun.color.copy(sun.color);f.hemi.intensity=1.5*k;f.sun.intensity=Math.max(1.75,t.power??2.88)*k*(w.over?.62:1);if(f.hemi.parent)f.hemi.parent.environmentIntensity=.5*k*k
+  const f=this.hand,k=this.lit=TIME[air.time].hand*(w.over?.92:1);this.smoke=TIME[air.time].smoke.map(n=>n*(w.over?.94:1));f.hemi.color.copy(hemi.color);f.hemi.groundColor.copy(hemi.groundColor);f.sun.color.copy(sun.color);f.hemi.intensity=1.5*k;f.sun.intensity=Math.max(1.75,t.power??2.88)*k*(w.over?.62:1);if(f.hemi.parent)f.hemi.parent.environmentIntensity=.5*k*k
   this.wind=w.wind;this.bolts=!!w.bolts;this.next=4+Math.random()*6;this.flash=0
   const d=this.d;this.drops.visible=!!w.fall;this.drops.geometry.instanceCount=w.fall||0;d.flake.value=w.snow?1:0;d.wind.value.set(w.snow?.35:.12+.2*w.wind,0,w.snow?.2:.08+.1*w.wind);d.tint.value.copy(w.snow?hex(0xffffff):fog.clone().lerp(hex(0xe8f1ff),.6));if(air.time==='night'&&w.snow)d.tint.value.set(0xb9c6e4);d.power.value=w.snow?.9:.34
   d.roof.value.set(...(st.roof||[0,0,0,0]))

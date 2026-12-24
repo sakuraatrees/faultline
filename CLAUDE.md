@@ -38,6 +38,8 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - `public/materials.mjs`: the surfaces used on maps (concrete, brick, bark and so on), painted in code into one texture array, and the material that shows them.
 - `public/gunfire.mjs`: every gun's shot and reload sounds, made from the numbers in `SOUND`, and the tools for making sounds.
 - `public/foley.mjs`: footsteps for each surface, knives and grenades. Also runs as the worker that builds every made sound in the background.
+- `public/recoil.mjs`: shared. Recoil patterns, how fast they settle, and `VIEW`, the share of the climb your view follows.
+- `public/clouds.mjs`: shared. Which space a smoke fills (`Cloud`), holes in it, and which floor a fire covers (`flames`). `public/haze.mjs` draws both.
 - `public/weapons.mjs`: shared. Weapon stats (`GUNS`), equipment prices (`EXTRAS`), buy menu slots (`DEFAULTS`, `validSlots`).
 - `public/sim.mjs`: shared by server and browser. `walk` movement, ray tests, objectives.
 - `public/maps.mjs`: shared. Collision boxes, sites, bot posts and place names per map.
@@ -86,6 +88,13 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - The server rolls every case. The client reel is only for show.
 - Skin ids come from weapon and name. Renaming a skin orphans it in saved inventories.
 - Skins with `plain` are extra knife shapes without art. They are never equipped for you, and `coat` must not be called for them.
+- Smoke and fire shapes are never sent. Server and browser both work them out from the position and the map, so keep `clouds.mjs` deterministic and free of `Math.hypot` and random numbers. The browser opens holes from `shot` and `boom` events.
+- `pierce` in `sim.mjs` takes bullets through cover, by box kind in `THIN`. A kind not listed stops everything. `power` in `weapons.mjs` is how well a gun does it.
+- Things on the ground are `Match.drops`. `place` works out where one comes to rest at once, so it is sent once and `floor` in `world.mjs` only plays the tumble. All deaths go through `fall`, which leaves the weapon behind.
+- `p.slow` (hit slowdown) and `p.sit` (how far crouched) are part of `walk`, so both must be in the snapshot. `eye` uses `p.sit`.
+- Your own recoil comes from `Trigger.aim`, not the snapshot. From the hip the view shows only part of it and `world.gap` is the rest.
+- A click carries its own aim and time (`click` in `game.mjs`, `input.click` on the server), since it can fall between two inputs.
+- Money constants are at the top of `match.mjs` (`PURSE`, `WIN`, `LOSS` and so on). `Match.mood` decides whether a bot side buys or saves.
 - Holding fire pulls a grenade's pin (`p.pin`) and letting go throws it. `cook`, `toss`, `fly` and `burst` in `match.mjs` run the rest.
 - Inspect animations are in `flourish` in `viewmodel.mjs`, chosen by skin tier. Anything it moves must set `h.loose` so it is reset next frame. Only karambits of Legendary tier and up spin. Glove inspects are in `bareHands`.
 - `distant` bakes the right hand into weapons seen on other players. `Body.pose` reaches for `info.rightWrist` and `info.leftWrist`, so a new weapon needs no work there.
@@ -115,8 +124,8 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - Shot effects are pooled in `world.mjs`. Reuse them through `effect`, since new materials mid-fight cause stutter.
 - `map-*.jpg` are captures of each map, used by the menu and the crosshair preview. A new map needs one.
 - Weapon slots: 1 primary, 2 pistol, 3 knife, 4 Zeus, 5 the grenade in hand, 6 empty hands (`hands`, flag `empty`). Grenades you carry are counted in `p.nades`, and `p.bag[5]` exists only while one is held. `p.bag` is keyed by slot, and a player can only buy what is in `p.loadout[team]`.
-- Glove skins have `gun:'hands'`. `dress(hand,id)` in `guns.mjs` puts them on a hand. The action number for empty hands is 9, because 6 to 8 pick grenades.
-- After a round (`over`) the living can walk and `take` a fallen player's weapon with E, for 7 seconds. `loot` in `sim.mjs` picks it for server and HUD. Nobody can fire. Both guns keep their finish in the bag entry's `skin` (empty string for bare, absent for the current loadout). Refill ammo in place on spawn. Never copy a pickup into `p.skins`.
+- Glove skins have `gun:'hands'`. `dress(hand,id)` in `guns.mjs` puts them on a hand. The action number for empty hands is 9, because 6 to 8 and 0 pick grenades.
+- `take` swaps your weapon for one on the ground with E, and `gather` picks things up by walking over them, in any phase but the live event. `loot` in `sim.mjs` picks it for server and HUD. After a round (`over`) the living can walk for 7 seconds, but nobody can fire. Guns keep their finish in the bag entry's `skin` (empty string for bare, absent for the current loadout). Refill ammo in place on spawn. Never copy a pickup into `p.skins`.
 - `p.bought` holds what can be refunded. `buy` fills it, and spawning, going live or a `shop` message (menu opened) clears it. `returnable` decides, and the snapshot lists it as `back`.
 - `batch` rounds the edges of cubes in shadow-casting scenery. `litter` in `stages.mjs` adds small ground detail to every map.
 - Corner shading comes from `shadeOf` in `sky.mjs`, baked from the collision boxes. Stains and grime are in `weathered`. Call `spill` on a fixture group before batching to bake its colour into the map with `bounceOf`. The first-person lights follow the camera rotation in `Sky.tick`.
@@ -134,6 +143,8 @@ The game is tracked in a local Git repository with no remote. Commits replace th
 - Bot aim is tuned so both sides win about equally often. Small changes to it swing results a lot, so simulate matches after touching weapon damage or bot spread.
 - Never delete or overwrite `data/`. It holds players' real inventories.
 - Reload animation times and sound `cues` in `viewmodel.mjs` are matching fractions of the weapon's reload time. `fit` in `guns.mjs` measures the magazine grip. Both views use `transfer` so the glove follows the magazine as it turns. Keep the magazine seated from .615 onward.
+- Smoke colour per time of day is `smoke` in `TIME` in `sky.mjs`. From inside, `Haze.veil` covers the world but not your hands. Keep it fully solid, or people could see out.
+- Files mix CRLF and LF line endings. `sed -i` in Git Bash strips CRLF, so check `git diff --stat` afterwards.
 - When controls or rules change, update README.txt and the guide in `public/index.html` and `ui.mjs`.
 
 ## Style

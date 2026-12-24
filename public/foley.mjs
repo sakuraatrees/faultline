@@ -55,6 +55,11 @@ const EFFECT={
   mixIn(a,fill(n,t=>(1-t/.0011)*Math.exp(-t/.0011)),2.4);mixIn(a,filter(fill(n,t=>r()*(Math.exp(-t/.014)+.2*Math.exp(-t/.07))),'high',900),2.2);mixIn(a,filter(fill(n,t=>r()*Math.exp(-t/.05)),'band',420,.8),2)
   for(let i=0;i<n;i++)a[i]=Math.tanh(a[i]*1.8);mixIn(a,filter(fill(n,t=>r()*Math.exp(-t/.3)*Math.min(1,t/.02)),'low',1700),.32)
  }],
+ // Fire: glass and a whoosh, two seconds of burning, and fire going out. Then a gun landing on the floor.
+ ignite:[1.5,1,(a,n,r)=>{for(const [f,t] of [[3900,0],[5200,.012],[4500,.05],[6100,.09]])mixIn(a,clack(f,.05,r,.35),.5,t);mixIn(a,filter(fill(n,t=>r()*Math.min(1,t/.06)*Math.exp(-t/.28)),'low',700),2.4);mixIn(a,burst(n,r,.03,.5,300,1500,.7),1.2)}],
+ burn:[2,.5,(a,n,r)=>{const edge=t=>Math.min(1,t/.35,(2-t)/.35);mixIn(a,filter(fill(n,t=>r()*edge(t)*(1+.35*Math.sin(t*19)*Math.sin(t*7.3))),'low',520),1.5);mixIn(a,filter(fill(n,t=>r()*edge(t)),'band',1500,.5),.22);let hot=0;mixIn(a,filter(fill(n,t=>{if(r()>.9985)hot=1;hot*=.985;return r()*hot*edge(t)}),'high',1700),1.6)}],
+ douse:[1.1,.6,(a,n,r)=>{mixIn(a,filter(fill(n,t=>r()*Math.min(1,t/.03)*Math.exp(-t/.33)),'high',2100),1);mixIn(a,filter(fill(n,t=>r()*Math.exp(-t/.12)),'low',500),1)}],
+ clatter:[.5,.6,(a,n,r)=>{mixIn(a,clack(820,.05,r,1.5),1);mixIn(a,clack(1950,.04,r,.6),.7,.012);mixIn(a,clack(640,.04,r,1.2),.55,.14);mixIn(a,clack(1500,.03,r,.6),.3,.2)}],
  smoke:[2.6,.6,(a,n,r)=>{mixIn(a,filter(fill(n,t=>r()*Math.exp(-t/.02)),'band',500,.7),3);const w=fill(n,t=>r()*Math.min(1,t/.05)*(.35+Math.exp(-t/.5))*Math.exp(-t/1.1)*(1+.2*Math.sin(t*39)));mixIn(a,filter(w,'band',3100,.6),1);mixIn(a,filter(w,'band',900,.8),.6)}]
 }
 export const EFFECTS=Object.keys(EFFECT)

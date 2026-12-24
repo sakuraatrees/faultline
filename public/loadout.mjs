@@ -1,6 +1,6 @@
 // The Armory's loadout editor and the in-match buy menu. Both use the same slots in the same order.
 // The server checks and stores every change.
-import {GUNS,GROUPS,DEFAULTS,EXTRAS,NADES,allowed} from './weapons.mjs'
+import {GUNS,GROUPS,DEFAULTS,EXTRAS,NADES,FULL,carried,allowed} from './weapons.mjs'
 import {teams} from './sim.mjs'
 import {SKINS,TIERS} from './skins.mjs'
 import {$,symbol} from './ui.mjs'
@@ -8,7 +8,7 @@ const columns=['pistol','mid','rifle'],PLAIN={knife:'Classic Knife',hands:'Field
 const money=n=>n?'$'+n:'Free'
 const bar=(n,v)=>'<span>'+n+'<i style="--v:'+Math.round(Math.min(1,Math.max(.04,v))*100)+'%"></i></span>'
 const bars=g=>bar('Damage',g.damage*(g.pellets||1)/120)+bar('Fire rate',60/g.delay/900)+bar('Accuracy',1-(g.cone||g.spread)*(g.cone?14:55))+bar('Armor pen.',g.pen)+bar('Mobility',(g.speed-130)/120)
-const GEAR={armor:'Cuts damage to your body.',helmet:'A vest, plus cover for your head.',zeus:'One shot. Kills anyone within arm\'s reach.',frag:'Explodes after a moment. Deadly up close, weaker with distance and armor.',flash:'Blinds everyone who can see it, you included. Look away.',smoke:'Blocks the view for 12 seconds where it lands.'}
+const GEAR={armor:'Cuts damage to your body.',helmet:'A vest, plus cover for your head.',zeus:'One shot. Kills anyone within arm\'s reach.',frag:'Explodes after a moment. Deadly up close, weaker with distance and armor.',flash:'Blinds everyone who can see it, you included. Look away.',smoke:'Fills the space where it lands for 18 seconds. Bullets and explosions open holes in it. It also puts out fire.',molotov:'Breaks on the ground and burns for 7 seconds. The longer someone stands in it, the more it hurts.',incendiary:'Burns on the ground for 5.5 seconds, over a wider area than a Molotov.',kit:'Defuse in 5 seconds instead of 10.'}
 export class Loadout{
  constructor(inventory,send,sound,toast){
   Object.assign(this,{inventory,send,sound,toast,team:1,picked:null,sets:structuredClone(DEFAULTS)})
@@ -16,7 +16,7 @@ export class Loadout{
   $('resetLoadout').onclick=()=>{for(const g of columns)this.store(g,[...DEFAULTS[this.team][g]]);this.picked=null;this.sound('reload',.5,1.2);this.draw()}
   for(const [id,g] of Object.entries(EXTRAS)){
    const b=document.createElement('button');b.id='buy-'+id;b.className='buy gear'
-   b.innerHTML='<em>'+($('buyGear').children.length)+'</em>'+(GUNS[id]?'':symbol(id))+'<label>'+g.name+'</label><span class="price">'+money(g.price)+'</span>'
+   b.innerHTML='<em></em>'+(GUNS[id]?'':symbol(id))+'<label>'+g.name+'</label><span class="price">'+money(g.price)+'</span>'
    b.onmouseenter=b.onfocus=()=>this.look(id);b.onclick=e=>this.press(b,id,e);$('buyGear').append(b)
   }
  }
@@ -75,7 +75,7 @@ export class Loadout{
  }
  buy(id){
   const b=$('buy-'+id)||$('buyGuns').querySelector('[data-gun='+id+']')
-  if(b?.getAttribute('aria-disabled')==='true'){if(b.classList.contains('short'))this.toast('Not enough money.',1300);return}
+  if(b?.getAttribute('aria-disabled')==='true'){if(b.classList.contains('short'))this.toast(NADES.includes(id)&&!b.classList.contains('poor')?'You can carry four grenades.':'Not enough money.',1300);return}
   this.send({type:'buy',item:id});this.sound('reload',.6,1.35)
  }
  // Shows the weapon or gear under the pointer beside the buy menu.
@@ -106,13 +106,14 @@ export class Loadout{
    for(const id of Object.keys(EXTRAS))if(GUNS[id]){const z=$('buy-'+id);z.querySelector('canvas,.flat')?.remove();z.querySelector('em').after(this.inventory.picture(id,this.skin(id)))}
    this.seen='';this.look(set.rifle.find(id=>GUNS[id].price<=me.cash)||set.pistol[0])
   }
-  this.carry(me)
-  const state=(b,owned,price)=>{const off=!!owned||price>me.cash;b.setAttribute('aria-disabled',off);b.classList.toggle('owned',!!owned);b.classList.toggle('short',!owned&&price>me.cash)}
+  this.carry(me);let nth=0
+  for(const [id,g] of Object.entries(EXTRAS)){const b=$('buy-'+id);b.hidden=g.team!==undefined&&g.team!==me.team;if(!b.hidden)b.querySelector('em').textContent=++nth}
+  const state=(b,owned,price)=>{const off=!!owned||price>me.cash;b.setAttribute('aria-disabled',off);b.classList.toggle('owned',!!owned);b.classList.toggle('short',!owned&&price>me.cash);b.classList.toggle('poor',!owned&&price>me.cash)}
   for(const b of $('buyGuns').querySelectorAll('.buy')){const g=GUNS[b.dataset.gun];state(b,me.bag[g.slot]?.id===g.id,g.price)}
   const vest=me.armor===100
   $('buy-helmet').querySelector('.price').textContent=money(EXTRAS.helmet.price-(vest?EXTRAS.armor.price:0))
-  state($('buy-armor'),vest,EXTRAS.armor.price);state($('buy-helmet'),me.helmet,EXTRAS.helmet.price-(vest?EXTRAS.armor.price:0));state($('buy-zeus'),!!me.bag[4],EXTRAS.zeus.price);
-  for(const id of NADES){const b=$('buy-'+id),n=me.nades[id];state(b,n>=GUNS[id].max,EXTRAS[id].price);if(GUNS[id].max>1){let c=b.querySelector('.count');if(!c){c=document.createElement('span');c.className='count';b.append(c)}c.textContent=n&&n<GUNS[id].max?n+' / '+GUNS[id].max:''}}
+  state($('buy-armor'),vest,EXTRAS.armor.price);state($('buy-helmet'),me.helmet,EXTRAS.helmet.price-(vest?EXTRAS.armor.price:0));state($('buy-zeus'),!!me.bag[4],EXTRAS.zeus.price);state($('buy-kit'),me.kit,EXTRAS.kit.price)
+  for(const id of NADES){const b=$('buy-'+id),n=me.nades[id];state(b,n>=GUNS[id].max,EXTRAS[id].price);if(n<GUNS[id].max&&carried(me)>=FULL){b.setAttribute('aria-disabled',true);b.classList.add('short')};if(GUNS[id].max>1){let c=b.querySelector('.count');if(!c){c=document.createElement('span');c.className='count';b.append(c)}c.textContent=n&&n<GUNS[id].max?n+' / '+GUNS[id].max:''}}
   for(const b of $('shop').querySelectorAll('.buy')){
    const on=!!me.back?.includes(b.dataset.gun||b.id.slice(4));let u=b.querySelector('.undo');if(!u&&!on)continue
    if(!u){u=document.createElement('span');u.className='undo';u.title='Refund';u.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>';b.append(u)}
@@ -122,12 +123,12 @@ export class Loadout{
  }
  // What you are carrying, along the bottom.
  carry(me){
-  const has=[me.bag[1],me.bag[2],me.bag[4]].filter(Boolean).map(w=>w.id),key=has+'|'+(me.armor>0)+me.helmet+Object.values(me.nades);if(this.held===key)return
-  this.held=key;$('carry').innerHTML='<small>Carrying</small>'+[...has.map(id=>GUNS[id].name),me.armor>0?me.helmet?'Vest and helmet':'Vest':'',...NADES.map(id=>me.nades[id]?EXTRAS[id].name+(me.nades[id]>1?' x'+me.nades[id]:''):'')].filter(Boolean).map(n=>'<span>'+n+'</span>').join('')
+  const has=[me.bag[1],me.bag[2],me.bag[4]].filter(Boolean).map(w=>w.id),key=has+'|'+(me.armor>0)+me.helmet+me.kit+Object.values(me.nades);if(this.held===key)return
+  this.held=key;$('carry').innerHTML='<small>Carrying</small>'+[...has.map(id=>GUNS[id].name),me.armor>0?me.helmet?'Vest and helmet':'Vest':'',me.kit?'Defuse kit':'',...NADES.map(id=>me.nades[id]?EXTRAS[id].name+(me.nades[id]>1?' x'+me.nades[id]:''):'')].filter(Boolean).map(n=>'<span>'+n+'</span>').join('')
  }
  key(n){
   if(this.column===undefined||this.column===null){if(n>=1&&n<=4)this.column=n-1;return}
-  const box=this.column?$('buyGuns').children[this.column-1]:$('buyGear'),b=box?.querySelectorAll('.buy')[n-1]
+  const box=this.column?$('buyGuns').children[this.column-1]:$('buyGear'),b=box?.querySelectorAll('.buy:not([hidden])')[n-1]
   if(b){this.look(b.dataset.gun||b.id.slice(4));b.click()}
   this.column=null
  }
