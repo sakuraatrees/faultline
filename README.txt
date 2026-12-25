@@ -282,6 +282,12 @@ spotifySecret   app needs Spotify Premium.
 Leave the ones you don't use empty. Changes work without a restart. The keys
 stay on the host, so don't share music.json with anyone.
 
+WATCH TRAILER
+Click Watch trailer beside Menu settings in the main lobby. The one-minute
+video streams from the host when you open it. Use the player controls to
+pause, seek or go fullscreen. Close it with the X or Esc to return to the
+lobby and resume menu music.
+
 MENU SETTINGS
 The button at the bottom left of the main menu changes how the menu looks:
 Raider or Warden, what they hold, the map behind them, how blurred it is,

@@ -1,6 +1,8 @@
 import http from 'node:http'
 import {networkInterfaces} from 'node:os'
 import {readFile,readdir,stat} from 'node:fs/promises'
+import {createReadStream} from 'node:fs'
+import {pipeline} from 'node:stream'
 import {fileURLToPath} from 'node:url'
 import {extname,join} from 'node:path'
 import {performance} from 'node:perf_hooks'
@@ -20,7 +22,7 @@ const files=new Set(await readdir(root))
 const port=Number(process.env.PORT||8787)
 const vpn=Object.entries(networkInterfaces()).find(([name])=>/radmin/i.test(name))?.[1]?.find(a=>a.family==='IPv4'&&!a.internal)?.address
 const local='127.0.0.1'
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png','.avif':'image/avif','.bin':'application/octet-stream','.jpg':'image/jpeg','.woff2':'font/woff2','.wav':'audio/wav','.mp3':'audio/mpeg','.ogg':'audio/ogg','.svg':'image/svg+xml'}
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png','.avif':'image/avif','.bin':'application/octet-stream','.jpg':'image/jpeg','.woff2':'font/woff2','.wav':'audio/wav','.mp3':'audio/mpeg','.ogg':'audio/ogg','.mp4':'video/mp4','.svg':'image/svg+xml'}
 const data=process.env.DATA_DIR||fileURLToPath(new URL('data/',import.meta.url))
 const rooms={duel:new Match('duel'),bots:new Match('bots'),squad:new Match('squad')}
 const lockers=new Lockers(join(data,'lockers.json')),solo=new Set(),SOLO=16
@@ -215,6 +217,22 @@ async function upload(req,res){
   if(share&&got.id)shelf();reply(200,got)
  }catch(e){console.error('Could not take a map. '+e.message);fail(500,'The host could not save this map.')}
 }
+// Stream only the requested part when a viewer seeks in the trailer.
+function video(req,res,at,size,head){
+ head['Accept-Ranges']='bytes'
+ const range=req.method==='GET'&&(!req.headers['if-range']||req.headers['if-range']===head.ETag)
+  &&/^bytes=(\d*)-(\d*)$/.exec(req.headers.range||'')
+ let start=0,end=size-1,status=200
+ if(range&&(range[1]||range[2])){
+  start=range[1]?Number(range[1]):Math.max(0,size-Number(range[2]))
+  if(range[1]&&range[2])end=Math.min(end,Number(range[2]))
+  if(start>end){res.writeHead(416,{...head,'Content-Range':'bytes */'+size});res.end();return}
+  head['Content-Range']='bytes '+start+'-'+end+'/'+size;status=206
+ }
+ res.writeHead(status,{...head,'Content-Length':end-start+1})
+ if(req.method==='HEAD')res.end()
+ else pipeline(createReadStream(at,{start,end}),res,()=>{}) // A seek can cancel the previous stream.
+}
 function listen(ip){
  let app=http.createServer(async(req,res)=>{
   if(req.method==='POST'&&req.url==='/maps')return upload(req,res)
@@ -227,7 +245,10 @@ function listen(ip){
   if(!files.has(file)||!mime[extname(file)]){res.writeHead(404);res.end();return}
   try{
    const at=join(root,file),{mtimeMs,size}=await stat(at),tag='"'+size.toString(36)+'-'+Math.round(mtimeMs).toString(36)+'"',head={'Content-Type':mime[extname(file)],'Cache-Control':'no-cache',ETag:tag,Vary:'Accept-Encoding'}
+   // The browser can cancel a seek while stat is pending.
+   if(res.destroyed)return
    if(req.headers['if-none-match']===tag){res.writeHead(304,head);res.end();return}
+   if(head['Content-Type']==='video/mp4')return video(req,res,at,size,head)
    let bytes=await readFile(at)
    if(/\.(m?js|css|html|svg)$/.test(file)&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){
     let z=packed.get(file);if(z?.tag!==tag)packed.set(file,z={tag,bytes:gzipSync(bytes)})
@@ -235,7 +256,10 @@ function listen(ip){
    }
    res.writeHead(200,{...head,'Content-Length':bytes.length})
    res.end(req.method==='HEAD'?undefined:bytes)
-  }catch{res.writeHead(404);res.end()}
+  }catch{
+   if(res.headersSent||res.destroyed)res.destroy()
+   else{res.writeHead(404);res.end()}
+  }
  })
  app.on('upgrade',(req,socket,head)=>{
   if(req.url!=='/play'||!valid(req)||req.headers.origin!=='http://'+req.headers.host||sockets.clients.size>=48)return socket.destroy()

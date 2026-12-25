@@ -66,11 +66,12 @@ const HEADSHOT=.24
 const store=()=>save('settings',JSON.stringify(prefs))
 // Menu music. It plays only on the menu, rests a second after each run, and fades out when you join.
 // Browsers hold sound back until the first click or key.
+const trailer=$('trailer'),film=$('film')
 const music=new Audio('sedated.mp3');music.preload='auto'
 let rest=0,fade=0,begun=false
 const loud=()=>(prefs.music/100)**1.5
 function play(){
- if(myId!=null||joining||prefs.musicOff||!prefs.music||rest)return
+ if(trailer.open||myId!=null||joining||prefs.musicOff||!prefs.music||rest)return
  // A song picked in the music panel plays instead of the usual track.
  if(tunes.heard){clearInterval(fade);fade=0;music.pause();tunes.start();return}
  clearInterval(fade);fade=0;music.volume=loud()
@@ -86,9 +87,23 @@ function speaker(){
  $('musicVolume').value=off?0:prefs.music;$('musicVolume').style.setProperty('--v',(off?0:prefs.music)+'%');$('musicLevel').textContent=(off?0:prefs.music)+'%'
 }
 speaker()
-const tunes=new Tunes({send,toast,volume:()=>prefs.music,save(song,recent){prefs.song=song;prefs.recent=recent;store()},playing(){begun=true;if(myId!=null||joining)tunes.stop()},
+const tunes=new Tunes({send,toast,volume:()=>prefs.music,save(song,recent){prefs.song=song;prefs.recent=recent;store()},playing(){begun=true;if(trailer.open)tunes.pause();else if(myId!=null||joining)tunes.stop()},
  restart(){clearTimeout(rest);rest=0;if(tunes.song&&(prefs.musicOff||!prefs.music)){prefs.musicOff=false;prefs.music||=35;speaker();store()}play()},wake:()=>play()},prefs.song,prefs.recent)
 const quiet=()=>{music.pause();tunes.pause()}
+// Only fetch the movie on demand. Closing it also stops any outstanding download.
+$('watchTrailer').onclick=()=>{
+ trailer.showModal();quiet()
+ $('filmError').hidden=true
+ film.src='faultline-trailer.mp4'
+ film.play().catch(()=>{}) // Native controls remain available if autoplay is blocked.
+}
+film.onerror=()=>{if(trailer.open)$('filmError').hidden=false}
+$('closeTrailer').onclick=()=>trailer.close()
+trailer.onclick=e=>{if(e.target===trailer)trailer.close()}
+trailer.onclose=()=>{
+ if(trailer.open)return
+ film.pause();film.removeAttribute('src');film.load();play()
+}
 $('mute').onclick=()=>{
  // The first click only wakes the music if the browser was still holding it back.
  if(!begun&&!prefs.musicOff&&prefs.music){play();return}
@@ -100,7 +115,7 @@ $('musicVolume').oninput=e=>{
  if(prefs.musicOff)quiet();else{music.volume=loud();tunes.level(prefs.music);if(was||!tunes.heard)play()}
 }
 $('musicVolume').onpointerdown=()=>{document.querySelector('.fader').classList.add('held');addEventListener('pointerup',()=>document.querySelector('.fader').classList.remove('held'),{once:true})}
-for(const k of ['pointerdown','keydown'])addEventListener(k,e=>{if(!begun&&!e.target.closest?.('#volume,#tunes'))play()})
+for(const k of ['pointerdown','keydown'])addEventListener(k,e=>{if(!begun&&!e.target.closest?.('#volume,#tunes,#watchTrailer'))play()})
 $('full').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('Use F11 to toggle fullscreen.'))}
 for(const k of ['pointerdown','keydown'])document.addEventListener(k,()=>mixer.start())
 addEventListener('focus',()=>mixer.focus(true));addEventListener('blur',()=>mixer.focus(false))
@@ -149,7 +164,7 @@ function links(){
  const d=inventory.data;if(!d)return
  const gun=showpiece(d.equipped,prefs),skin=SKINS[d.equipped[gun]],key=gun+skin?.id
  if(links.key!==key){links.key=key;$('gunCard').querySelector('.shot').replaceChildren(inventory.picture(gun,skin?.id||''));$('gunCard').querySelector('b').textContent=skin?.name||GUNS[gun].name;$('gunCard').querySelector('em').textContent=skin?GUNS[gun].name:'Default finish'}
- if(inventory.studio){if(!hall){hall=new Hall($('agent'),inventory.studio,()=>!$('menu').hidden&&!$('home').hidden&&$('overlay').hidden&&$('drop').hidden);hall.dress(!!festive()&&prefs.lobbyXmas)}}else $('menu').classList.add('plain')
+ if(inventory.studio){if(!hall){hall=new Hall($('agent'),inventory.studio,()=>!trailer.open&&!$('menu').hidden&&!$('home').hidden&&$('overlay').hidden&&$('drop').hidden);hall.dress(!!festive()&&prefs.lobbyXmas)}}else $('menu').classList.add('plain')
  const pick=['raider','warden'].indexOf(prefs.lobbyTeam),team=pick<0?GUNS[gun].team??side:pick,gloves=SKINS[d.equipped.hands]?d.equipped.hands:'',look=team+key+gloves;if(hall&&links.look!==look){links.look=look;hall.show({team,gun,skin:skin?.id||'',gloves})}
  const n=Object.values(d.cases).reduce((a,b)=>a+b,0);$('caseCard').querySelector('b').textContent=n?n+' to open':'Free case';$('caseCard').querySelector('em').textContent=n?'Earned in matches':'Open as many as you like'
  const xmas=festive()&&d.cases.holiday||0;$('caseCard').querySelector('small').textContent=xmas?'Merry Christmas!':'Cases';if(xmas){$('caseCard').querySelector('b').textContent=xmas+' Holiday Case'+(xmas>1?'s':'');$('caseCard').querySelector('em').textContent=n>xmas?'And '+(n-xmas)+' more to open':'Win rounds on Winterfest for more'}

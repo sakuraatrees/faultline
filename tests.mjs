@@ -788,6 +788,31 @@ test('Bunny hopping is louder than running, and footsteps fade out across the ma
  assert.ok(earshot({W:54,D:58})>earshot({W:27,D:29})*1.9,'bigger maps carry sound further')
 })
 
+test('The lobby trailer streams as MP4 and supports seeking',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'trailer-')),port=18798,url='http://127.0.0.1:'+port+'/faultline-trailer.mp4'
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:port,DATA_DIR:dir}})
+ try{
+  await new Promise((resolve,reject)=>{child.stdout.on('data',b=>{if(/Play here/.test(b))resolve()});child.once('exit',reject)})
+  const size=statSync('public/faultline-trailer.mp4').size,head=await fetch(url,{method:'HEAD'})
+  assert.equal(head.status,200);assert.equal(head.headers.get('content-type'),'video/mp4')
+  assert.equal(head.headers.get('accept-ranges'),'bytes');assert.equal(+head.headers.get('content-length'),size)
+  const part=range=>fetch(url,{headers:{Range:'bytes='+range}})
+  const first=await part('4-7')
+  assert.equal(first.status,206);assert.equal(first.headers.get('content-range'),'bytes 4-7/'+size)
+  assert.equal(await first.text(),'ftyp')
+  for(const range of ['-12',size-12+'-']){
+   const tail=await part(range)
+   assert.equal(tail.status,206);assert.equal((await tail.arrayBuffer()).byteLength,12)
+  }
+  const past=await part(size+'-')
+  assert.equal(past.status,416);assert.equal(past.headers.get('content-range'),'bytes */'+size)
+  // Closing the player during a seek must leave the host available.
+  const stream=await part('0-')
+  await stream.body.cancel()
+  assert.equal((await part('4-7')).status,206)
+ }finally{child.kill();await new Promise(r=>setTimeout(r,150));rmSync(dir,{recursive:true,force:true})}
+})
+
 test('Removing a shared map never takes the host down, even with a room still set to it',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'host-')),port=8791,at='http://localhost:'+port,child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:port,DATA_DIR:dir},stdio:['ignore','pipe','pipe']}),nap=t=>new Promise(r=>setTimeout(r,t))
  try{
