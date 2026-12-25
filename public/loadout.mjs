@@ -17,7 +17,7 @@ export class Loadout{
   for(const [id,g] of Object.entries(EXTRAS)){
    const b=document.createElement('button');b.id='buy-'+id;b.className='buy gear'
    b.innerHTML='<em></em>'+(GUNS[id]?'':symbol(id))+'<label>'+g.name+'</label><span class="price">'+money(g.price)+'</span>'
-   b.onmouseenter=b.onfocus=()=>this.look(id);b.onclick=e=>this.press(b,id,e);$('buyGear').append(b)
+   b.onmouseenter=b.onfocus=()=>this.look(id);b.onclick=e=>this.press(b,id,e);$(NADES.includes(id)?'buyNades':'buyGear').append(b)
   }
  }
  get open(){return !$('armory').hidden}
@@ -87,7 +87,7 @@ export class Loadout{
   find('.bars').innerHTML=extra?'<p>'+GEAR[id]+'</p>':bars(g)
   find('dl').innerHTML=extra?'':[['Magazine',g.ammo+' / '+g.res],['Reload',g.shells?g.reload.toFixed(1)+'s a shell':g.reload.toFixed(1)+'s'],['Kill reward','$'+g.award]].map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>').join('')
  }
- // Buy menu. Number keys pick a column, then a slot.
+ // Buy menu. Number keys pick a column, then a slot: equipment, three columns of guns, grenades.
  shop(me,left){
   $('shop').classList.toggle('ct',me.team===1);$('shopSide').textContent=teams[me.team];$('shopTime').textContent=left===Infinity?'∞':Math.ceil(left);$('shopFuse').style.transform='scaleX('+Math.max(0,Math.min(1,left/12)).toFixed(3)+')'
   $('funds').textContent='$'+me.cash
@@ -106,8 +106,8 @@ export class Loadout{
    for(const id of Object.keys(EXTRAS))if(GUNS[id]){const z=$('buy-'+id);z.querySelector('canvas,.flat')?.remove();z.querySelector('em').after(this.inventory.picture(id,this.skin(id)))}
    this.seen='';this.look(set.rifle.find(id=>GUNS[id].price<=me.cash)||set.pistol[0])
   }
-  this.carry(me);let nth=0
-  for(const [id,g] of Object.entries(EXTRAS)){const b=$('buy-'+id);b.hidden=g.team!==undefined&&g.team!==me.team;if(!b.hidden)b.querySelector('em').textContent=++nth}
+  this.carry(me);const nth=[0,0]
+  for(const [id,g] of Object.entries(EXTRAS)){const b=$('buy-'+id);b.hidden=g.team!==undefined&&g.team!==me.team;if(!b.hidden)b.querySelector('em').textContent=++nth[+NADES.includes(id)]}
   const state=(b,owned,price)=>{const off=!!owned||price>me.cash;b.setAttribute('aria-disabled',off);b.classList.toggle('owned',!!owned);b.classList.toggle('short',!owned&&price>me.cash);b.classList.toggle('poor',!owned&&price>me.cash)}
   for(const b of $('buyGuns').querySelectorAll('.buy')){const g=GUNS[b.dataset.gun];state(b,me.bag[g.slot]?.id===g.id,g.price)}
   const vest=me.armor===100
@@ -119,7 +119,7 @@ export class Loadout{
    if(!u){u=document.createElement('span');u.className='undo';u.title='Refund';u.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>';b.append(u)}
    u.hidden=!on;b.classList.toggle('back',on)
   }
-  $('buyGuns').querySelectorAll('.column').forEach((c,i)=>c.classList.toggle('chosen',this.column===i+1));$('buyGear').classList.toggle('chosen',this.column===0)
+  $('buyGuns').querySelectorAll('.column').forEach((c,i)=>c.classList.toggle('chosen',this.column===i+1));$('buyGear').classList.toggle('chosen',this.column===0);$('buyNades').classList.toggle('chosen',this.column===4)
  }
  // What you are carrying, along the bottom.
  carry(me){
@@ -127,8 +127,8 @@ export class Loadout{
   this.held=key;$('carry').innerHTML='<small>Carrying</small>'+[...has.map(id=>GUNS[id].name),me.armor>0?me.helmet?'Vest and helmet':'Vest':'',me.kit?'Defuse kit':'',...NADES.map(id=>me.nades[id]?EXTRAS[id].name+(me.nades[id]>1?' x'+me.nades[id]:''):'')].filter(Boolean).map(n=>'<span>'+n+'</span>').join('')
  }
  key(n){
-  if(this.column===undefined||this.column===null){if(n>=1&&n<=4)this.column=n-1;return}
-  const box=this.column?$('buyGuns').children[this.column-1]:$('buyGear'),b=box?.querySelectorAll('.buy:not([hidden])')[n-1]
+  if(this.column===undefined||this.column===null){if(n>=1&&n<=5)this.column=n-1;return}
+  const box=this.column===4?$('buyNades'):this.column?$('buyGuns').children[this.column-1]:$('buyGear'),b=box?.querySelectorAll('.buy:not([hidden])')[n-1]
   if(b){this.look(b.dataset.gun||b.id.slice(4));b.click()}
   this.column=null
  }

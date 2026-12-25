@@ -14,7 +14,7 @@ RADMIN VPN
 1. Connect all players to the same Radmin VPN network before hosting.
 2. On one PC, open Play.cmd and leave the server running.
 3. Choose a mode and use Invite to copy its link. Share it with your group.
-4. Friends open the link in their browsers and click Join Match or Deploy.
+4. Friends open the link in their browsers and click Go or Join Match.
    They don't need the game folder or Node.js. Only the host runs Play.cmd.
 5. To stop hosting, run Stop Host.cmd in this folder or press Ctrl+C in
    the server console. Closing a game tab leaves the server running.
@@ -38,7 +38,7 @@ Practice    A map to yourself, with endless money, ammo and grenades and no
             rounds. You come back after dying. Bots are optional.
 
 PRACTICE
-Choose Off under Bots before you deploy to start alone. In the match, press
+Choose Off under Bots before you click Go to start alone. In the match, press
 N to add or remove bots. Press Esc for the other switches: whether bots
 shoot, whether you take damage, endless ammo, and the grenade path. While
 you hold a grenade's pin, dots show its flight and a ring shows where it
@@ -60,7 +60,7 @@ The game has the full CS2 weapon list: 10 pistols, 7 submachine guns,
 Zeus. Some weapons belong to one side, such as the AK-47 for Raiders and
 the M4A4 for Wardens.
 
-Open Armory to choose what is in your buy menu. Each side has five
+Open Loadout to choose what is in your buy menu. Each side has five
 pistols, five mid-tier weapons and five rifles. Click one to change its
 skin or swap it for another weapon. Drag them to change their order, which
 the buy menu follows. The first pistol is the one you start with. Loadouts
@@ -94,10 +94,10 @@ defuse kit. A gun you drop can't be refunded.
 
 KNIVES, GLOVES AND INSPECTING
 Everyone owns a Classic Knife, a Karambit, a Butterfly Knife and the
-Legendary Karambit Astral. Click your knife in the Armory to change it. Knives you
+Legendary Karambit Astral. Click your knife in Loadout to change it. Knives you
 unbox appear there too.
 Everyone also owns the Legendary Astral Gloves. More gloves drop from
-cases. Click your gloves in the Armory to change them. Everyone sees them.
+cases. Click your gloves in Loadout to change them. Everyone sees them.
 Press H or 9 to put everything away and hold nothing.
 Press F to inspect what you are holding. Common skins get a simple look,
 and rarer ones get more. With empty hands you inspect your gloves: you take
@@ -258,7 +258,7 @@ Video           Quality presets, or resolution, shadows, texture filtering,
                 effects, anti-aliasing, frame rate limit and brightness.
 Crosshair       The same editor as the Crosshair page.
 Everything is saved in your browser.
-The Field Guide contains a map and key bindings. The buy menu shows weapon stats.
+The Guide contains a map and key bindings. The buy menu shows weapon stats.
 
 TECHNICAL NOTES
 Run node --test tests.mjs in this folder for the local gameplay checks.

@@ -8,40 +8,44 @@
 </head>
 <body>
 <canvas id="view"></canvas><canvas id="hud"></canvas>
-<section id="menu">
- <div class="art"></div><div class="shade"></div><div id="embers"></div>
+<section id="menu" data-page="home">
+ <div class="art"></div><div class="shade"></div>
  <header>
-  <img class="logo" src="mark.svg" alt="Faultline">
-  <nav><button data-tab="play" class="active">Play</button><button data-tab="locker">Inventory<b id="caseBadge" hidden></b></button><button data-tab="armory">Armory</button><button data-tab="aim">Crosshair</button><button data-tab="guide">Field guide</button><button data-tab="dev" id="devTab" hidden>Dev</button></nav>
-  <div class="push"></div><span class="ping"><i data-i="signal"></i><span id="ping">—</span></span>
-  <div class="tools"><div id="volume"><button class="icon" id="mute" aria-label="Mute music"><i data-i="audio"></i></button><div class="fader"><output id="musicLevel"></output><input id="musicVolume" type="range" min="0" max="100" step="1" aria-label="Music volume" aria-orientation="vertical"></div></div>
+  <nav><button data-tab="home" class="home active" title="Home" aria-label="Home"><img class="logo" src="mark.svg" alt=""><span>Faultline</span></button><div class="push"></div><button data-tab="locker">Inventory<b id="caseBadge" hidden></b></button><button data-tab="armory">Loadout</button><button data-tab="play" class="big">Play</button><button data-tab="aim">Crosshair</button><button data-tab="guide">Guide</button><button data-tab="dev" id="devTab" hidden>Dev</button><div class="push"></div></nav>
+  <div class="tools"><span class="ping"><i data-i="signal"></i><span id="ping">—</span></span><div id="volume"><button class="icon" id="mute" aria-label="Mute music"><i data-i="audio"></i></button><div class="fader"><output id="musicLevel"></output><input id="musicVolume" type="range" min="0" max="100" step="1" aria-label="Music volume" aria-orientation="vertical"></div></div>
   <button class="icon" id="tunesOpen" title="Menu music" aria-label="Menu music" aria-expanded="false" aria-controls="tunes"><i data-i="tunes"></i></button>
   <button class="icon" id="full" title="Fullscreen" aria-label="Fullscreen"><i data-i="full"></i></button>
   <button class="icon" id="settings" title="Settings" aria-label="Settings"><i data-i="gear"></i></button></div>
  </header>
- <main id="play">
-  <section class="deck">
-   <h1>FAULTLINE</h1>
-   <div id="modes" role="group" aria-label="Game mode">
-    <button data-mode="duel"><i data-i="duel"></i><span>1v1<small>Two humans. No bots.</small></span><em></em></button>
-    <button data-mode="squad"><i data-i="squad"></i><span>5v5<small>Humans only, five a side.</small></span><em></em></button>
-    <button data-mode="bots"><i data-i="bot"></i><span>Bot match<small>Bots fill the empty seats.</small></span><em></em></button>
-    <button data-mode="practice"><i data-i="target"></i><span>Practice<small>A map to yourself. Bots optional.</small></span><em></em></button>
-   </div>
-   <div class="bar"><span class="label">Map</span><span id="mapNote"></span></div>
-   <div id="maps" role="group" aria-label="Map"></div>
-   <div class="row">
-    <label class="name"><span class="label">Callsign</span><span class="field"><input id="name" spellcheck="false" maxlength="16" autocomplete="off" placeholder="Operator" aria-label="Callsign"><i data-i="pen"></i></span></label>
-    <div class="pick"><span class="label">Team</span><select id="team" aria-label="Team" hidden></select><div class="segments" data-for="team" role="group" aria-label="Team"></div></div>
-    <div class="pick" id="difficulty" hidden><span class="label">Bots</span><select id="level" aria-label="Bot difficulty" hidden></select><div class="segments" data-for="level" role="group" aria-label="Bot difficulty"></div></div>
-   </div>
-   <div class="actions"><button class="cta" id="deploy" disabled><span>Deploy</span><small id="seats"></small><i data-i="arrows"></i></button><button id="invite" class="outline"><i data-i="invite"></i>Invite</button></div>
-  </section>
-  <aside class="links">
-   <button id="gunCard"><span class="shot"></span><span><small>Equipped</small><b></b><em></em></span><i data-i="arrows"></i></button>
-   <button id="caseCard"><span><small>Cases</small><b></b><em></em></span><i data-i="arrows"></i></button>
-  </aside>
+ <main id="home">
+  <div class="links">
+   <button id="gunCard"><small>Equipped</small><span class="shot"></span><b></b><em></em></button>
+   <button id="caseCard"><small>Cases</small><b></b><em></em></button>
+   <button id="mapCard"><img alt="" draggable="false"><small>Next match</small><b></b><em></em></button>
+  </div>
+  <div class="agent"><canvas id="agent"></canvas></div>
  </main>
+ <main id="play" hidden>
+  <div id="modes" role="group" aria-label="Game mode">
+   <button data-mode="duel"><i data-i="duel"></i><span>1v1<small>Two humans. No bots.</small></span><em></em></button>
+   <button data-mode="squad"><i data-i="squad"></i><span>5v5<small>Humans only, five a side.</small></span><em></em></button>
+   <button data-mode="bots"><i data-i="bot"></i><span>Bot match<small>Bots fill the empty seats.</small></span><em></em></button>
+   <button data-mode="practice"><i data-i="target"></i><span>Practice<small>A map to yourself. Bots optional.</small></span><em></em></button>
+  </div>
+  <div id="maps" role="group" aria-label="Map"></div>
+  <div class="go">
+   <div class="pick"><span class="label">Team</span><select id="team" aria-label="Team" hidden></select><div class="segments" data-for="team" role="group" aria-label="Team"></div></div>
+   <div class="pick" id="difficulty" hidden><span class="label">Bots</span><select id="level" aria-label="Bot difficulty" hidden></select><div class="segments" data-for="level" role="group" aria-label="Bot difficulty"></div></div>
+   <div class="goNote"><span id="mapNote"></span><small id="seats"></small></div>
+   <button id="invite" class="outline"><i data-i="invite"></i>Invite</button><button class="cta" id="deploy" disabled><span>Go</span></button>
+  </div>
+ </main>
+ <aside id="side" aria-label="You and the host">
+  <label class="me"><i data-i="user"></i><span><small>Your name</small><input id="name" spellcheck="false" maxlength="16" autocomplete="off" placeholder="Operator" aria-label="Your name"></span><i data-i="pen"></i></label>
+  <h3>Matches</h3><div id="rooms"></div>
+  <div class="push"></div>
+  <div class="host"><span class="network"><em id="dot"></em><span id="status">Connecting</span></span><button id="address" title="Copy match link"><span id="ip"></span><i data-i="copy"></i></button></div>
+ </aside>
  <section class="page" id="aim" hidden>
   <div class="kicker"><b></b>Crosshair</div>
   <div id="crossHome"><div id="crossBox">
@@ -75,7 +79,7 @@
     <p><strong class="blue">WARDENS</strong> Defend both sites for 100 seconds or eliminate the Raiders. After a plant, hold <b data-key="use">E</b> next to the charge for 10 seconds to defuse, or 5 with a kit.</p>
     <p>Win five rounds to take the match. Survive to keep your gear. The first 12 seconds of each round are for buying equipment. Everyone starts with $800. Wins pay $3250 or more, and losses pay more each time in a row, so sometimes it is worth saving. Time of day and weather change with every match. Set up your aim on the Crosshair page.</p>
     <p>Every round you play earns a Relay Case. Finishing a match earns a Monarch Case, or two if you win. Field Cases are free. Cases hold weapon skins, knives and gloves. They only change how things look.</p>
-    <p>Pick the weapons in your buy menu on the Armory page. In the buy menu, press a column number, then a slot number. The back arrow on an item refunds it until you reopen the menu. Press <b data-key="drop">G</b> in the buy phase to drop your weapon for a teammate. Walk over a weapon to pick it up, or press <b data-key="use">E</b> to swap. The fallen leave theirs behind. Everyone sees the original finish until you lose or replace the gun, even next round. The skin stays in its owner’s inventory. You run fastest with your knife out. Knives kill in one stab from behind.</p>
+    <p>Pick the weapons in your buy menu on the Loadout page. In the buy menu, press a column number, then a slot number. The back arrow on an item refunds it until you reopen the menu. Press <b data-key="drop">G</b> in the buy phase to drop your weapon for a teammate. Walk over a weapon to pick it up, or press <b data-key="use">E</b> to swap. The fallen leave theirs behind. Everyone sees the original finish until you lose or replace the gun, even next round. The skin stays in its owner’s inventory. You run fastest with your knife out. Knives kill in one stab from behind.</p>
     <p>Press <b data-key="slot5">5</b> to take out a grenade and again for the next one. Hold <b data-key="fire">Mouse 1</b> to pull the pin and let go to throw, or use <b data-key="aim">Mouse 2</b> for a short underhand toss. Hold both for a medium throw. Look away from flashbangs. Smoke fills rooms, but bullets and HE grenades open it. Fire keeps people out, and smoke puts it out.</p>
     <p>Shots climb above the crosshair as you fire, so pull down. Crates, vans and thin wall edges don't stop bullets, they only weaken them. Being hit slows you.</p>
     <p>Tap the opposite key to stop at once: shots are accurate only when you are nearly still. In the air, hold <b data-key="left">A</b> or <b data-key="right">D</b> and turn the same way to curve. Running can be heard about a third of the way across the map, and hopping carries further. Walk or crouch to stay silent. Practice gives you a map alone, with endless money and grenades. Press <b data-key="bots">N</b> to add or remove bots, and Esc for the other switches. Hold a grenade's pin to see where it will land.</p>
@@ -86,7 +90,7 @@
    </div>
  </section>
  <section class="page" id="armory" hidden>
-  <div class="pageTop"><h2>ARMORY</h2><div id="sides" class="segments" role="group" aria-label="Side"><button data-side="0">Raiders</button><button data-side="1">Wardens</button></div><button class="quiet" id="resetLoadout">Reset side</button></div>
+  <div class="pageTop"><h2>LOADOUT</h2><div id="sides" class="segments" role="group" aria-label="Side"><button data-side="0">Raiders</button><button data-side="1">Wardens</button></div><button class="quiet" id="resetLoadout">Reset side</button></div>
   <div class="loadout"><div id="slots"></div>
    <aside id="chosen"><div class="shot"></div><b id="chosenName"></b><small id="chosenAbout"></small><h3>Skin</h3><div id="finishes" class="tiles"></div><h3 id="swapTitle">Swap for</h3><div id="stock" class="tiles"></div></aside>
   </div></section>
@@ -100,11 +104,6 @@
   <div id="tuneList"></div>
  </div>
 </section>
- <footer>
-  <span class="network"><em id="dot"></em><span id="status">Connecting</span></span>
-  <button id="address" title="Copy match link"><span id="ip"></span><i data-i="copy"></i></button>
-  <div class="push"></div><span class="slashes"></span>
- </footer>
 </section>
 <div id="cinema" hidden><i></i><i></i><b></b></div>
 <div id="overlay" hidden>
@@ -137,11 +136,11 @@
   <div class="kicker"><b></b>Crosshair</div><div id="crossPlay"></div><button class="cta wide" id="closeAim">Done</button>
  </section>
  <section class="shop" id="shop" hidden>
-  <div class="shopTop"><div><span class="side" id="shopSide"></span><h2 id="shopTitle">BUY MENU</h2></div><div id="shopTabs" class="segments" role="group" aria-label="Menu" hidden><button data-shop="buy">Buy</button><button data-shop="dev">Dev</button></div><div class="clock"><small>Time left</small><b id="shopTime"></b></div><div class="cash"><small>Balance</small><b id="funds"></b></div><span class="fuse"><i id="shopFuse"></i></span></div>
-  <div class="buyMenu"><div class="column" id="buyGear"><h3><kbd>1</kbd>Equipment</h3></div><div id="buyGuns"></div>
+  <div class="shopTop"><div class="cash"><b id="funds"></b></div><div class="shopName"><h2 id="shopTitle">BUY MENU</h2><span class="side" id="shopSide"></span></div><div id="shopTabs" class="segments" role="group" aria-label="Menu" hidden><button data-shop="buy">Buy</button><button data-shop="dev">Dev</button></div><div class="clock"><small>Time left</small><b id="shopTime"></b></div><span class="fuse"><i id="shopFuse"></i></span></div>
+  <div class="buyMenu"><div class="column" id="buyGear"><h3><kbd>1</kbd>Equipment</h3></div><div id="buyGuns"></div><div class="column" id="buyNades"><h3><kbd>5</kbd>Grenades</h3></div>
    <aside id="buyInfo"><canvas width="640" height="300"></canvas><small class="type"></small><b class="title"></b><div class="bars"></div><dl></dl></aside></div>
   <div id="devShop" hidden></div>
-  <div class="shopEnd"><div id="carry"></div><button class="cta" id="ready">Return to match<kbd data-key="shop"></kbd></button></div>
+  <div class="shopEnd"><div id="carry"></div><button class="outline" id="ready">Return to match<kbd data-key="shop"></kbd></button></div>
  </section>
 </div>
 <section id="drop" hidden>

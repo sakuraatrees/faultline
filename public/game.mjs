@@ -7,6 +7,7 @@ import {hint} from './controls.mjs'
 import {Hud} from './hud.mjs'
 import {MAPS} from './maps.mjs'
 import {Inventory} from './inventory.mjs'
+import {Hall} from './hall.mjs'
 import {Loadout} from './loadout.mjs'
 import {cues} from './viewmodel.mjs'
 import {Crosshair,CROSS,cleanCross} from './crosshair.mjs'
@@ -119,12 +120,17 @@ const settings=new Settings(prefs,{changed,sound:n=>ui(n),toast,cross:home=>aim.
 inventory.onupdate=m=>{loadout.update(m);links()}
 const tab=id=>document.querySelector('[data-tab='+id+']')
 tab('aim').addEventListener('click',()=>aim.show($('crossHome')))
-$('gunCard').onclick=()=>tab('armory').click();$('caseCard').onclick=()=>tab('locker').click()
-// Shortcuts beside the menu: your equipped skin and any cases waiting.
+$('gunCard').onclick=()=>tab('armory').click();$('caseCard').onclick=()=>tab('locker').click();$('mapCard').onclick=()=>tab('play').click()
+// A link to a mode opens straight on it.
+if(new URLSearchParams(location.search).has('mode'))tab('play').click()
+let hall=null;const side=Math.random()*2|0
+// The home page: your equipped skin and any cases waiting.
 function links(){
  const d=inventory.data;if(!d)return
  const gun=['ak47','m4a4','m4a1s','awp',...Object.keys(d.equipped)].filter(g=>SKINS[d.equipped[g]]).sort((a,b)=>SKINS[d.equipped[b]].tier-SKINS[d.equipped[a]].tier)[0]||'m4a4',skin=SKINS[d.equipped[gun]],key=gun+skin?.id
  if(links.key!==key){links.key=key;$('gunCard').querySelector('.shot').replaceChildren(inventory.picture(gun,skin?.id||''));$('gunCard').querySelector('b').textContent=skin?.name||GUNS[gun].name;$('gunCard').querySelector('em').textContent=skin?GUNS[gun].name:'Default finish'}
+ if(inventory.studio)hall??=new Hall($('agent'),inventory.studio,()=>!$('menu').hidden&&!$('home').hidden&&$('overlay').hidden&&$('drop').hidden);else $('menu').classList.add('plain')
+ const team=GUNS[gun].team??side,gloves=SKINS[d.equipped.hands]?d.equipped.hands:'',look=team+key+gloves;if(hall&&links.look!==look){links.look=look;hall.show({team,gun,skin:skin?.id||'',gloves})}
  const n=Object.values(d.cases).reduce((a,b)=>a+b,0);$('caseCard').querySelector('b').textContent=n?n+' to open':'Free case';$('caseCard').querySelector('em').textContent=n?'Earned in matches':'Open as many as you like'
 }
 // Buttons standing in for a drop-down, one per choice.
@@ -156,13 +162,20 @@ function rooms(){
  $('seats').textContent=alone?'Just you':count+' / '+max+' playing';$('invite').hidden=alone
  for(const b of document.querySelectorAll('[data-mode]')){const i=server?.rooms[b.dataset.mode],n=i?i.counts[0]+i.counts[1]:0;b.lastElementChild.textContent=n?n+' playing':''}
  $('deploy').disabled=!server||joining||count>=max
- $('deploy').querySelector('span').textContent=joining?'Joining':count>=max?'Full':count?'Join match':'Deploy'
+ $('deploy').querySelector('span').textContent=joining?'Joining':count>=max?'Full':count?'Join match':'Go'
  // Whoever opens an empty room picks its map.
  let shown=count?info.mix?'mix':info.map:mapPick
  for(let b of $('maps').children){
   b.disabled=count>0;b.classList.toggle('selected',b.dataset.map===shown);b.setAttribute('aria-pressed',b.dataset.map===shown)
  }
  $('mapNote').textContent=count?'In progress on '+MAPS[info.map].name+(info.mix?'. Next map after this match.':'. Set by the first player.'):shown==='mix'?alone?'A random map each time.':'Random start, then a new map after every match.':MAPS[shown].blurb+'.'
+ const next=shown==='mix'?'relay':shown,card=$('mapCard');$('menu').style.setProperty('--scene','url(map-'+next+'.jpg)');card.querySelector('img').src='map-'+next+'.jpg';card.querySelector('b').textContent=modes[mode];card.querySelector('em').textContent=shown==='mix'?'Rotation':MAPS[shown].name
+ // Every match on this host, and who is in it.
+ $('rooms').replaceChildren(...Object.entries(modes).map(([id,name])=>{
+  const i=server?.rooms[id],n=i?i.counts[0]+i.counts[1]:0,b=document.createElement('button');b.classList.toggle('on',n>0)
+  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(id==='practice'?'Just you':n?n+' / '+(id==='duel'?2:10)+' on '+MAPS[i.map].name:'Empty')+'</small></span>'
+  b.onclick=()=>{if(!joining){choose(id);tab('play').click();ui('tick')}};return b
+ }))
  $('team').disabled=false
  $('level').disabled=!!(bots&&count)
  if(bots&&count)$('level').value=info.difficulty

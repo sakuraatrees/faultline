@@ -61,7 +61,8 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `public/stages.mjs`: art, sky and lighting for each map. `public/kit.mjs`: mesh helpers, including `batch`.
 - `public/arsenal.mjs`: every weapon and knife model, with the `meta` that places hands and drives animation. `public/rig.mjs`: its drawing kit.
 - `public/guns.mjs`: weapon materials, skins on models, hands, and `Studio`, which renders weapons for the menus.
-- `public/loadout.mjs`: Armory loadout editor and the buy menu.
+- `public/loadout.mjs`: the Loadout page (tab id `armory`) and the buy menu.
+- `public/hall.mjs`: the player standing on the main menu. It shares the menus' `Studio` renderer and sleeps while nobody can see it.
 - `public/inventory.mjs`: inventory page, case reel, skin inspection, and the host's DEV page.
 - `public/crosshair.mjs`: crosshair settings, drawing (also used by the HUD), share codes and the Crosshair page. Saved in the browser as `prefs.cross`.
 - `public/hud.mjs`: 2D canvas HUD, scoreboard, kill feed. `public/ui.mjs`: icons, radar and guide page.
@@ -108,6 +109,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `weapon(id,model,low)` builds the full model for first person and menus, or a light one for other players. Geometry is indexed and carries a `surf` attribute (metalness, roughness, edge wear) read by the shader patch in `guns.mjs`.
 - Hands are measured to fit each weapon by `fit`, `grasp` and `support` in `guns.mjs`. `close` curls the fingers until they touch, and `reach` aims one digit. Don't place fingers by hand.
 - One hand mesh is built once and bent for every pose. Bending costs a few ms, so do it once per pose. `flexed` re-bends every frame and is only for short moves such as the butterfly knife. `drifting` is the cheap way for constant movement.
+- Knives rest in a palm-down hold (`HOLD` in `viewmodel.mjs`), with the free hand (`h.off`) open on the left. Inspects still use the upright hold, and `up` blends between them. A karambit rests reversed, and `regrip` turns it over.
 - The butterfly knife's flicks are in `balisong` in `viewmodel.mjs`. The loose handle must always fall behind the held one, never through the palm.
 - The DEV page is for the host PC only. `hosting` in `server.mjs` checks the connection's address. Never decide it from anything a browser sends.
 - A match's sky is `Match.air` (`{time,weather}`), sent as `r.air`. Stages say which time they were built for in `base`. Fog must stay fair, so don't thicken it much.
@@ -115,6 +117,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - In phase `event` nothing moves and nobody can join. `Match.ended` tells the server to send everyone to the menu. The scene follows `r.left`, so its beats in `finale.mjs` must fit `EVENT.time`. `Finale.stop` must undo everything it changed on the map.
 - `Playback` already smooths other players, so don't ease their positions again in `body.mjs` or `world.mjs`. It only adds delay.
 - `Trigger` is only for show. Ammo, spread and hits come from the server.
+- The menus follow CS2: grey see-through panels, white for what is selected, green for prices and Go. `data-page` on `#menu` is the open tab, and `--scene` is the picture behind it. Gold is only a small accent.
 - The DEV tools are one element, `#devBox`, moved between the DEV page and the buy menu by `Inventory.bench`.
 - `pack` in `stages.mjs` merges still scenery by material after a map is built. Anything animated must be returned as `moving`, or it will freeze.
 - The `mouse` action (L) frees or captures the mouse in a match. `loose` in `game.mjs` means the player let go on purpose, and `relock` takes it back. The click that recaptures must never fire.

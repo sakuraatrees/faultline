@@ -77,16 +77,11 @@ export function radar(c,players,me,r,map,guide=false){
 }
 export function initUI(){
  document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=icon(e.dataset.i))
- for(let i=0;i<35;i++){
-  let e=document.createElement('b')
-  e.style.cssText='top:'+Math.random()*110+'%;left:'+Math.random()*100+'%;width:'+(1+Math.random()*5)+'px;height:1px;animation-delay:-'+Math.random()*12+'s;animation-duration:'+(7+Math.random()*9)+'s'
-  $('embers').append(e)
- }
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   for(let t of document.querySelectorAll('nav button')){
    $(t.dataset.tab).hidden=t!==b;t.classList.toggle('active',t===b)
   }
-  $('menu').classList.toggle('other',b.dataset.tab!=='play')
+  $('menu').dataset.page=b.dataset.tab;$('side').hidden=!['home','play'].includes(b.dataset.tab)
  })
  for(const [,list] of ACTIONS.slice(0,4))for(const [id,label] of list)$('keys').insertAdjacentHTML('beforeend','<span><kbd data-key="'+id+'"></kbd>'+label+'</span>')
  $('keys').insertAdjacentHTML('beforeend','<span><kbd>Esc</kbd>Match menu</span>')
