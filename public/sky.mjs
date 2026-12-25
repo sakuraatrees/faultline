@@ -23,6 +23,12 @@ export const ground={wet:{value:0},snow:{value:0},burst:{value:0},shine:{value:h
 // How closed in each spot on a map is, seen from above: red is how much stands near it, green how tall that is.
 // Made from the collision boxes, so every map gets soft corners without extra lights.
 const shades={}
+// Frees the pictures and shapes made for a map that is no longer needed.
+export function scrap(st){
+ shades[st.id]?.dispose();delete shades[st.id];st.bounce?.dispose();st.root.removeFromParent()
+ // Anything still shared with another map is simply sent to the graphics card again when it is next drawn.
+ st.root.traverse(o=>{for(const m of [o.material].flat())if(m){if(m.map?.isCanvasTexture)m.map.dispose();m.dispose()}o.geometry?.dispose()});st.root.userData.lit?.sun.shadow.map?.dispose()
+}
 function shadeOf(id){
  if(shades[id])return shades[id]
  const n=256,at=v=>(v+32)/64*n,a=new Float32Array(n*n),b=new Float32Array(n*n)

@@ -5,7 +5,9 @@ import {Mixer,clip,footing,struck,passed,TAKES} from './audio.mjs'
 import {Settings,cleanPrefs,TURN,LOBBY,showpiece} from './settings.mjs'
 import {hint} from './controls.mjs'
 import {Hud} from './hud.mjs'
-import {MAPS} from './maps.mjs'
+import {MAPS,enlist} from './maps.mjs'
+import {THEMES,read,build} from './mapfile.mjs'
+import {Maker,thumb} from './editor.mjs'
 import {Inventory} from './inventory.mjs'
 import {Hall} from './hall.mjs'
 import {festive} from './climate.mjs'
@@ -168,13 +170,29 @@ if(!/^[a-f0-9]{32}$/.test(token||'')){
  save('token',token)
 }
 let mapPick=get('map')
-if(!Object.hasOwn(MAPS,mapPick||''))mapPick='mix'
+if(!Object.hasOwn(MAPS,mapPick||'')&&!/^c[a-f0-9]{12}$/.test(mapPick||''))mapPick='mix'
+// The Maps page. Test plays go through practice, and you come back to the editor afterwards.
+const maker=new Maker({send,ui,toast,token:()=>token,author:()=>$('name').value.trim(),left(){if(world)world.sky.key=''},play(id){if(joining||!server)return;maker.scout?.rest();if(world)world.sky.key='';choose('practice');deploy(id)}})
+for(const b of document.querySelectorAll('nav button'))b.addEventListener('click',()=>maker.shown(b.dataset.tab==='maker'))
+// Player maps in the map picker.
+function ownMaps(open){$('maps').hidden=open;$('ownMaps').hidden=!open;if(open)ownList()}
+function ownList(){
+ const box=$('ownMaps');box.replaceChildren();const top=document.createElement('div');top.className='ownTop';const back=document.createElement('button');back.className='outline';back.innerHTML=icon('back')+'All maps';back.onclick=()=>{ownMaps(false);ui('tick')}
+ const make=document.createElement('button');make.className='outline';make.innerHTML=icon('pen')+'Make a map';make.onclick=()=>{tab('maker').click();ui('tick')};const h=document.createElement('h3');h.textContent='Player maps';top.append(back,h,make);const g=document.createElement('div');g.className='mapCards';box.append(top,g)
+ if(!maker.list.length){const p=document.createElement('p');p.className='none';p.textContent='Nobody has shared a map on this host yet.';g.replaceWith(p)}
+ for(const m of maker.list){const b=document.createElement('button'),n=document.createElement('b'),s=document.createElement('small');b.className='mapCard face';b.dataset.map=m.id;n.textContent=m.name;s.textContent='By '+m.by;b.append(maker.card(m.id),n,s);b.setAttribute('aria-pressed',m.id===mapPick);b.onclick=()=>{mapPick=m.id;save('map',m.id);rooms();ownList();ui('tick')};g.append(b)}
+}
+const known=id=>id==='mix'||mapPick!==id||MAPS[id]&&!MAPS[id].own||maker.list.some(m=>m.id===id)
+maker.watchers.add(()=>{if(!known(mapPick)&&maker.told)mapPick='mix';maker.told=true;rooms();if(!$('ownMaps').hidden)ownList()})
+// What the menu says about a map, whether or not this browser has it yet.
+const about=id=>{const m=maker.list.find(q=>q.id===id)||MAPS[id];return m&&(m.own||m.theme!==m.id)?{name:m.name,note:'By '+(m.by||'a player')+', '+THEMES[m.theme].name+' theme',scene:m.theme}:{name:MAPS[id]?.name||'Player map',note:MAPS[id]?.blurb||'Made by a player',scene:MAPS[id]?id:'relay'}}
 for(let [id,name] of [...Object.values(MAPS).map(m=>[m.id,m.name]),['mix','Rotation']]){
  let b=document.createElement('button')
  b.innerHTML=(id==='mix'?Object.keys(MAPS):[id]).map(m=>'<img src="map-'+m+'.jpg" alt="" draggable="false">').join('')+'<span>'+name+'</span>';b.dataset.map=id;b.className=id==='mix'?'mix':''
  b.onclick=()=>{mapPick=id;save('map',id);rooms();ui('tick')}
  $('maps').append(b)
 }
+{const b=document.createElement('button');b.className='ownTile';b.dataset.map='own';b.innerHTML='<i>'+icon('pen')+'</i><span>Player maps</span>';b.onclick=()=>{ownMaps(true);ui('tick')};$('maps').append(b)}
 function rooms(){
  let info=server?.rooms[mode],bots=mode==='bots',alone=mode==='practice',count=info?info.counts[0]+info.counts[1]:0,max=mode==='duel'?2:10
  $('seats').textContent=alone?'Just you':count+' / '+max+' playing';$('invite').hidden=alone
@@ -184,14 +202,14 @@ function rooms(){
  // Whoever opens an empty room picks its map.
  let shown=count?info.mix?'mix':info.map:mapPick
  for(let b of $('maps').children){
-  b.disabled=count>0;b.classList.toggle('selected',b.dataset.map===shown);b.setAttribute('aria-pressed',b.dataset.map===shown)
+  const on=b.dataset.map===(shown!=='mix'&&(!MAPS[shown]||MAPS[shown].own)?'own':shown);b.disabled=count>0;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',on)
  }
- $('mapNote').textContent=count?'In progress on '+MAPS[info.map].name+(info.mix?'. Next map after this match.':'. Set by the first player.'):shown==='mix'?alone?'A random map each time.':'Random start, then a new map after every match.':MAPS[shown].blurb+'.'
- const next=shown==='mix'?festive()?'winterfest':'relay':shown,card=$('mapCard');$('menu').style.setProperty('--scene','url(map-'+next+'.jpg)');card.querySelector('img').src='map-'+next+'.jpg';card.querySelector('b').textContent=modes[mode];card.querySelector('em').textContent=shown==='mix'?'Rotation':MAPS[shown].name
+ $('mapNote').textContent=count?'In progress on '+info.name+(info.mix?'. Next map after this match.':'. Set by the first player.'):shown==='mix'?alone?'A random map each time.':'Random start, then a new map after every match.':(about(shown).scene===shown?'':about(shown).name+'. ')+about(shown).note+'.'
+ const next=shown==='mix'?festive()?'winterfest':'relay':about(shown).scene,card=$('mapCard');$('menu').style.setProperty('--scene','url(map-'+next+'.jpg)');card.querySelector('img').src='map-'+next+'.jpg';card.querySelector('b').textContent=modes[mode];card.querySelector('em').textContent=shown==='mix'?'Rotation':count?info.name:about(shown).name
  // Every match on this host, and who is in it.
  $('rooms').replaceChildren(...Object.entries(modes).map(([id,name])=>{
   const i=server?.rooms[id],n=i?i.counts[0]+i.counts[1]:0,b=document.createElement('button');b.classList.toggle('on',n>0)
-  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(id==='practice'?'Just you':n?n+' / '+(id==='duel'?2:10)+' on '+MAPS[i.map].name:'Empty')+'</small></span>'
+  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(id==='practice'?'Just you':n?n+' / '+(id==='duel'?2:10)+' on '+i.name:'Empty')+'</small></span>'
   b.onclick=()=>{if(!joining){choose(id);tab('play').click();ui('tick')}};return b
  }))
  $('team').disabled=false
@@ -286,10 +304,10 @@ $('copy').onclick=async()=>{
 function lobby(){
  joining=false;myId=null;me=null;r=null;modeUrl='';players=[];lastInput=[];clear()
  panel('');if(document.pointerLockElement)document.exitPointerLock()
- air?.hush();$('menu').hidden=false;hud.reset();world?.reset();rooms();play()
+ air?.hush();$('menu').hidden=false;hud.reset();world?.reset();rooms();play();maker.shown(!$('maker').hidden)
 }
 $('leave').onclick=$('leaveWait').onclick=()=>{send({type:'leave'});lobby()}
-function deploy(){
+function deploy(map=mapPick){
  if(!server||$('deploy').disabled)return
  mixer.start();if(mixer.ctx)air??=new Ambience(mixer)
  const name=$('name').value.trim()||'Operator'
@@ -302,9 +320,9 @@ function deploy(){
  }catch(e){console.error(e);toast('WebGL 2 unavailable. Enable graphics acceleration in Edge or Chrome.',5500);return}
  joining=true;rooms();document.activeElement?.blur()
  if(mode==='bots'||mode==='practice'||server.rooms[mode].counts.some(Boolean))capture()
- send({type:'join',mode,map:mapPick,name,team:+$('team').value,level,practice:mode==='practice'?prefs.practice:undefined})
+ send({type:'join',mode,map,name,team:+$('team').value,level,practice:mode==='practice'?prefs.practice:undefined})
 }
-$('deploy').onclick=deploy
+$('deploy').onclick=()=>{maker.scout?.rest();deploy()}
 // Practice switches in the match menu.
 function drill(k){
  prefs.practice[k]=!r.free[k];store();send({type:'practice',set:{[k]:prefs.practice[k]}});ui('click')
@@ -460,7 +478,10 @@ function connect(){
     server=m;$('dot').classList.add('ok');$('status').textContent=m.url?'Radmin VPN':'Local only'
     $('ip').textContent=m.url?m.url.slice(7):location.host;rooms();break
    case 'locker':inventory.update(m);break
-   case 'dev':inventory.workshop();break
+   case 'dev':inventory.workshop();maker.host=true;break
+   case 'maps':maker.update(m.list);break
+   // The map about to be played, if it isn't one of the game's own.
+   case 'map':{const {def}=read(m.map);if(def&&!MAPS[m.id])enlist(build(def,m.id));break}
    case 'drop':inventory.drop(m);break
    case 'songs':tunes.found(m);break
    case 'song':tunes.named(m);break
@@ -605,7 +626,7 @@ function frame(now){
  if(r.phase==='armed'&&now>lastBeep){
   lastBeep=now+clamp(r.left*47,170,1070);place('beep',1.1,r.bomb,{rate:1.2})
  }
- if(mixer.ctx){air??=new Ambience(mixer);air.set(r.map,r.air);air.tick(dt,1,r.phase==='event')}
+ if(mixer.ctx){air??=new Ambience(mixer);air.set(MAPS[r.map].theme,r.air);air.tick(dt,1,r.phase==='event')}
  world.draw(view,people,r,dt,prefs,now/1000)
  $('hud').style.visibility=r.phase==='event'?'hidden':'';if(r.phase!=='event')hud.draw(me,view,people,r,prefs,showBoard,world,now,mode,ping,rate)
 }

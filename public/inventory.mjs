@@ -2,7 +2,7 @@
 import {clamp} from './sim.mjs'
 import {GUNS,GROUPS} from './weapons.mjs'
 import {SKINS,TIERS,CASES,roll} from './skins.mjs'
-import {TIMES,WEATHER,CLIMATE,EVENT} from './climate.mjs'
+import {TIMES,WEATHER,airs,EVENT} from './climate.mjs'
 import {$,symbol} from './ui.mjs'
 import {Studio} from './guns.mjs'
 const WIN=38,CARD=172
@@ -57,7 +57,7 @@ export class Inventory{
  // Sky and live event buttons follow the match you are in.
  tools(r){
   const key=r?r.map+r.phase+r.air.time+r.air.weather:'';if(this.dev.key===key)return;this.dev.key=key;this.dev.air=r?.air
-  for(const [box,k,has] of [[$('devTime'),'time','times'],[$('devSky'),'weather','weather']])for(const b of box.children){b.disabled=!r||!CLIMATE[r.map][has].includes(b.dataset.id);b.setAttribute('aria-pressed',r?.air[k]===b.dataset.id)}
+  for(const [box,k,has] of [[$('devTime'),'time','times'],[$('devSky'),'weather','weather']])for(const b of box.children){b.disabled=!r||!airs(r.map)[has].includes(b.dataset.id);b.setAttribute('aria-pressed',r?.air[k]===b.dataset.id)}
   const off=!r||r.map!==EVENT.map;$('devEvent').disabled=off||r.phase==='event';$('devNote').textContent=!r?'Join a match first':off?'GT FOREST only':'Ends the match'
  }
  stock(){

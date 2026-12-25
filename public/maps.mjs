@@ -5,7 +5,7 @@ export const MAPS={}
 function make(id,o,build){
  const boxes=[]
  build((x,z,w,d,h,k='base',v=0)=>boxes.push({x,z,w,d,h,k,v,l:x-w/2,r:x+w/2,t:z-d/2,b:z+d/2}))
- MAPS[id]={id,W:27,D:29,boxes,...o}
+ MAPS[id]={id,theme:id,W:27,D:29,boxes,...o}
 }
 make('relay',{
  name:'Relay',blurb:'Mountain radar station',
@@ -238,4 +238,7 @@ make('winterfest',{
  box(14.2,-17.8,.8,.8,7,'fir',0)
  box(-14.2,-17,.8,.8,7,'fir',1)
 })
+// The maps that come with the game. Player maps join MAPS while the game runs, and are left out here.
 export const mapIds=Object.keys(MAPS)
+export const enlist=map=>MAPS[map.id]=map
+export const delist=id=>{if(!mapIds.includes(id))delete MAPS[id]}

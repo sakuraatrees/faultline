@@ -1,6 +1,5 @@
 // Art for GT FOREST: a woodland clearing under grey cliffs, with a pavilion, a treehouse and rope bridges.
 import {as,surfaced,span,KIND,T,V,rand,group,box,ball,cyl,beam,batch,texture,plane} from './kit.mjs'
-import {MAPS} from './maps.mjs'
 const lattice=(n=64)=>{const a=Array.from({length:n*n},()=>rand());return (u,v)=>{const i=Math.floor(u),j=Math.floor(v),s=k=>k*k*(3-2*k),x=s(u-i),y=s(v-j),q=(p,r)=>a[((r%n+n)%n)*n+(p%n+n)%n];return (q(i,j)*(1-x)+q(i+1,j)*x)*(1-y)+(q(i,j+1)*(1-x)+q(i+1,j+1)*x)*y}}
 const hash=(x,y,z)=>{const s=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5;return s-Math.floor(s)}
 const C=new T.Color()
@@ -105,8 +104,8 @@ function bridge(wood,rope,a,b,sag,width=1.15){
  for(let i=0;i<n;i++){const p=at((i+.5)/n),q=at((i+.9)/n),m=box(wood,[0x8a6f55,0x7a6049,0x967b60,0x6d5641][i%4],p.x,p.y+(rand()-.5)*.05,p.z,.34,.07,width+rand()*.16);m.rotation.set(0,Math.atan2(-(q.z-p.z),q.x-p.x),(rand()-.5)*.1)}
  for(const s of [-1,1])for(const y of [0,.95])for(let i=0;i<n;i+=3){const o=side.clone().multiplyScalar(s*width*.52).add(V(0,y,0)),p=at(i/n).add(o),q=at(Math.min(1,(i+3)/n)).add(o);beam(rope,0x9b7a4d,p.toArray(),q.toArray(),.055);if(!y)beam(rope,0x8d6d44,p.toArray(),p.clone().add(V(0,.95,0)).toArray(),.035)}
 }
-export function forest(root,{siteMarks,contacts,lights,spill,sky}){
- const map=MAPS.gtforest,rock=new Pile(),bark=new Pile(),leaf=new Pile(),blade=new Pile(),earth=new Pile(),wood=group(root),stone=group(root),paint=group(root)
+export function forest(root,map,{turned,siteMarks,contacts,lights,spill,sky}){
+ const rock=new Pile(),bark=new Pile(),leaf=new Pile(),blade=new Pile(),earth=new Pile(),wood=group(root),stone=group(root),paint=group(root)
  sky(root)
  // Ground: earth and leaf litter, worn to bare soil along the lanes and grassy between them.
  const GW=60,GD=64,big=lattice(),mid=lattice(),small=lattice(),pal={grass:[0x5d6a34,0x4f5c2d,0x6d7840],litter:[0x7d6c50,0x6c5c44,0x8d7b5c],dirt:[0x68563f,0x584833,0x786449]}
@@ -146,8 +145,9 @@ export function forest(root,{siteMarks,contacts,lights,spill,sky}){
   }
  }
  as('wood')
- for(const b of map.boxes){
-  const {x,z,w,d,h}=b
+ const all={wood,paint,stone,root}
+ for(const one of map.boxes){
+  const [b,wood,paint,stone,root]=turned(one.k==='mound'?{...one,turn:0}:one,all.wood,all.paint,all.stone,all.root),{x,z,w,d,h}=b
   if(b.k==='mound')slope(b.l,b.r,b.t,b.b,h,.5)
   else if(b.k==='slab'){
    box(stone,0x746e64,x,.118,z,w,.236,d)
@@ -232,7 +232,8 @@ export function forest(root,{siteMarks,contacts,lights,spill,sky}){
   }
  }
  // The canopy has no solid box. Keep the trusses above the posts and the eaves over the slab.
- const slab=map.boxes.find(b=>b.k==='slab'),ridge=5.75,eave=slab.w/2,L=slab.d,fall=2.51/eave
+ const slab=!map.own&&map.boxes.find(b=>b.k==='slab'),ridge=5.75,eave=slab?slab.w/2:1,L=slab?slab.d:1,fall=2.51/eave
+ if(slab){
  for(const s of [-1,1]){
   const tilt=-s*Math.atan(fall),run=Math.hypot(eave,eave*fall)
   for(let i=0;i<12;i++){
@@ -269,8 +270,10 @@ export function forest(root,{siteMarks,contacts,lights,spill,sky}){
   spill(root,0xffbd67,0,z,3.8,.74)
  }
  batch(bulbs,false,false,{basic:true})
+ }
  // Treehouse around the big tree, with a ladder to the ground.
- const big1=map.boxes.find(b=>b.k==='bigtree'),t=group(wood,big1.x,5.6,big1.z),red=[0x8a3a28,0x7a3222,0x984530]
+ for(const big1 of map.boxes.filter(b=>b.k==='bigtree')){
+ const t=group(wood,big1.x,5.6,big1.z),red=[0x8a3a28,0x7a3222,0x984530]
  for(let i=0;i<11;i++)box(t,i%2?0x8a5b39:0x9a6843,(i-5)*.42,0,0,.39,.12,4.4);for(const s of [-1,1])for(const q of [-1,1])beam(t,0x6e4b31,[s*.5,-2,q*.5],[s*1.95,-.08,q*1.9],.17)
  for(let i=0;i<4;i++){const f=group(t);f.rotation.y=i*Math.PI/2;for(let j=0;j<9;j++){if(i===0&&(j===4||j===5))continue;box(f,red[(i+j)%3],(j-4)*.4,1.3,1.78,.385,2.5,.09)}if(i!==0){box(f,0x3b2018,0,1.6,1.8,1.05,.85,.1);for(const s of [-1,1]){box(f,0xe5b48a,s*.56,1.6,1.84,.1,1.02,.08);box(f,0xe5b48a,0,1.6+s*.48,1.84,1.2,.1,.08)}}box(f,0xe5b48a,0,.98-1.0,2.1,4.5,.1,.08);for(let j=-5;j<=5;j++)box(f,0x9a6843,j*.42,.42,2.14,.07,.85,.07);box(f,0x8a5b39,0,.88,2.14,4.4,.09,.11)}
  // Timber shutters, muntins and a sill under each treehouse window.
@@ -286,10 +289,13 @@ export function forest(root,{siteMarks,contacts,lights,spill,sky}){
  }
  for(const s of [-1,1])for(let i=0;i<6;i++){const m=box(t,i%2?0x7e3422:0x91402a,s*(.2+i*.38),3.68-i*.27,0,.46,.08,4.3);m.rotation.z=-s*.62}
  for(const s of [-1,1])beam(wood,0xa57a4c,[big1.x+s*.32,0,big1.z+2.75],[big1.x+s*.32,6.7,big1.z+2.2],.09);for(let i=0;i<15;i++)box(wood,0xb98a59,big1.x,.35+i*.42,big1.z+2.72-i*.036,.62,.06,.09)
+ }
+ if(!map.own){
  // Rope bridges over the sites, tied to platforms on the trees.
  const deck=(x,z,y)=>{for(let i=0;i<7;i++)box(wood,i%2?0x9a6843:0xa87450,x+(i-3)*.36,y,z,.33,.11,2.5);for(const s of [-1,1])for(const q of [-1,1])beam(wood,0x6e4b31,[x+s*.3,y-1.2,z+q*.3],[x+s*1,y-.08,z+q*1],.12)}
  deck(15.6,-1.6,6.4);deck(14,-15.6,6.1);deck(25.6,-19,6.6);deck(-14,-15.6,6.2)
  bridge(wood,wood,[15.4,6.45,-2.8],[14.1,6.15,-14.4],1.15);bridge(wood,wood,[15.2,6.15,-15.9],[24.4,6.65,-18.7],.95);bridge(wood,wood,[-20.6,5.7,-7.1],[-14.9,6.25,-14.6],.9);bridge(wood,wood,[-12.8,6.25,-15.5],[12.8,6.15,-15.5],2)
+ }
  siteMarks(paint,map.sites,0xe0632f);contacts(root,map.boxes.filter(b=>!['mound','slab','tree','bigtree'].includes(b.k)))
  rock.mesh(root,surfaced(),true,{kind:'rock',size:1/.3,smooth:.35});bark.mesh(root,surfaced(),true,{kind:'bark',size:1.6});earth.mesh(root,surfaced(),false,{kind:'soil'});land.mesh(root,surfaced(),false,{kind:'soil'})
  leaf.mesh(root,foliage(tufts));blade.mesh(root,foliage(reed),false)
@@ -298,5 +304,5 @@ export function forest(root,{siteMarks,contacts,lights,spill,sky}){
  const count=70,spots=new Float32Array(count*3),kin=Array.from({length:count},()=>[(rand()-.5)*50,rand()*9,(rand()-.5)*54,rand()*6,.35+rand()*.4]),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(spots,3))
  const moving=new T.Points(g,new T.PointsMaterial({color:0xa9b356,size:.075}));moving.frustumCulled=false;root.add(moving)
  const light={sky:0xe4ecdf,ground:0x8d8660,fill:1.95,sun:0xfff0cf,power:2.7,at:[-20,36,16]};lights(root,true,light)
- return {base:'day',roof:[eave,L/2,ridge,fall],fog:[0xb9c8bf,.0092],light,moving,tick(t){kin.forEach(([x,y,z,p,v],i)=>{spots[i*3]=x+Math.sin(t*.9+p)*.7;spots[i*3+1]=9-(9-y+t*v)%9;spots[i*3+2]=z+Math.cos(t*.7+p)*.7});g.attributes.position.needsUpdate=true}}
+ return {base:'day',roof:slab?[eave,L/2,ridge,fall]:null,fog:[0xb9c8bf,.0092],light,moving,tick(t){kin.forEach(([x,y,z,p,v],i)=>{spots[i*3]=x+Math.sin(t*.9+p)*.7;spots[i*3+1]=9-(9-y+t*v)%9;spots[i*3+2]=z+Math.cos(t*.7+p)*.7});g.attributes.position.needsUpdate=true}}
 }

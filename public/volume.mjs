@@ -1,6 +1,7 @@
 // Distance volumes, and the mesher that turns them into smooth surfaces. Used for bodies and hands.
 import {V,clamp} from './kit.mjs'
-const len=Math.hypot
+// Math.hypot is many times slower, and this runs millions of times.
+const len=(a,b,c)=>Math.sqrt(a*a+b*b+c*c)
 export const cap=(a,b,ra,rb=ra)=>{const [x0,y0,z0]=a,dx=b[0]-x0,dy=b[1]-y0,dz=b[2]-z0,l=dx*dx+dy*dy+dz*dz;return (x,y,z)=>{const t=clamp(((x-x0)*dx+(y-y0)*dy+(z-z0)*dz)/l,0,1);return len(x-x0-dx*t,y-y0-dy*t,z-z0-dz*t)-ra-(rb-ra)*t}}
 export const ell=(cx,cy,cz,a,b,c)=>(x,y,z)=>{x-=cx;y-=cy;z-=cz;const k=len(x/a,y/b,z/c);return k<1e-6?-Math.min(a,b,c):k*(k-1)/len(x/a/a,y/b/b,z/c/c)}
 export const block=(cx,cy,cz,a,b,c,r)=>(x,y,z)=>{const u=Math.abs(x-cx)-a+r,v=Math.abs(y-cy)-b+r,w=Math.abs(z-cz)-c+r;return len(Math.max(u,0),Math.max(v,0),Math.max(w,0))+Math.min(Math.max(u,v,w),0)-r}

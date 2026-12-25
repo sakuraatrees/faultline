@@ -10,14 +10,14 @@ export function footing(map,p,weather=''){
  const wet=weather==='rain'||weather==='storm',y=p.y||0,on=y>.05&&map.boxes.find(b=>Math.abs(b.h-y)<.06&&p.x>b.l-.36&&p.x<b.r+.36&&p.z>b.t-.36&&p.z<b.b+.36)
  if(on)return TOPS[on.k]||'stone'
  if(weather==='snow')return 'snow'
- let kind=FLOOR[map.id]||'road'
+ let kind=FLOOR[map.theme]||'road'
  // Afterglow's pavements run just over a metre out from each shop.
- if(map.id==='afterglow'&&map.boxes.some(b=>b.k==='shop'&&p.x>b.l-1.05&&p.x<b.r+1.05&&p.z>b.t-1.05&&p.z<b.b+1.05))kind='stone'
+ if(map.theme==='afterglow'&&map.boxes.some(b=>b.k==='shop'&&p.x>b.l-1.05&&p.x<b.r+1.05&&p.z>b.t-1.05&&p.z<b.b+1.05))kind='stone'
  return wet&&kind!=='soil'?'wet':kind
 }
 // The chip a bullet knocks off, by what it hit.
 export function struck(map,p){
- const b=map.boxes.find(b=>p.y<=b.h+.05&&p.x>b.l-.06&&p.x<b.r+.06&&p.z>b.t-.06&&p.z<b.b+.06),k=b?TOPS[b.k]||'stone':p.y<.06&&['soil','snow'].includes(FLOOR[map.id])?'soil':'stone'
+ const b=map.boxes.find(b=>p.y<=b.h+.05&&p.x>b.l-.06&&p.x<b.r+.06&&p.z>b.t-.06&&p.z<b.b+.06),k=b?TOPS[b.k]||'stone':p.y<.06&&['soil','snow'].includes(FLOOR[map.theme])?'soil':'stone'
  return 'chip:'+(k==='snow'?'soil':k)
 }
 // How near a bullet passed to your head, and where. null if it stopped before you or flew the other way.

@@ -32,6 +32,10 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `match.mjs`: authoritative rules. `Match` holds rounds, economy, damage, recoil, lag compensation and bot AI.
 - `server.mjs`: static files, WebSocket protocol, input validation, tick loop. One shared `Match` per mode (`duel`, `squad`, `bots`), plus a private one for each player in `practice`.
 - `locker.mjs`: inventories and loadouts. Opens cases, equips skins, pays round rewards, saves `data/lockers.json`.
+- `atlas.mjs`: player maps on this host. Checks uploads, saves shared ones in `data/maps`, keeps test plays in memory. `mapwork.mjs` is its worker thread: the full check, bot routes and the bot trial.
+- `public/mapfile.mjs`: shared. The `.faultline` format: `THEMES` and their pieces, `read` (strict), `pack`, `build` (file to playable map), `inspect` (can it be played) and the starters.
+- `public/paths.mjs`: shared. Bot routes for a map (`chart`, `follow`).
+- `public/editor.mjs`: the Maps page and editor. `public/scout.mjs`: its 3D view.
 - `jukebox.mjs`: song search and link names for the music panel. Reads the host's keys from `music.json`. Never send those to a browser.
 - `public/songs.mjs`: shared. Reads and checks YouTube and Spotify links.
 - `public/tunes.mjs`: the menu's music panel and the two embedded players. `public/spotify.html` and `spotify.mjs` hold Spotify's player.
@@ -89,6 +93,11 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - The CSP blocks inline scripts and outside resources, except the music panel's players and song pictures. Keep everything else local. Spotify's script needs `unsafe-eval`, so only `spotify.html` allows it.
 - YouTube's rules: its player must be visible while it plays, at least 200 px each way, with nothing on top. Closing the music panel therefore pauses it (`heard` in `tunes.mjs`), while Spotify plays on hidden. Moving a player in the DOM reloads it.
 - Rooms can be on different maps at once, so pass the map to `walk`, `clear`, `blockRay`, `siteAt` and `objective`. There is no global map.
+- Player maps have ids like `c` plus 12 hex digits, `own:true` and a `theme`. For looks, sound and weather use `map.theme`, never the id. Rewards and the live event still go by the real id. `mapIds` holds only the game's own maps, and `MAPS[id]` can be missing in a browser until the host sends the map, so use `info.name` for names.
+- Uploads are data from strangers. `read` copies only known values into a new object, so never pass the raw file on. Show names with `textContent`.
+- A new piece kind or map needs an entry in `THEMES`, with sizes the art can handle. Pieces can be turned: draw them through `turned` in `stages.mjs`, and skip fixed decorations when `map.own`.
+- The editor and the match share the `ground` uniforms in `sky.mjs`, so set `sky.key=''` when going from one to the other. `scrap` frees a player map's art after use.
+- Checking and charting maps belongs in the worker. Doing it on the main thread would stall every match.
 - Map art is generated from the collision boxes, by each box's kind `k`. Bot path nodes come from them too.
 - Boxes up to `STAIR` tall are walked onto. Anything taller needs a jump or blocks.
 - A new map needs an entry in `maps.mjs` and a builder in `buildStage`. The tests check its spawns, routes, sightlines and bot rounds.
@@ -131,7 +140,8 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `weight` in `viewmodel.mjs` is the sway and landing dip. It fades out while aiming, so sights stay true.
 - First-person light strength is `hand` in `TIME` in `sky.mjs`. It also scales the reflections, so guns stay dark at night.
 - Raiders wear an olive balaclava, checked shirt with rolled sleeves and khaki vest. Wardens wear a black gas mask and dark kit. Keep the two outlines and tones far apart, since nothing else marks the teams.
-- In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model.
+- In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model. `rumple` makes the folds, `trim` rounds a cut edge (a bare `Math.max` comes out ragged), and `under` drops shirt hidden by the vest. `vSurf.z` picks the cloth in the shader: .06 skin, .3 gear, .44 checked shirt body, .46 its sleeves, .5 plain, .52 knitted, .62 webbing.
+- Don't use `Math.hypot` in `volume.mjs` or the body volumes. It is far slower than `Math.sqrt`, and they run millions of times.
 - Bullet marks are flat decals. `facing` in `world.mjs` finds the surface from the collision boxes.
 - Shot effects are pooled in `world.mjs`. Reuse them through `effect`, since new materials mid-fight cause stutter.
 - `map-*.jpg` are captures of each map, used by the menu and the crosshair preview. A new map needs one.

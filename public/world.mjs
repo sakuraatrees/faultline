@@ -5,7 +5,7 @@ import {Haze} from './haze.mjs'
 import {MAPS} from './maps.mjs'
 import {buildStage,lights} from './stages.mjs'
 import {sharpen} from './materials.mjs'
-import {Sky} from './sky.mjs'
+import {Sky,scrap} from './sky.mjs'
 import {coat,distant,modelOf,surroundings,wear} from './guns.mjs'
 import {SKINS} from './skins.mjs'
 import {Body} from './body.mjs'
@@ -75,10 +75,12 @@ export class World{
  // Builds a map the first time it is played, then keeps it.
  setMap(id){
   if(this.mapId===id)return
-  this.mapId=id
+  const old=this.mapId;this.mapId=id
   const st=this.stage=this.stages[id]??=buildStage(this.scene,id)
   // Maps not in play leave the scene.
   for(let [k,v] of Object.entries(this.stages))if(k!==id)v.root.removeFromParent()
+  // Player maps are let go after use, since there can be any number of them.
+  if(MAPS[old]?.own||this.stages[old]&&!MAPS[old]){scrap(this.stages[old]);delete this.stages[old]}
   this.scene.add(st.root);this.shade(st)
  }
  // Applies the Video page of the settings.
@@ -208,7 +210,7 @@ export class World{
   this.finale.stop();this.path(me,r)
   this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();this.view.get(gun,modelOf(skin));if(skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
   for(let [id,m] of Object.entries(this.models)){
-   let q=players.find(p=>p.id===+id);m.festive(r.map==='winterfest')
+   let q=players.find(p=>p.id===+id);m.festive(MAPS[r.map].theme==='winterfest')
    // Anyone you saw fall stays down until the next round.
    if(q&&!q.alive&&(m.init||m.dead)&&me.id!==+id){m.init=false;m.root.visible=true;m.collapse(q,dt,m.root.position.distanceTo(cam.position));continue}
    m.root.visible=!!q?.alive&&me.id!==+id;m.dead=0

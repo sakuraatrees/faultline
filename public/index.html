@@ -11,7 +11,7 @@
 <section id="menu" data-page="home">
  <div class="art"></div><div class="shade"></div>
  <header>
-  <nav><button data-tab="home" class="home active" title="Home" aria-label="Home"><img class="logo" src="mark.svg" alt=""><span>Faultline</span></button><div class="push"></div><button data-tab="locker">Inventory<b id="caseBadge" hidden></b></button><button data-tab="armory">Loadout</button><button data-tab="play" class="big">Play</button><button data-tab="aim">Crosshair</button><button data-tab="guide">Guide</button><button data-tab="dev" id="devTab" hidden>Dev</button><div class="push"></div></nav>
+  <nav><button data-tab="home" class="home active" title="Home" aria-label="Home"><img class="logo" src="mark.svg" alt=""><span>Faultline</span></button><div class="push"></div><button data-tab="locker">Inventory<b id="caseBadge" hidden></b></button><button data-tab="armory">Loadout</button><button data-tab="play" class="big">Play</button><button data-tab="maker">Maps</button><button data-tab="aim">Crosshair</button><button data-tab="guide">Guide</button><button data-tab="dev" id="devTab" hidden>Dev</button><div class="push"></div></nav>
   <div class="tools"><span class="ping"><i data-i="signal"></i><span id="ping">—</span></span><div id="volume"><button class="icon" id="mute" aria-label="Mute music"><i data-i="audio"></i></button><div class="fader"><output id="musicLevel"></output><input id="musicVolume" type="range" min="0" max="100" step="1" aria-label="Music volume" aria-orientation="vertical"></div></div>
   <button class="icon" id="tunesOpen" title="Menu music" aria-label="Menu music" aria-expanded="false" aria-controls="tunes"><i data-i="tunes"></i></button>
   <button class="icon" id="full" title="Fullscreen" aria-label="Fullscreen"><i data-i="full"></i></button>
@@ -39,6 +39,7 @@
    <button data-mode="practice"><i data-i="target"></i><span>Practice<small>A map to yourself. Bots optional.</small></span><em></em></button>
   </div>
   <div id="maps" role="group" aria-label="Map"></div>
+  <div id="ownMaps" hidden></div>
   <div class="go">
    <div class="pick"><span class="label">Team</span><select id="team" aria-label="Team" hidden></select><div class="segments" data-for="team" role="group" aria-label="Team"></div></div>
    <div class="pick" id="difficulty" hidden><span class="label">Bots</span><select id="level" aria-label="Bot difficulty" hidden></select><div class="segments" data-for="level" role="group" aria-label="Bot difficulty"></div></div>
@@ -62,6 +63,7 @@
    </div>
   </div></div>
  </section>
+ <section class="page" id="maker" hidden></section>
  <section class="page" id="locker" hidden>
   <div class="pageTop"><h2>INVENTORY</h2><span class="note" id="owned"></span></div>
   <div id="cases"></div>
@@ -91,6 +93,7 @@
     <p>Tap the opposite key to stop at once: shots are accurate only when you are nearly still. In the air, hold <b data-key="left">A</b> or <b data-key="right">D</b> and turn the same way to curve. Running can be heard about a third of the way across the map, and hopping carries further. Walk or crouch to stay silent. Practice gives you a map alone, with endless money and grenades. Press <b data-key="bots">N</b> to add or remove bots, and Esc for the other switches. Hold a grenade's pin to see where it will land.</p>
     <p>Press <b data-key="hands">H</b> to put your weapon away and empty your hands. Press <b data-key="inspect">F</b> to inspect whatever you hold, gloves included.</p>
     <p>Listen for more than steps. Planting and defusing can be heard nearby, shots that just miss you snap past, and a flashbang leaves your ears ringing. Every key, sound and picture option is in Settings, at the top right.</p>
+    <p>Make your own maps on the Maps page. Start from a template, drag pieces around, try the map with Test play, then share it. Everyone finds shared maps under Player maps on the Play page.</p>
     <div id="keys"></div></div>
     <div class="map"><div id="atlasTabs"></div><canvas id="atlas" width="560" height="560"></canvas></div>
    </div>

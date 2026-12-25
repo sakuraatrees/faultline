@@ -1,6 +1,5 @@
 // Art for Winterfest: a Christmas market in a snowed-in town square.
 import {as,surfaced,T,V,rand,group,shape,box,ball,cyl,beam,batch,sign} from './kit.mjs'
-import {MAPS} from './maps.mjs'
 import {Pile} from './forest.mjs'
 const SNOW=0xe9eff7,SHADE=0xc4d0e2,OAK=0x4a3325,FIR=[0x1f4a33,0x28573b,0x1a3f2e,0x2f6344],BULB=[0xff4a3a,0xffc84a,0x46d67a,0x58a8ff],RED=0xb3262b,GOLD=0xd9a53a
 // Small round things are drawn with few faces. bough is a twig, tier a ring of pointed branches.
@@ -193,18 +192,18 @@ function santa(){
  beam(g,dark,[1.2,.1,0],[10.2,.3,0],.05);batch(g,false,false,{basic:true});const nose=new T.Mesh(bulb,new T.MeshBasicMaterial({color:0xff3a2a}));nose.position.set(10.95,1,.55);nose.scale.setScalar(.3);g.add(nose);return g
 }
 const MAKE={cottage,gift,stall,sleigh,stand,organ,snowman,wall,fir,xmas:tree}
-export function winterfest(root,{siteMarks,contacts,lights,lamp,spill,sides,sky}){
- const map=MAPS.winterfest,solid=group(root),glow=group(root),far=group(root),farGlow=group(root),moving=group(root),sets=[group(moving),group(moving)],trim=group(root),k={solid,trim,glow,sets,sides,spill}
+export function winterfest(root,map,{turned,gaps,siteMarks,contacts,lights,lamp,spill,sides,sky}){
+ const solid=group(root),glow=group(root),far=group(root),farGlow=group(root),moving=group(root),sets=[group(moving),group(moving)],trim=group(root),k={solid,trim,glow,sets,sides,spill}
  sky(root);field(root);shopAt=0
- for(const b of map.boxes)MAKE[b.k](k,b)
+ for(const b of map.boxes){const [q,solid,trim,glow,s0,s1]=turned(b,k.solid,k.trim,k.glow,...sets);MAKE[q.k](q===b?k:{...k,solid,trim,glow,sets:[s0,s1]},q)}
  siteMarks(glow,map.sites,0x9c2c2a);contacts(root,map.boxes)
  // Snow drifts against the houses. They are too low to matter to feet.
  as('plaster');for(const b of map.boxes)if(['cottage','stall','sleigh'].includes(b.k))for(let i=0;i<4;i++){const L=i%2?b.d:b.w,o=(i%2?b.w:b.d)/2,a=i*Math.PI/2;for(let j=0,n=L/1.1|0;j<n;j++){const u=(j+.5+rand()*.4)/n*L-L/2;shape(solid,drift,rand()<.5?SNOW:0xdde6f2,b.x+u*Math.cos(a)+o*Math.sin(a),0,b.z-u*Math.sin(a)+o*Math.cos(a),1+rand()*.9,.22+rand()*.2,.55+rand()*.35,0,a)}}
  as('')
  // Lights cross the lanes from roof to roof.
- for(const [a,b,y] of [[[-5,12],[5.2,12.4],4.9],[[-5,17],[5.2,16.6],4.8],[[-13.7,13],[-18.4,15.6],4.2],[[13.3,13],[18,15.8],4.4],[[-7,.6],[-1.4,1],5.2],[[6.6,-.6],[1.4,1],5.2],[[-6.2,-10.6],[6.4,-10.2],5],[[-6.2,-15],[6.4,-15],4.8],[[-13.4,1.6],[-18.6,3.4],4.4],[[13.4,.6],[18.8,2.6],4.4],[[-12.6,-13.6],[-15.6,-19.6],4.7],[[12.4,-13.6],[15.6,-19.4],4.7]])string(k,[a[0],y,a[1]],[b[0],y,b[1]],.55,.44,.11)
+ for(const [a,b,y] of map.own?gaps(map,'cottage'):[[[-5,12],[5.2,12.4],4.9],[[-5,17],[5.2,16.6],4.8],[[-13.7,13],[-18.4,15.6],4.2],[[13.3,13],[18,15.8],4.4],[[-7,.6],[-1.4,1],5.2],[[6.6,-.6],[1.4,1],5.2],[[-6.2,-10.6],[6.4,-10.2],5],[[-6.2,-15],[6.4,-15],4.8],[[-13.4,1.6],[-18.6,3.4],4.4],[[13.4,.6],[18.8,2.6],4.4],[[-12.6,-13.6],[-15.6,-19.6],4.7],[[12.4,-13.6],[15.6,-19.4],4.7]])string(k,[a[0],y,a[1]],[b[0],y,b[1]],.55,.44,.11)
  // Candy canes mark the way into the market.
- for(const s of [-1,1])for(const z of [21.5,-21.5]){const g=group(solid,s*5.6,0,z);for(let i=0;i<10;i++)cyl(g,i%2?0xf0ebe2:RED,0,.1+i*.2,0,.13,.2);for(let i=0;i<8;i++){const a=i/8*3.3,q=(i+1)/8*3.3,at=t=>[s*-(.3-Math.cos(t)*.3),2.1+Math.sin(t)*.3,0];beam(g,i%2?0xf0ebe2:RED,at(a),at(q),.13)}}
+ for(const s of [-1,1])for(const z of [21.5,-21.5]){if(map.own&&map.boxes.some(b=>s*5.6>b.l-1&&s*5.6<b.r+1&&z>b.t-1&&z<b.b+1))continue;const g=group(solid,s*5.6,0,z);for(let i=0;i<10;i++)cyl(g,i%2?0xf0ebe2:RED,0,.1+i*.2,0,.13,.2);for(let i=0;i<8;i++){const a=i/8*3.3,q=(i+1)/8*3.3,at=t=>[s*-(.3-Math.cos(t)*.3),2.1+Math.sin(t)*.3,0];beam(g,i%2?0xf0ebe2:RED,at(a),at(q),.13)}}
  // The wood and the village climb the hills beyond the wall.
  for(let i=0;i<150;i++){const a=i/150*Math.PI*2+rand()*.05,r=40+rand()*20,x=Math.cos(a)*r,z=Math.sin(a)*r*1.05,h=7+rand()*8,y=(r-38)*.22;for(let j=0;j<3;j++){const t=j/3,w=h*.42*(1-t*.8);shape(far,cone7,FIR[(i+j)%4],x,y+h*(.2+t*.72),z,w,h*.36,w,0,j);shape(far,cone7,SHADE,x,y+h*(.245+t*.72),z,w*.8,h*.29,w*.8,0,j)}}
  for(let i=0;i<16;i++){const a=i/16*Math.PI*2+.2,r=37+(i*7%5)*2.2,x=Math.cos(a)*r,z=Math.sin(a)*r*1.06,y=(r-36)*.3,g=group(far,x,y,z),l=group(farGlow,x,y,z);g.rotation.y=l.rotation.y=Math.atan2(-x,-z);box(g,WALL[i%4],0,3,0,6,9,5);shape(g,gable,WALL[i%4],0,7.5,0,6,3.4,5);for(const s of [-1,1])box(g,SNOW,s*1.75,9.2,0,4.9,.4,5.8,0,0,-s*.85);for(let u=-1;u<=1;u++)for(const v of [4.4,6.2])if((u+v*2+i|0)%4)box(l,0xffbe68,u*1.8,v,2.53,.8,1.1,.05)}
@@ -212,9 +211,10 @@ export function winterfest(root,{siteMarks,contacts,lights,lamp,spill,sides,sky}
  {const g=group(far,-9,3,-47),l=group(farGlow,-9,3,-47);box(g,0x8d8f98,0,6,0,6,18,6);shape(g,new T.ConeGeometry(.5,1,4),0x3b4a5c,0,21,0,8,13,8,0,Math.PI/4);box(g,GOLD,0,28.4,0,.18,2,.18);box(g,GOLD,0,28.7,0,1,.18,.18);for(const y of [4,9])box(l,0xffbe68,0,y,3.03,1,2.4,.1);cyl(l,0xfff0c8,0,13,3.05,2.6,.12,Math.PI/2);box(g,0x20242a,0,13.4,3.2,.12,1,.05);box(g,0x20242a,.32,13,3.2,.7,.12,.05)}
  batch(solid);batch(trim,false);batch(glow,false,false,{basic:true});batch(far,false,false,{kind:'plain'});batch(farGlow,false,false,{basic:true});const bulbs=sets.map(g=>batch(g,false,false,{basic:true}).material)
  // The star on the big tree.
- const star=group(moving,0,11.85,1.2);for(let i=0;i<5;i++){const a=i/5*Math.PI*2;shape(star,new T.ConeGeometry(.5,1,4),0xffe08a,Math.sin(a)*.3,Math.cos(a)*.3,0,.36,.75,.2,0,0,-a)}ball(star,0xfff3c4,0,0,0,.42,.42,.24);batch(star,false,false,{basic:true})
+ const big=map.boxes.find(b=>b.k==='xmas'),star=group(moving,big?.x||0,11.85,big?.z||0);star.visible=!!big;for(let i=0;i<5;i++){const a=i/5*Math.PI*2;shape(star,new T.ConeGeometry(.5,1,4),0xffe08a,Math.sin(a)*.3,Math.cos(a)*.3,0,.36,.75,.2,0,0,-a)}ball(star,0xfff3c4,0,0,0,.42,.42,.24);batch(star,false,false,{basic:true})
  const ride=santa();moving.add(ride);ride.visible=false
- lamp(root,0xffb765,0,4.6,6,70,17);lamp(root,0xffb765,0,4.2,-6.6,60,15);lamp(root,0xffa95a,-19,3.6,-8.4,62);lamp(root,0xffb05e,19,3.8,-7,62);lamp(root,0xffb468,0,3.9,17.5,46);lamp(root,0xffa95a,15.4,3.6,10,40)
+ if(map.own){map.posts.forEach(p=>lamp(root,0xffb060,p.x,3.8,p.z,60));lamp(root,0xffb765,0,4,20,55)}
+ else{lamp(root,0xffb765,0,4.6,6,70,17);lamp(root,0xffb765,0,4.2,-6.6,60,15);lamp(root,0xffa95a,-19,3.6,-8.4,62);lamp(root,0xffb05e,19,3.8,-7,62);lamp(root,0xffb468,0,3.9,17.5,46);lamp(root,0xffa95a,15.4,3.6,10,40)}
  const light={sky:0xb3c3ee,ground:0x9aa6c6,fill:2.5,sun:0xc6d6ff,power:1.75,at:[-24,36,-22]}
  lights(root,true,light)
  return {base:'night',dome:{low:0x3f4d7c,high:0x0e1838,deep:0x070c20,glow:0xdfe8ff,cloud:0x36405f,cover:.6,disc:[-.5,.5,-.7]},fog:[0x33406a,.0088],light,moving,tick(t){

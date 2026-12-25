@@ -3,43 +3,18 @@ import {MAPS,mapIds} from './public/maps.mjs'
 import {climate,validAir,EVENT} from './public/climate.mjs'
 import {DEFAULTS,EXTRAS,NADES,FULL,carried,canZoom,inLoadout,pace} from './public/weapons.mjs'
 import {kick,recover,resetAim} from './public/recoil.mjs'
+import {chart,follow} from './public/paths.mjs'
 import {Cloud,SMOKE,flames,burning,FIRE} from './public/clouds.mjs'
 import {randomKit} from './public/skins.mjs'
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const names=['Flint','Cipher','Rook','Pulse','Sable','Lynx','Ghost','Vega','Orbit','Talon']
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),rnd=(a=1)=>(Math.random()*2-1)*a,F=v=>Math.round(v*1000)/1000+0
 const blank=()=>({keys:0,yaw:0,pitch:0,shoot:false,use:false,zoom:false})
-// Walkable points around every obstacle, with shortest paths between them.
+// Bot routes for each map. Player maps are charted ahead of time by atlas.mjs, so nothing waits for them.
 const nav={}
-for(const map of Object.values(MAPS)){
- const nodes=[]
- for(const b of map.boxes)if(b.h>STAIR)for(const x of [b.l-.54,b.r+.54])for(const z of [b.t-.54,b.b+.54]){
-  if(Math.abs(x)>map.W-.5||Math.abs(z)>map.D-.5)continue
-  if(clear(map,{x,z},{x,z},.43))nodes.push({x,z})
- }
- const paths=nodes.map(a=>nodes.map((b,j)=>({d:clear(map,a,b)?dist(a,b):Infinity,n:j})))
- for(let k=0;k<nodes.length;k++)for(let i=0;i<nodes.length;i++)for(let j=0;j<nodes.length;j++){
-  const q=paths[i][k].d+paths[k][j].d
-  if(q<paths[i][j].d)paths[i][j]={d:q,n:paths[i][k].n}
- }
- nav[map.id]={nodes,paths}
-}
-export function route(map,p,g){
- if(clear(map,p,g,.38))return [g]
- const {nodes,paths}=nav[map.id]
- let start=[],end=[],best=Infinity,path=[]
- nodes.forEach((n,i)=>{if(clear(map,p,n,.345))start.push(i);if(clear(map,g,n,.35))end.push(i)})
- for(let i of start)for(let j of end){
-  let d=dist(nodes[i],p)+paths[i][j].d+dist(nodes[j],g)
-  if(d<best){
-    best=d;path=[nodes[i]]
-    let a=i
-    while(a!==j&&path.length<25){a=paths[a][j].n;path.push(nodes[a])}
-    path.push(g)
-  }
- }
- return path
-}
+export const learn=(id,chart)=>{nav[id]=chart},forget=id=>{delete nav[id]}
+for(const map of Object.values(MAPS))nav[map.id]=chart(map)
+export const route=(map,p,g)=>follow(map,nav[map.id]??=chart(map),p,g)
 function trace(o,v,p){
  let top=eye(p),x=p.x-o.x,z=p.z-o.z,along=v.x*x+v.z*z,h=top-o.y
  let d=along+h*v.y,disc=.223**2-(x*x+z*z+h*h-d*d)
@@ -90,7 +65,7 @@ export class Match{
   this.time=0;this.people=[];this.events=[];this.score=[0,0];this.number=0;this.phase='idle';this.until=0;this.bomb=null;this.smokes=[];this.fires=[];this.drops=[];this.nades=[];this.thrown=0;this.streak=[1,1];this.winner=-1;this.reason='';this.ended=false
  }
  get humans(){return this.people.filter(p=>!p.bot)}
- info(){return {map:this.mapId,mix:this.mix,size:this.size,fill:this.fill,difficulty:this.difficulty,counts:[0,1].map(t=>this.humans.filter(p=>p.team===t).length),score:this.score,phase:this.phase}}
+ info(){return {map:this.mapId,name:this.map.name,mix:this.mix,size:this.size,fill:this.fill,difficulty:this.difficulty,counts:[0,1].map(t=>this.humans.filter(p=>p.team===t).length),score:this.score,phase:this.phase}}
  event(kind,data={}){this.events.push({kind,...data})}
  create(team,i,bot=true){
   const id=team*5+i

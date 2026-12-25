@@ -1,9 +1,28 @@
 // Map art. buildStage makes the scenery for one map from its collision boxes.
 import {as,T,V,cone,metal,dark,steel,gold,cream,panel,rand,group,shape,box,ball,cyl,beam,batch,texture,noise,plane,sign} from './kit.mjs'
 import {MAPS} from './maps.mjs'
+import {blockRay} from './sim.mjs'
 import {forest} from './forest.mjs'
 import {winterfest} from './noel.mjs'
 import {weathered} from './sky.mjs'
+// A piece on a player map can be turned. Its art is drawn unturned inside groups that carry the turn.
+function turned(b,...groups){
+ if(!b.turn)return [b,...groups]
+ const [w,d]=b.turn%2?[b.d,b.w]:[b.w,b.d];return [{...b,x:0,z:0,w,d,l:-w/2,r:w/2,t:-d/2,b:d/2},...groups.map(g=>{const o=group(g,b.x,0,b.z);o.rotation.y=b.turn*Math.PI/2;return o})]
+}
+// Pairs of buildings facing each other across a lane, for hanging lights between on player maps.
+function gaps(map,k,most=9){
+ const list=[],all=map.boxes.filter(b=>b.k===k)
+ for(const a of all)for(const b of all){
+  if(a===b||list.length>=most)continue
+  for(const [lo,hi,t,e,flip] of [['l','r','t','b',0],['t','b','l','r',1]]){
+   const gap=b[lo]-a[hi],from=Math.max(a[t],b[t]),to=Math.min(a[e],b[e]);if(gap<2||gap>12||to-from<1.5)continue
+   const m=(from+to)/2,p=[a[hi],m],q=[b[lo],m],[A,B]=flip?[[m,p[0]],[m,q[0]]]:[p,q],y=Math.min(a.h,b.h,5.4)-.4
+   if(blockRay(map,{x:A[0]+Math.sign(B[0]-A[0])*.1,y:3.6,z:A[1]+Math.sign(B[1]-A[1])*.1},{x:(B[0]-A[0])*.97,y:0,z:(B[1]-A[1])*.97},1)>=1&&list.length<most)list.push([A,B,y])
+  }
+ }
+ return list
+}
 function siteMarks(map,sites,paint){
  for(let site of sites){
   let a=group(map,site.x,0,site.z)
@@ -79,14 +98,14 @@ function building(map,b){
    }
    box(face,metal,0,h-3.22,depth+.09,4.7,.1,.23)
    for(const u of [-1.95,0,1.95])box(face,0x36454d,u,h-3.34,depth+.074,.115,.21,.134,.28)
-   if(z===-12)sign(face,x<0?'A':'B',v===1?'#93502f':'#335c69','#fff6da',-3.45,2.6,depth+.14,2.1,3.45)
+   if(z===-12&&!b.own)sign(face,x<0?'A':'B',v===1?'#93502f':'#335c69','#fff6da',-3.45,2.6,depth+.14,2.1,3.45)
   }else if(width>5){
    box(face,metal,-.78,1.52,depth+.074,3.32,3.08,.13)
    box(face,steel,-.78,1.48,depth+.16,3.02,2.96,.074)
    for(let j=0;j<14;j++)box(face,0x35444c,-.78,.15+j*.212,depth+.204,3.02,.022,.025)
    box(face,metal,-.78,3.16,depth+.19,3.64,.13,.47)
    box(face,0xffe1a1,-.78,3.065,depth+.39,1.4,.068,.046)
-   let label=z<-17?(x<0?'A':'B'):z>10?(x<0?'01':'02'):'R'
+   let label=b.own?'R':z<-17?(x<0?'A':'B'):z>10?(x<0?'01':'02'):'R'
    sign(face,label,v===1?'#93502f':'#335c69','#fff8e6',width*.28,1.98,depth+.1,1.53,2.13)
    box(face,panel[v],width*.28,.43,depth+.07,1.53,.82,.07)
   }else{
@@ -124,8 +143,8 @@ function ladder(f,x,h,z,color=steel){for(const s of [-1,1])cyl(f,color,x+s*.24,h
 function parapet(g,w,d,h,color,cap){for(const s of [-1,1]){box(g,color,0,h+.28,s*(d/2-.08),w+.12,.56,.2);box(g,color,s*(w/2-.08),h+.28,0,.2,.56,d-.2);box(g,cap,0,h+.59,s*(d/2-.08),w+.26,.1,.34);box(g,cap,s*(w/2-.08),h+.59,0,.34,.1,d-.1)}}
 // Small things on the ground against walls and rocks. All of it is too low to matter to feet or bullets.
 const stoneGeo=new T.IcosahedronGeometry(.5,0)
-function litter(root,id){
- const g=group(root),map=MAPS[id],tones={relay:[0x7c7a72,0x8d887c,0x69675f],afterglow:[0x2b2d38,0x3a3040,0x24303c],dreadhold:[0x7c8580,0x8d958f,0x656e69],gtforest:[0x6c6a70,0x7c7880,0x585660],winterfest:[0xe4ebf5,0xd3deec,0xc3cfe0]}[id]
+function litter(root,map){
+ const id=map.theme,g=group(root),tones={relay:[0x7c7a72,0x8d887c,0x69675f],afterglow:[0x2b2d38,0x3a3040,0x24303c],dreadhold:[0x7c8580,0x8d958f,0x656e69],gtforest:[0x6c6a70,0x7c7880,0x585660],winterfest:[0xe4ebf5,0xd3deec,0xc3cfe0]}[id]
  for(const b of map.boxes)if(b.h>1.2&&!['post','board','slide'].includes(b.k))for(let i=0;i<4;i++){
   const long=i%2?b.d:b.w,out=(i%2?b.w:b.d)/2,n=Math.min(9,Math.round(long*.55)),a=i*Math.PI/2
   for(let j=0;j<n;j++){
@@ -247,8 +266,7 @@ function antenna(g,x,z,h,dish){
   cyl(bowl,metal,0,0,5,.56,1,Math.PI/2)
  }
 }
-function terrain(scene){
- const {boxes,sites}=MAPS.relay
+function terrain(scene,{boxes,sites}){
  let map=group(scene)
  paving(scene,'asphalt',0x7d7c77)
  let paint=0xc79a45
@@ -280,8 +298,7 @@ function terrain(scene){
  contacts(scene,boxes)
  for(let b of boxes){
   if(b.k==='wall'){as('concrete');box(map,0xa09e95,b.x,b.h/2,b.z,b.w,b.h,b.d)}
-  else if(b.k==='base')building(map,b)
-  else cargo(map,b)
+  else{const [q,g]=turned(b,map);(q.k==='base'?building:cargo)(g,q)}
  }
  let far=group(scene);as('plain')
  for(let i=0;i<110;i++){
@@ -523,8 +540,8 @@ function street(solid,glow,b){
   })
  }
 }
-function afterglow(root){
- const map=MAPS.afterglow,solid=group(root),glow=group(root),far=group(root),farGlow=group(root)
+function afterglow(root,map){
+ const solid=group(root),glow=group(root),far=group(root),farGlow=group(root)
  paving(root,'asphalt',0x5b5c60)
  // Pavements of worn slabs run round each building.
  {const g=group(root);as('flags');for(const b of map.boxes)if(b.k==='shop'){box(g,0x77767a,b.x,.012,b.z,b.w+2.1,.024,b.d+2.1)}batch(g,false,false,{even:true})}
@@ -536,9 +553,7 @@ function afterglow(root){
    for(let j=-26;j<=26;j+=4){box(f,0x4d4a46,j,b.h/2,edge+.06,.44,b.h,.2);if(j%8===2)wallLamp(f,j,4.3,edge+.14,0xffc684)}
    box(f,0x57544e,0,b.h-.2,edge+.05,56,.4,.3);box(f,0x3f3e3c,0,.25,edge+.05,56,.5,.16)
    neonSign(f,across?'SECTOR 9':'AFTERGLOW',across?1:0,across?0:8,3.7,edge+.2,6.4,1.5)
-  }else if(b.k==='shop')shop(solid,glow,root,b)
-  else if(b.k==='crate'||b.k==='container')cargo(solid,b)
-  else street(solid,glow,b)
+  }else{const [q,s,l,r]=turned(b,solid,glow,root);if(q.k==='shop')shop(s,l,r,q);else if(q.k==='crate'||q.k==='container')cargo(s,q);else street(s,l,q)}
  }
  siteMarks(glow,map.sites,0xc98a1e);contacts(root,map.boxes)
  for(let s of [-1,1]){
@@ -546,7 +561,7 @@ function afterglow(root){
   for(let j=0;j<8;j++)box(solid,0xc4c7d4,-3.2+j*.95,.008,s*21.6,.5,.01,2.6)
  }
  // Cables and lanterns over the lanes.
- for(const [a,b,y] of [[[-13,11],[-18.5,13],4.4],[[-5,12],[4,12.5],4.9],[[-5,18],[4,17],5],[[-6.5,3],[5.5,3.5],5],[[-6.5,-9],[5.5,-10],4.8],[[13,15],[17.5,16],4.7],[[-12.5,-14],[-15,-19],5],[[13.5,.5],[18,1],4.6]]){
+ for(const [a,b,y] of map.own?gaps(map,'shop'):[[[-13,11],[-18.5,13],4.4],[[-5,12],[4,12.5],4.9],[[-5,18],[4,17],5],[[-6.5,3],[5.5,3.5],5],[[-6.5,-9],[5.5,-10],4.8],[[13,15],[17.5,16],4.7],[[-12.5,-14],[-15,-19],5],[[13.5,.5],[18,1],4.6]]){
   const at=u=>[a[0]+(b[0]-a[0])*u,y-1.7*u*(1-u),a[1]+(b[1]-a[1])*u]
   for(let i=0;i<8;i++){
    beam(solid,0x14161f,at(i/8),at((i+1)/8),.03)
@@ -568,11 +583,15 @@ function afterglow(root){
   if(i%9===0)box(farGlow,neon[(i+1)%4],x*.985,h*.62,z*.985,w+.2,2.2,.4)
  }
  batch(solid);batch(glow,false,false,{basic:true});batch(far,false,false,{basic:true,map:windows,scale:.055});batch(farGlow,false,false,{basic:true})
- const holo=group(root,-.5,4.4,1.5),film=new T.MeshBasicMaterial({color:0x35dcff,transparent:true,opacity:.42,wireframe:true,depthWrite:false})
+ const holo=group(root,-.5,4.4,1.5),stand=map.boxes.find(b=>b.k==='kiosk'),film=new T.MeshBasicMaterial({color:0x35dcff,transparent:true,opacity:.42,wireframe:true,depthWrite:false})
+ if(stand)holo.position.set(stand.x,4.4,stand.z);else holo.visible=false
  holo.add(new T.Mesh(new T.IcosahedronGeometry(1.15,1),film))
  const ring=new T.Mesh(new T.TorusGeometry(1.75,.045,6,40),new T.MeshBasicMaterial({color:0xff3f98}));ring.rotation.x=1.3;holo.add(ring)
- lamp(root,0x34cfff,-.5,4.2,1.5,70,18);lamp(root,0xff3f98,-15.8,3.6,-1,60);lamp(root,0xffa04a,-15.8,3.8,14,60)
- lamp(root,0xa06bff,15.8,3.8,6,60);lamp(root,0xff5a9e,14.6,3.8,-12.5,60);lamp(root,0x3fd4ff,0,4,-20,55);lamp(root,0xffa04a,0,4.2,14,45)
+ if(map.own){if(stand)lamp(root,0x34cfff,stand.x,4.2,stand.z,70,18);map.posts.forEach((p,i)=>lamp(root,[0xff3f98,0xa06bff,0x3fd4ff,0xff5a9e,0xffa04a][i],p.x,3.8,p.z,60));lamp(root,0xffa04a,0,4.2,20,45)}
+ else{
+  lamp(root,0x34cfff,-.5,4.2,1.5,70,18);lamp(root,0xff3f98,-15.8,3.6,-1,60);lamp(root,0xffa04a,-15.8,3.8,14,60)
+  lamp(root,0xa06bff,15.8,3.8,6,60);lamp(root,0xff5a9e,14.6,3.8,-12.5,60);lamp(root,0x3fd4ff,0,4,-20,55);lamp(root,0xffa04a,0,4.2,14,45)
+ }
  const sky={sky:0xbcc7e6,ground:0x7d7280,fill:3.5,sun:0xcdd8ff,power:1.8,at:[-30,34,-22]}
  lights(root,true,sky)
  return {base:'night',dome:{low:0x3a3142,high:0x090d1c,deep:0x070a16,glow:0xe8dcff,cloud:0x2b2938,cover:.75,disc:[-.55,.42,-.72]},fog:[0x262433,.0105],light:sky,moving:holo,tick(t){holo.rotation.y=t*.5;holo.position.y=4.4+Math.sin(t*1.3)*.12;ring.rotation.z=t}}
@@ -826,8 +845,8 @@ function relic(solid,trim,glow,b){
   })
  }
 }
-function dreadhold(root){
- const map=MAPS.dreadhold,solid=group(root),trim=group(root),glow=group(root),far=group(root),farGlow=group(root)
+function dreadhold(root,map){
+ const solid=group(root),trim=group(root),glow=group(root),far=group(root),farGlow=group(root)
  peaks(root,0x9fc4b0,0x2f4a42,0x1a2b27)
  paving(root,'flags',0x84817a)
  as('')
@@ -841,14 +860,12 @@ function dreadhold(root){
     if(n%2){box(t,0x4b5652,j,3.1,edge+.16,.14,.6,.32);flame(l,j,3.36,edge+.34,.55)}
     else drape(root,b.x+(across?j*s:edge*s+.12*s),4.7,b.z+(across?edge*s+.12*s:-j*s),1.7,4,turn)
    }
-  }else if(b.k==='keep')keep(solid,trim,glow,root,b)
-  else if(b.k==='throne')monarch(solid,trim,glow,b)
-  else relic(solid,trim,glow,b)
+  }else{const [q,s,t,l,r]=turned(b,solid,trim,glow,root);if(q.k==='keep')keep(s,t,l,r,q);else if(q.k==='throne')monarch(s,t,l,q);else relic(s,t,l,q)}
  }
  siteMarks(trim,map.sites,0xc9a24b);contacts(root,map.boxes)
  // Carpet from the gate to the throne.
- box(trim,0x1d6b45,0,.006,4.4,3,.01,22.8);for(let s of [-1,1])box(trim,0xc9a24b,s*1.42,.012,4.4,.1,.008,22.8)
- for(let s of [-1,1])for(const [x,z] of [[10.93,-10],[10.93,3]])drape(root,s*(x-2.05),3.6,z,1.5,3.2,-s*Math.PI/2)
+ if(!map.own){box(trim,0x1d6b45,0,.006,4.4,3,.01,22.8);for(let s of [-1,1])box(trim,0xc9a24b,s*1.42,.012,4.4,.1,.008,22.8)
+ for(let s of [-1,1])for(const [x,z] of [[10.93,-10],[10.93,3]])drape(root,s*(x-2.05),3.6,z,1.5,3.2,-s*Math.PI/2)}
  // The rest of the castle rises beyond the walls.
  for(const [x,z,r,h] of [[-13,-40,4,25],[13,-40,4,25],[0,-46,7,34],[-25,-38,3,18],[25,-38,3,18],[-38,-16,4,21],[38,-14,4,23],[-39,16,3.6,18],[39,18,3.6,19],[-18,40,3.6,19],[18,40,3.6,19],[0,43,4.6,23]]){
   shape(far,new T.CylinderGeometry(r,r*1.12,h,12),0x55645e,x,h/2,z,1,1,1);shape(far,new T.CylinderGeometry(r*1.22,r*1.05,1.6,12),0x66756e,x,h,z,1,1,1)
@@ -858,7 +875,7 @@ function dreadhold(root){
  }
  box(far,0x4b5a54,0,9,-39,26,18,4);for(let i=0;i<13;i++)box(far,0x5b6a63,-12+i*2,18.6,-37.4,1.1,1.4,.8)
  batch(solid,true,false,{kind:'stone'});batch(trim);batch(glow,false,false,{basic:true});batch(far,false,false,{kind:'stone'});batch(farGlow,false,false,{basic:true})
- const fires=[[-6.4,2.1,-3.8,46],[6.4,2.1,-3.8,46],[-14.2,2.2,-.8,52],[19,3.6,-4.6,60],[0,4.4,14.6,38],[-19,3.2,-10,34]].map(([x,y,z,p],i)=>[lamp(root,i===4?0xffb266:flameGreen,x,y,z,p),p,i])
+ const fires=(map.own?[...map.boxes.filter(b=>b.k==='brazier').slice(0,4).map(b=>[b.x,2.1,b.z,46]),...map.posts.map(p=>[p.x,3.2,p.z,44])].slice(0,6):[[-6.4,2.1,-3.8,46],[6.4,2.1,-3.8,46],[-14.2,2.2,-.8,52],[19,3.6,-4.6,60],[0,4.4,14.6,38],[-19,3.2,-10,34]]).map(([x,y,z,p],i)=>[lamp(root,i===4&&!map.own?0xffb266:flameGreen,x,y,z,p),p,i])
  const sky={sky:0xc9e8d6,ground:0x58705f,fill:2.15,sun:0xd6ffe6,power:1.75,at:[14,36,-30]}
  lights(root,true,sky)
  return {base:'night',dome:{low:0x24513f,high:0x07140f,deep:0x07140f,glow:0xc8ffd9,cloud:0x18352a,cover:.95,disc:[.32,.46,-.83]},fog:[0x1b3a2e,.0098],light:sky,tick(t){for(const [l,p,i] of fires)l.intensity=p*(.92+.08*Math.sin(t*7+i*2)+.05*Math.sin(t*13+i))}}
@@ -887,15 +904,15 @@ function pack(root,moving){
  empty(root);root.traverse(o=>{if(!skip.has(o)){o.updateMatrix();o.matrixAutoUpdate=false}})
 }
 export function buildStage(scene,id){
- as('');const st={id,...stage(scene,id)};as('concrete');litter(st.root,id);pack(st.root,st.moving);weathered(st.root);return st
+ as('');const st={id,...stage(scene,id)};as('concrete');litter(st.root,MAPS[id]);pack(st.root,st.moving);weathered(st.root);return st
 }
 function stage(scene,id){
- const root=group(scene)
- if(id==='afterglow')return {root,...afterglow(root)}
- if(id==='dreadhold')return {root,...dreadhold(root)}
- if(id==='gtforest')return {root,...forest(root,{siteMarks,contacts,lights,spill,sky:plainSky})}
- if(id==='winterfest')return {root,...winterfest(root,{siteMarks,contacts,lights,lamp,spill,sides,sky:plainSky})}
- plainSky(root);terrain(root);lights(root,true)
+ const root=group(scene),map=MAPS[id],theme=map.theme
+ if(theme==='afterglow')return {root,...afterglow(root,map)}
+ if(theme==='dreadhold')return {root,...dreadhold(root,map)}
+ if(theme==='gtforest')return {root,...forest(root,map,{turned,siteMarks,contacts,lights,spill,sky:plainSky})}
+ if(theme==='winterfest')return {root,...winterfest(root,map,{turned,gaps,siteMarks,contacts,lights,lamp,spill,sides,sky:plainSky})}
+ plainSky(root);terrain(root,map);lights(root,true)
  return {root,base:'day',fog:[0xbdd0dc,.0097],light:{}}
 }
 export {lights}

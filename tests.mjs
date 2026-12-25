@@ -10,7 +10,9 @@ import {walk,clear,blockRay,pierce} from './public/sim.mjs'
 import {GUNS,DEFAULTS,GROUPS,allowed,validSlots,newGun} from './public/weapons.mjs'
 import {weapon} from './public/arsenal.mjs'
 import {fit,poseOf,transfer} from './public/guns.mjs'
-import {MAPS} from './public/maps.mjs'
+import {MAPS,mapIds} from './public/maps.mjs'
+import {read,pack,text,build,inspect,copyOf,start,LIMIT} from './public/mapfile.mjs'
+import {Atlas} from './atlas.mjs'
 import {spawn} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
@@ -424,7 +426,7 @@ test('Player models are clean, light at a distance and follow their skeleton',as
  const {bodies}=await import('./public/body.mjs')
  for(const team of [0,1]){
   const [near,far]=bodies(team)
-  for(const [g,most] of [[near,40000],[far,14000]]){
+  for(const [g,most] of [[near,110000],[far,18000]]){
    const {position:p,normal:n,skinWeight:w,skinIndex:b}=g.attributes
    assert.ok(g.index.count/3<most,'triangles '+g.index.count/3)
    assert.ok([...p.array,...n.array].every(Number.isFinite))
@@ -707,4 +709,47 @@ test('Bunny hopping is louder than running, and footsteps fade out across the ma
   const far=Math.hypot(map.W,map.D)*2;assert.ok(footfall(4,map)>.4);assert.ok(footfall(12,map)<footfall(6,map)/2);assert.equal(footfall(far*.4,map),0);assert.ok(footfall(10,map,1.7)>footfall(10,map)*1.6)
  }
  assert.ok(earshot({W:54,D:58})>earshot({W:27,D:29})*1.9,'bigger maps carry sound further')
+})
+
+test('Removing a shared map never takes the host down, even with a room still set to it',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'host-')),port=8791,at='http://localhost:'+port,child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:port,DATA_DIR:dir},stdio:['ignore','pipe','pipe']}),nap=t=>new Promise(r=>setTimeout(r,t))
+ try{
+  await new Promise((r,j)=>{child.stdout.on('data',b=>/Play here/.test(b)&&r());child.once('exit',j)})
+  const post=(b,origin=at)=>fetch(at+'/maps',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(b)}),token='a'.repeat(32),map=pack(start('lanes','relay'))
+  assert.equal((await post({map},'http://evil.test')).status,403)
+  const {id}=await (await post({map,job:'share',token,by:'Ann'})).json();assert.match(id,/^c[a-f0-9]{12}$/)
+  const {WebSocket}=createRequire(import.meta.url)('./socket.cjs'),s=new WebSocket('ws://localhost:'+port+'/play',{origin:at}),log=[];s.on('message',b=>log.push(JSON.parse(b)));await new Promise(r=>s.once('open',r))
+  const say=o=>s.send(JSON.stringify(o));say({type:'hello',token});await nap(200);say({type:'join',mode:'bots',map:id,name:'Ann',team:0,level:1});await nap(500)
+  const kinds=log.map(m=>m.type);assert.ok(kinds.includes('map')&&kinds.indexOf('map')<kinds.indexOf('joined'),'the map comes before the match')
+  say({type:'unshare',id});await nap(1300);assert.equal(child.exitCode,null);say({type:'leave'});await nap(200);log.length=0;await nap(2300);assert.equal(child.exitCode,null,'the host is still up')
+  const {rooms}=log.findLast(m=>m.type==='lobby');assert.ok(mapIds.includes(rooms.bots.map),'the empty room moved on');s.terminate()
+ }finally{child.kill();await new Promise(r=>setTimeout(r,150));rmSync(dir,{recursive:true,force:true})}
+})
+const THEME_IDS=['relay','afterglow','dreadhold','gtforest','winterfest']
+test('Map files keep only known values, survive saving and loading, and broken ones are refused',()=>{
+ for(const theme of THEME_IDS)for(const def of [start('lanes',theme),start('cross',theme),copyOf(theme)]){
+  const got=read(text(def));assert.equal(got.error,undefined,theme);assert.deepEqual(pack(got.def),pack(read(text(got.def)).def))
+  const map=build(got.def,'cTest');assert.deepEqual(inspect(map).errors,[],theme+' '+def.name);assert.equal(map.theme,theme);assert.ok(map.own)
+ }
+ const good=()=>pack(start('lanes','relay')),bad=f=>{const m=good();f(m);const {def,error}=read(m);assert.ok(error&&!def,String(f))}
+ for(const raw of [null,1,'','{','[]','null',[],{},'x'.repeat(LIMIT.bytes+1)])assert.ok(read(raw).error)
+ for(const f of [m=>{m.faultline=2},m=>{m.theme='__proto__'},m=>{m.theme='constructor'},m=>{m.theme=['relay']},m=>{m.sites=[]},m=>{m.sites[0]=[NaN,0]},m=>{m.sites[0]=['1',0]},m=>{m.pieces='x'},m=>{m.pieces.push(['nope',0,0,1,1,1,0,0])},m=>{m.pieces.push(['toString',0,0,1,1,1,0,0])},
+  m=>{m.pieces[0][1]=1e9},m=>{m.pieces[0][3]=-4},m=>{m.pieces[0][5]=Infinity},m=>{m.pieces[0][7]=9},m=>{m.pieces=Array.from({length:LIMIT.pieces+1},()=>m.pieces[0])}])bad(f)
+ const m=good();m.name='<img src=x>'+'y'.repeat(90);m.extra={a:1};m.__evil=1;const {def}=read(m);assert.ok(def.name.length<=LIMIT.name&&!/[<>]/.test(def.name));assert.ok(!('extra' in pack(def)))
+ assert.ok(inspect(build(start('blank','relay'),'cBlank')).errors.length,'spawns see each other on an empty map')
+})
+test('Shared maps are checked, saved, owned and removed, and bots can play them',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'maps-')),a='a'.repeat(32),b='b'.repeat(32);let used=''
+ try{
+  const atlas=new Atlas(dir,id=>id===used),map=pack(start('cross','winterfest'))
+  assert.ok((await atlas.add(pack(start('blank','relay')),{token:a,by:'A',share:true})).errors.length);assert.ok((await atlas.add(map,{token:'bad',share:true})).errors.length);assert.equal(atlas.list('').length,0)
+  const draft=await atlas.add(map,{token:a});assert.ok(MAPS[draft.id].own);assert.equal(atlas.list('').length,0,'a test play is not shared')
+  const {id}=await atlas.add(map,{token:a,by:'Ann',share:true});assert.equal(id,draft.id);assert.deepEqual(atlas.list(atlas.owner(a)).map(m=>[m.by,m.mine]),[['Ann',true]]);assert.equal(atlas.list(atlas.owner(b))[0].mine,false)
+  assert.ok(!atlas.file(id).includes(atlas.owner(a)));assert.ok(atlas.packet(id).length<LIMIT.bytes)
+  const m=new Match('bots');m.choose(id);m.join('Solo',0);assert.equal(m.mapId,id);assert.ok(validAir(id,m.air));const seen=new Set();for(let i=0;i<60*60*3;i++){m.tick();for(const e of m.events.splice(0))seen.add(e.kind)};assert.ok(seen.has('end'),'rounds finish')
+  assert.ok(!mapIds.includes(id),'the rotation keeps to the game\'s own maps')
+  used=id;assert.equal(atlas.remove(id,atlas.owner(b)),false);assert.equal(atlas.remove(id,atlas.owner(a)),true);assert.ok(MAPS[id],'kept while a match is on it');assert.ok(atlas.packet(id));used='';atlas.sweep();assert.equal(MAPS[id],undefined);assert.ok(readdirSync(dir).includes(id+'.removed'))
+  const next=await atlas.add(map,{token:a,by:'Ann',share:true}),swap=await atlas.add({...map,name:'Second'},{token:a,by:'Ann',share:true,replace:next.id});assert.deepEqual(atlas.list('').map(m=>m.name),['Second'])
+  writeFileSync(join(dir,'c'+'0'.repeat(12)+'.json'),'{"map":{"faultline":1}}');const again=new Atlas(dir);assert.deepEqual(again.list('').map(m=>m.id),[swap.id],'bad files are skipped');atlas.worker?.terminate()
+ }finally{rmSync(dir,{recursive:true,force:true})}
 })

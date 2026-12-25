@@ -123,6 +123,28 @@ within a second, and an HE clears the middle for longer. Molotovs ($400) and
 incendiaries ($500) break on the ground and burn anyone standing there except
 the thrower's teammates. Smoke puts fire out. Bots use grenades too.
 
+MAP EDITOR
+Open Maps in the main menu. Pick a theme, then start from three lanes, a
+crossroads, an empty yard or a copy of one of the game's own maps.
+Click a piece on the left and click the plan to place it. Drag to move it, and
+drag its corners or edges to resize it. R turns, Del removes, Ctrl+D copies,
+Ctrl+Z undoes, the arrow keys nudge, and Alt gives fine steps. The wheel zooms
+and a right drag moves the plan. Sites and the Wardens' bot spots (the blue
+diamonds) can be dragged too. The 3D view shows the finished map.
+The list on the right says what needs fixing, such as spawns that see each
+other or a site nobody can reach. Bot trial plays about 40 quick rounds and
+says whether the sides are even.
+Test play     Opens the map in Practice. Leave to return to the editor.
+Save file     Saves a .faultline file. Open file, or drop one on the page.
+Share         Puts the map on this host for everyone. The host checks it by
+              itself, so nobody has to approve it. Sharing again replaces
+              your older version. You or the host can remove it.
+Everyone finds shared maps under Player maps on the Play page, and the host
+sends the map when they join. Your own maps are kept in your browser, so save
+a file for any you want to keep. Shared maps are saved in data/maps.
+Pieces stand upright, there are no ramps or upper floors, and every map is the
+same overall size with up to 140 pieces.
+
 CROSSHAIR
 Open Crosshair in the main menu, or press Esc in a match and choose it
 there. Pick a preset, or set the color, parts, length, thickness, gap,
