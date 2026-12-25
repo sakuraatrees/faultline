@@ -18,7 +18,7 @@ import {spawn} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
 import {readLink,songUrl,validSong} from './public/songs.mjs'
-import {CLIMATE,climate,validAir,EVENT,festive} from './public/climate.mjs'
+import {CLIMATE,TIMES,WEATHER,climate,validAir,EVENT,festive} from './public/climate.mjs'
 import {clip,footing,struck,passed,SURFACES,TAKES} from './public/audio.mjs'
 import {PACKS,BEDS} from './public/sounds.mjs'
 import {layers} from './public/ambience.mjs'
@@ -509,6 +509,8 @@ test('Practice never ends, refills, respawns and lets bots be switched off',()=>
 })
 test('Every match gets a sky that suits its map, and only a valid one can be set',()=>{
  for(const map of Object.keys(MAPS)){let last=null;for(let i=0;i<200;i++){const air=climate(map,last);assert.ok(validAir(map,air));if(last)assert.notDeepEqual(air,last);last=air}assert.ok(CLIMATE[map].times.length>1&&CLIMATE[map].weather.length>3)}
+ for(const time of Object.keys(TIMES))for(const weather of Object.keys(WEATHER))assert.ok(validAir('stadium',{time,weather}),'Stadium at '+time+' in '+weather)
+ assert.ok(Object.values(CLIMATE).every(c=>c.weather.includes('snow')))
  const {m}=pair();assert.ok(validAir(m.mapId,m.snapshot().r.air))
  m.choose('relay');m.air={time:'day',weather:'clear'}
  for(const bad of [null,'rain',{},{time:'day'},{time:'day',weather:'storm'},{time:'constructor',weather:'clear'},{time:['day'],weather:'clear'}])assert.equal(m.weather(bad),false)

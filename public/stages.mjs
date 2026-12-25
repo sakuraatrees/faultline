@@ -36,8 +36,8 @@ function siteMarks(map,sites,paint){
 }
 function contacts(scene,boxes){
  const contact=texture(128,128,(c,w,h)=>{
-  for(let i=0;i<16;i++){
-   c.fillStyle='rgba(14,21,31,.058)';c.fillRect(i,i,w-i*2,h-i*2)
+  for(let i=0;i<32;i++){
+   c.fillStyle='rgba(14,21,31,'+.06*i/31+')';c.fillRect(i,i,w-i*2,h-i*2)
   }
  })
  let shadowMat=new T.MeshBasicMaterial({map:contact,transparent:true,depthWrite:false,opacity:.45})

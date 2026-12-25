@@ -217,7 +217,7 @@ export function winterfest(root,map,{turned,gaps,siteMarks,contacts,lights,lamp,
  else{lamp(root,0xffb765,0,4.6,6,70,17);lamp(root,0xffb765,0,4.2,-6.6,60,15);lamp(root,0xffa95a,-19,3.6,-8.4,62);lamp(root,0xffb05e,19,3.8,-7,62);lamp(root,0xffb468,0,3.9,17.5,46);lamp(root,0xffa95a,15.4,3.6,10,40)}
  const light={sky:0xb3c3ee,ground:0x9aa6c6,fill:2.5,sun:0xc6d6ff,power:1.75,at:[-24,36,-22]}
  lights(root,true,light)
- return {base:'night',dome:{low:0x3f4d7c,high:0x0e1838,deep:0x070c20,glow:0xdfe8ff,cloud:0x36405f,cover:.6,disc:[-.5,.5,-.7]},fog:[0x33406a,.0088],light,moving,tick(t){
+ return {base:'night',snowy:1,dome:{low:0x3f4d7c,high:0x0e1838,deep:0x070c20,glow:0xdfe8ff,cloud:0x36405f,cover:.6,disc:[-.5,.5,-.7]},fog:[0x33406a,.0088],light,moving,tick(t){
   for(const [i,m] of bulbs.entries())m.color.setScalar(.82+.3*Math.sin(t*1.7+i*Math.PI));star.rotation.y=t*.6
   // Santa passes over about once a minute.
   const u=(t%64)/17;ride.visible=u<1;if(u<1){ride.position.set(-95+190*u,34+13*Math.sin(u*Math.PI)+Math.sin(t*2)*.5,-62);ride.rotation.z=.3*Math.cos(u*Math.PI)}

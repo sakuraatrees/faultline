@@ -6,11 +6,11 @@ import {MAPS} from './maps.mjs'
 export const airs=map=>CLIMATE[MAPS[map]?.theme||map]
 export const CLIMATE={
  relay:{times:['day','day','dawn','dusk','night'],weather:['clear','clear','cloudy','rain','snow','fog']},
- afterglow:{times:['night','night','dusk','dawn'],weather:['clear','cloudy','rain','rain','storm','fog']},
+ afterglow:{times:['night','night','dusk','dawn'],weather:['clear','cloudy','rain','rain','storm','snow','fog']},
  dreadhold:{times:['night','night','dusk','dawn'],weather:['clear','cloudy','rain','storm','snow','fog']},
  gtforest:{times:['day','day','dawn','dusk','night'],weather:['clear','clear','cloudy','rain','storm','snow','fog']},
  winterfest:{times:['night','night','dusk','dawn'],weather:['snow','snow','snow','clear','cloudy']},
- stadium:{times:['night','night','day','day','dusk'],weather:['snow','snow','clear','clear','cloudy','rain']}
+ stadium:{times:['night','day','dawn','dusk'],weather:['snow','clear','cloudy','rain','storm','fog']}
 }
 const pick=(a,rng)=>a[Math.floor(rng()*a.length)]
 // A random sky for a map, different from the last one.

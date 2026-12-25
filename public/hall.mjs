@@ -1,6 +1,6 @@
 // The player who stands on the main menu, carrying your best-looking weapon. It borrows the menus' weapon renderer.
 import {T,V,clamp} from './kit.mjs'
-import {Body} from './body.mjs'
+import {Body,dressed} from './body.mjs'
 import {GUNS} from './weapons.mjs'
 const CALM=matchMedia('(prefers-reduced-motion:reduce)')
 const smooth=k=>{k=clamp(k,0,1);return k*k*(3-2*k)},hump=(t,a,b,c,d)=>smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c))),wave=Math.sin
@@ -63,6 +63,7 @@ export class Hall{
   body.pose({id:0,...who,idle,x:0,y:0,z:0,yaw:Math.PI+yaw,pitch:(blade?0:-.42)+idle.raise,hp:100,ground:true,bag:{}},dt,now,this.fresh,1);this.fresh=false
   cam.aspect=w/h;cam.fov=w/h<.75?31:24;const hat=this.xmas?.09:0;cam.position.set(-.1,1.28+hat,3.5+hat*3);cam.lookAt(-.1,1.06+hat,0);cam.updateProjectionMatrix()
   const size=r.getSize(new T.Vector2());if(size.x!==w||size.y!==h)r.setSize(w,h,false)
+  if(!dressed(who.team))return
   r.render(this.scene,cam);const x=c.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(r.domElement,0,0)
  }
 }

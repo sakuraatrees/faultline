@@ -115,7 +115,7 @@ function crowd(root){
   })
  }
  const g=new T.BufferGeometry();for(const [k,a] of [['position',p],['normal',n],['seat',seat]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));g.setIndex(x)
- const m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff})
+ const m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff});m.defines={BARE:1}
  m.onBeforeCompile=s=>{
   s.uniforms.moodTime=mood.time;s.uniforms.cheer=mood.cheer
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 seat;varying vec3 vSeat;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSeat=seat;')

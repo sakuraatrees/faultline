@@ -19,7 +19,7 @@ const SKY={
  fog:{cover:1,over:1,dim:.4,fill:1,thick:2.6,wind:.1}
 }
 // Shared by every material on a map: rain darkens and shines it, snow settles on top, and burst breaks it up.
-export const ground={wet:{value:0},snow:{value:0},burst:{value:0},shine:{value:hex(0x8fa3b8)},shade:{value:null},bounce:{value:null},strength:{value:1},blaze:{value:new T.Vector4()}}
+export const ground={wet:{value:0},snow:{value:0},laid:{value:0},burst:{value:0},shine:{value:hex(0x8fa3b8)},shade:{value:null},bounce:{value:null},strength:{value:1},blaze:{value:new T.Vector4()}}
 // How closed in each spot on a map is, seen from above: red is how much stands near it, green how tall that is.
 // Made from the collision boxes, so every map gets soft corners without extra lights.
 const shades={}
@@ -62,7 +62,7 @@ export function weathered(root){
   const before=m.onBeforeCompile,plain=before===T.Material.prototype.onBeforeCompile,lit=!m.isMeshBasicMaterial
   m.onBeforeCompile=(s,r)=>{
    if(!plain)before.call(m,s,r)
-   Object.assign(s.uniforms,{wet:ground.wet,snow:ground.snow,burst:ground.burst,shine:ground.shine,shade:ground.shade,bounce:ground.bounce,strength:ground.strength,blaze:ground.blaze})
+   Object.assign(s.uniforms,{wet:ground.wet,snow:ground.snow,laid:ground.laid,burst:ground.burst,shine:ground.shine,shade:ground.shade,bounce:ground.bounce,strength:ground.strength,blaze:ground.blaze})
    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 cell;uniform float burst;varying vec3 vSpot;vec3 toss(vec3 p){return fract(sin(vec3(dot(p,vec3(12.1,31.7,7.3)),dot(p,vec3(26.9,18.3,41.1)),dot(p,vec3(5.7,61.3,17.9))))*4375.85)*2.-1.;}')
     .replace('#include <begin_vertex>',`#include <begin_vertex>
     if(burst>0.&&dot(cell,cell)>0.){
@@ -71,7 +71,7 @@ export function weathered(root){
      transformed=cell+w+(normalize(cell-vec3(0.,-26.,0.))*(1.+.8*h.x)+h*.35)*burst;
     }
     vSpot=(modelMatrix*vec4(transformed,1.)).xyz;`)
-   if(lit)s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float wet,snow,strength;uniform vec3 shine;uniform vec4 blaze;uniform sampler2D shade,bounce;varying vec3 vSpot;\nfloat grit(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}')
+   if(lit)s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float wet,snow,laid,strength;uniform vec3 shine;uniform vec4 blaze;uniform sampler2D shade,bounce;varying vec3 vSpot;\nfloat grit(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}\n// The same noise with its slope, so snow gets its bumps from one look-up per size. x is the height, yz the slope.\nvec3 mound(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.),d=30.*f*f*(f*(f-2.)+1.);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);float a=h.y-h.x,b=h.z-h.x,c=h.x-h.y-h.z+h.w;return vec3(h.x+a*u.x+b*u.y+c*u.x*u.y,d*vec2(a+c*u.y,b+c*u.x));}\n// Boot prints: trails that wander across the ground, left and right foot in turn. p.y runs along the trail.\nvec3 trail(vec2 p,float seed){\n float lane=floor(p.x/5.),h=fract(sin(lane*31.7+seed)*4375.5),part=fract(sin(lane*17.3+floor((p.y+h*9.)/11.)*7.7+seed)*4375.5);if(part<.2)return vec3(0.);\n float turn=p.y*.31+h*40.,mid=(lane+.3+.4*h)*5.+sin(turn)*.9,step1=floor(p.y/.37),foot=mod(step1,2.)*2.-1.,j=fract(sin(step1*12.9+lane*3.1+seed)*4375.5)-.5;\n vec2 d=vec2(p.x-mid-foot*.12-j*.05,(fract(p.y/.37)-.5)*.37-j*.04);d.x-=d.y*.28*cos(turn);\n vec2 e=d/vec2(.062-.014*smoothstep(-.02,.06,-d.y),.142);float r=length(e);if(r>1.4)return vec3(0.);\n float wall=smoothstep(.55,.85,r)*(1.-smoothstep(1.,1.25,r));\n return vec3(.25*smoothstep(.9,1.1,r)*(1.-smoothstep(1.1,1.4,r))-(1.-smoothstep(.6,1.05,r)),wall*normalize(e+.0001));\n}')
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     float up=dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz);
     vec3 facing=normalize((vec4(normal,0.)*viewMatrix).xyz);
@@ -89,12 +89,43 @@ export function weathered(root){
     diffuseColor.rgb*=1.-.36*contact;
     float film=wet*smoothstep(.52,.93,up)*smoothstep(.21,.76,stain);
     diffuseColor.rgb*=1.-wet*.115-film*.27;
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.83,.9)*(.82+.3*diffuseColor.g),snow*smoothstep(.35,.85,up)*.86);`)
+    float frost=0.;
+    #ifndef BARE
+    // Lying snow. It rests on whatever faces up, banks against walls, and is thin where people walk.
+    if(snow>0.){
+     float flat3=dot(nonPerturbedNormal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz),px=max(length(dFdx(vSpot)),length(dFdy(vSpot))),low=1.-smoothstep(.04,.2,abs(vSpot.y));
+     vec3 A=mound(vSpot.xz*.42+3.),B=mound(vSpot.xz*1.7+11.),C=mound(vSpot.xz*7.3)*(1.-smoothstep(.03,.11,px)),D=mound(vSpot.xz*31.)*(1.-smoothstep(.008,.026,px));
+     float bank=clamp(near.r*1.3+contact,0.,1.)*inside,walked=low*(1.-bank)*smoothstep(.42,.74,A.x*.6+B.x*.4);
+     float lying=smoothstep(.5,.72,flat3+(B.x-.5)*.3+(C.x-.5)*.16);
+     // Drifts reach a little way up anything that stands on the ground.
+     float drift=(1.-smoothstep(-.03,.03,vSpot.y-.075-.17*A.x*B.x-.05*C.x))*step(-.2,flat3)*(1.-step(.6,flat3));
+     frost=snow*max(lying*(1.-walked*(.05+.42*(1.-laid)*smoothstep(.56,.74,C.x*.45+B.x*.4+D.x*.15)))*mix(1.,.9,laid*low),drift*.94);
+     vec3 P=low>0.&&px<.05?(trail(vSpot.xz,1.)+trail(vSpot.zx,5.).xzy)*low*lying*(1.-smoothstep(.02,.05,px))*(1.-bank):vec3(0.);
+     float deep=A.x*.42+B.x*.36+C.x*.14+D.x*.08+P.x*.5;
+     vec3 white=mix(vec3(.7,.77,.88),vec3(.97,.98,1.),smoothstep(.05,.6,deep));
+     white*=mix(1.,.86,walked*.7)*(1.-.4*clamp(closed,0.,1.));
+     diffuseColor.rgb=mix(diffuseColor.rgb,white,frost*.96);
+     // Tilt the surface so light rakes over the bumps. A drift on a wall turns to face the sky.
+     vec2 slope=A.yz*.13+B.yz*.17+C.yz*.06+D.yz*.05-P.yz*.6;
+     vec3 calm=normalize((vec4(nonPerturbedNormal,0.)*viewMatrix).xyz),lean=normalize(mix(calm,vec3(calm.x,0.,calm.z)*.7*smoothstep(.03,.12,vSpot.y)+vec3(0.,1.,0.),drift)-vec3(slope.x,0.,slope.y)*frost);
+     normal=normalize(mix(normal,(viewMatrix*vec4(lean,0.)).xyz,frost));
+    }
+    #endif`)
     .replace('#include <opaque_fragment>',`if(blaze.w>.001){
      // Firelight from the charge going off.
      vec3 away=blaze.xyz-vSpot;outgoingLight+=(diffuseColor.rgb+.02)*vec3(1.,.56,.24)*blaze.w*(.22+.78*max(0.,dot(facing,normalize(away))))/(1.+dot(away,away)*.045);
     }
     #ifndef USE_ALPHATEST
+    #ifndef BARE
+    if(frost>.3){
+     // Single crystals catch the light as you move past them.
+     float fine=1.-smoothstep(.004,.014,max(length(dFdx(vSpot)),length(dFdy(vSpot))));
+     if(fine>0.){
+      vec3 g=floor(vSpot*85.),e=normalize(cameraPosition-vSpot);float k=fract(sin(dot(g,vec3(12.98,78.23,37.71)))*4375.5);
+      outgoingLight+=vec3(.9,.95,1.)*step(.985,k)*pow(max(0.,sin(k*900.+dot(e,vec3(37.,23.,31.)))),14.)*fine*frost*(.12+.75*dot(outgoingLight,vec3(.33)));
+     }
+    }
+    #endif
     vec3 pool=texture2D(bounce,floorUV).rgb*inside*strength;
     outgoingLight+=pool*(.042+diffuseColor.rgb*.53)*(1.-smoothstep(1.3,4.6,vSpot.y));
     if(wet>0.){
@@ -195,7 +226,7 @@ export class Sky{
   u.at.value.copy(sun.position).setY(slope*Math.hypot(sun.position.x,sun.position.z)).normalize()
   if(st.root.userData.peaks){const a=TIME[air.time].peak,b=TIME[base].peak,k=w.over?.8:1;st.root.userData.peaks.material.color.setRGB(...a.map((n,i)=>n/b[i]*k))}
   ground.bounce.value=bounceOf(st);ground.strength.value=air.time==='night'?1:air.time==='day'?.37:.72
-  ground.shade.value=shadeOf(st.id);ground.wet.value=w.wet||0;ground.snow.value=w.snow||0;ground.shine.value.copy(fog)
+  ground.shade.value=shadeOf(st.id);ground.wet.value=w.wet||0;ground.snow.value=w.snow||st.snowy||0;ground.laid.value=st.snowy||0;ground.shine.value.copy(fog)
   const f=this.hand,k=this.lit=TIME[air.time].hand*(w.over?.92:1);this.smoke=TIME[air.time].smoke.map(n=>n*(w.over?.94:1));f.hemi.color.copy(hemi.color);f.hemi.groundColor.copy(hemi.groundColor);f.sun.color.copy(sun.color);f.hemi.intensity=1.5*k;f.sun.intensity=Math.max(1.75,t.power??2.88)*k*(w.over?.62:1);if(f.hemi.parent)f.hemi.parent.environmentIntensity=.5*k*k
   this.wind=w.wind;this.bolts=!!w.bolts;this.next=4+Math.random()*6;this.flash=0
   const d=this.d;this.drops.visible=!!w.fall;this.fall=w.fall||0;this.density(this.share);d.flake.value=w.snow?1:0;d.wind.value.set(w.snow?.35:.12+.2*w.wind,0,w.snow?.2:.08+.1*w.wind);d.tint.value.copy(w.snow?hex(0xffffff):fog.clone().lerp(hex(0xe8f1ff),.6));if(air.time==='night'&&w.snow)d.tint.value.set(0xb9c6e4);d.power.value=w.snow?.9:.34
