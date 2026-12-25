@@ -10,7 +10,8 @@ export const TIERS=[
 export const CASES={
  field:{name:'Field Case',color:'#8d9aa5',free:true,how:'Free. Open as many as you like.',odds:[84,13,2.6,.35,.05]},
  relay:{name:'Relay Case',color:'#ffa52e',how:'One for every round you play.',odds:[54,30,12,3.3,.7]},
- monarch:{name:'Monarch Case',color:'#37e08a',how:'One for finishing a match, two if you win it.',odds:[0,54,32,11,3]}
+ monarch:{name:'Monarch Case',color:'#37e08a',how:'One for finishing a match, two if you win it.',odds:[0,54,32,11,3]},
+ holiday:{name:'Holiday Case',color:'#e0453a',bow:'#f3dfb0',own:true,how:'One for every round you win on Winterfest. Its skins drop nowhere else.',odds:[30,40,22,6.5,1.5]}
 }
 export const SKINS={}
 // metal and glow set the finish, model picks a knife shape, gift skins belong to everyone and never drop.
@@ -72,12 +73,31 @@ add('hands',['Astral Gloves',3,'galaxy',['#0b0628','#7a3cff','#ff4fa8','#c9f4ff'
  ['Bengal',2,'tiger',['#e0801f','#17110d','#ffc070']],['Viper Scale',2,'scales',['#1f7a4d','#8ff0b4','#0b3422']],
  ['Koi Pond',3,'koi',['#0d2b4c','#ff5a2b','#fff4e2','#3f9ac9']],['Cherry Storm',3,'sakura',['#2a1030','#ff9fc4','#ffe3ee','#a56fc9']],
  ['Crown Filigree',4,'filigree',['#14161d','#f0c254','#3a2a10'],{glow:.12}],['Nebula Drift',4,'doppler',['#120a3a','#5a2bff','#ff2f9e','#29c8ff'],{glow:.3}])
-const tiers=TIERS.map((t,i)=>Object.values(SKINS).filter(s=>s.tier===i&&!s.gift))
+// Christmas skins, which only come from the Holiday Case.
+const before=new Set(Object.keys(SKINS))
+add('galil',['Snowdrift',0,'camo',pal.ice])
+add('mp9',['Frosted Pine',0,'camo',['#21402f','#dfe9ef','#35614a','#f6fafc']])
+add('p2000',['Hot Cocoa',0,'marble',['#5a3524','#ecd9c0','#3a2016']])
+add('glock',['Candy Cane',1,'candy',['#f3efe8','#c8242c','#2f8a52']])
+add('mac10',['Gift Wrap',1,'wrap',['#a81f28','#f0cf7a','#f6ead2']])
+add('ssg08',['First Snow',1,'frost',['#5d8fc0','#cfe4f4','#ffffff']])
+add('nova',['Gingerbread',1,'ginger',['#a8662f','#fbf4e8','#d8343c','#3f9a5c','#f2b93c']])
+add('m4a1s',['Ugly Sweater',2,'knit',['#1f5b3c','#f4efe4','#c9303a']])
+add('usp',['Silent Night',2,'frost',['#0c1838','#2c4f92','#dcecff'],{glow:.18}])
+add('p90',['Fairy Lights',2,'fairy',['#10241b','#ff4a3a','#ffce4a','#4fe08a','#58b0ff'],{glow:.4}])
+add('ak47',['Gingerbread House',3,'ginger',['#8f5226','#fffaf0','#e0343f','#37a866','#ffc545']])
+add('awp',['Candy Cane Lane',3,'candy',['#f7f4ee','#d01f2c','#1f8f55'],M])
+add('deagle',['Silver Bells',3,'frost',['#8a97a6','#e9f1f8','#ffffff'],M])
+add('m4a4',['Northern Lights',4,'aurora',['#071226','#2dff9c','#7a4dff','#35d6ff'],{glow:.4}])
+add('knife',['Butterfly Winterfrost',4,'frost',['#3f7fc4','#d9f0ff','#ffffff'],{metal:1,glow:.12,model:'butterfly'}],['Karambit Candy Cane',4,'candy',['#fbf8f2','#d8202e','#2a9a5c'],{metal:1,model:'karambit'}])
+add('hands',['Fair Isle',2,'knit',['#23395c','#f2eee2','#c9303a']],["Santa's Mittens",3,'knit',['#b3202a','#fdfaf4','#f0cf7a']])
+for(const s of Object.values(SKINS))if(!before.has(s.id))s.box='holiday'
+const tiers=Object.fromEntries(Object.entries(CASES).map(([id,c])=>[id,TIERS.map((t,i)=>Object.values(SKINS).filter(s=>s.tier===i&&!s.gift&&(c.own?s.box===id:!s.box)))]))
 export function roll(box,rng=Math.random){
  let left=rng()*100,tier=0
  const {odds}=CASES[box]
  while(tier<4&&left>=odds[tier])left-=odds[tier++]
- return tiers[tier][Math.floor(rng()*tiers[tier].length)].id
+ const list=tiers[box][tier];return list[Math.floor(rng()*list.length)].id
 }
 // Bots carry a random mix so skins show up in every match.
 export function randomKit(){
@@ -344,6 +364,57 @@ function side(c,w,h,skin,{front,span,top},right){
    for(let i=0;i<9;i++){const px=x-z*(3.4+i*.8),r=z*(.3+i*.12);glowSpot(px,y+rnd(1,-1)*r,r*1.8,i%2?ink[1]:ink[2],.75)}
   },
   // After the anime M4A4: speed lines, torn blue panels, smoke, a shouting operator and manga lettering.
+  // Knitted rows of stitches: reindeer, snowflakes and zigzags.
+  knit(){
+   const rows=['','x...x...x...x...','.x.x.x.x.x.x.x.x','..x...x...x...x.','','..x.x...........','..xx.x..........','...xx...........','.xxxx........x..','..xxxxxxxxxxx...','....xxxxxxxxx...','....xxxxxxxxx...','....x.x...x.x...','....x.x...x.x...','','=','','.......x........','....x..x..x.....','.....x.x.x......','......xxx.......','....xxxxxxx.....','......xxx.......','.....x.x.x......','....x..x..x.....','.......x........','','=']
+   const a=4*u,b=3.4*u,start=9;c.lineWidth=a*.5
+   for(let y=0;y*b<h+b;y++){const row=rows[(y+start)%rows.length];for(let x=0;x*a<w+a;x++){
+    const on=row==='='||row[x%16]==='x',X0=x*a,Y0=y*b;c.strokeStyle='#00000055';c.lineWidth=a*.56;for(const q of [on?(row==='='?ink[1]:ink[0]):base]){c.beginPath();c.moveTo(X0,Y0-b*.55);c.lineTo(X0+a*.5,Y0+b*.4);c.lineTo(X0+a,Y0-b*.55);c.stroke();c.strokeStyle=q;c.lineWidth=a*.4;c.stroke()}
+   }}
+  },
+  candy(){
+   const s=40*u,lean=h*.75
+   for(let x=-lean-s;x<w+s;x+=s*2){
+    const band=(o,t,col)=>poly([x+o,h,x+o+lean,0,x+o+t+lean,0,x+o+t,h],col);band(0,s,lin(x,h,x+s,h,ink[0],ink[0]));band(s*.12,s*.1,'#ffffff40');band(s*1.32,s*.12,ink[0]);band(s*1.56,s*.12,ink[1])
+   }
+   c.fillStyle=lin(0,0,0,h,'#ffffff30','#ffffff00','#00000030');c.fillRect(0,0,w,h)
+  },
+  wrap(){
+   const s=30*u,star=(x,y,r,col)=>{const p=[];for(let i=0;i<10;i++){const a=i/10*TAU-Math.PI/2,q=i%2?r*.45:r;p.push(x+Math.cos(a)*q,y+Math.sin(a)*q)}poly(p,col)}
+   const pine=(x,y,r)=>{for(let i=0;i<3;i++)poly([x-r*(.45+i*.2),y-r*.2+i*r*.45,x,y-r+i*r*.4,x+r*(.45+i*.2),y-r*.2+i*r*.45],ink[1]);c.fillStyle=ink[1];c.fillRect(x-r*.1,y+r*.7,r*.2,r*.3)}
+   for(let j=0;j*s<h+s;j++)for(let i=0;i*s<w+s;i++){const x=(i+(j%2)/2)*s,y=j*s;(i+j)%2?pine(x,y,s*.3):star(x,y,s*.27,ink[0]);dot(x+s/2,y,s*.05,ink[1])}
+   const L=1.7*k;for(const at of [front-span*.3,front-span*.72]){const x=X(at);c.fillStyle='#00000050';c.fillRect(x-L*.62,0,L*1.24,h);c.fillStyle=lin(x-L/2,0,x+L/2,0,ink[0],'#fff3cf',ink[0]);c.fillRect(x-L/2,0,L,h)}
+   const bow=(x,y,r)=>{c.save();c.translate(x,y);c.scale(r,r);path('M0 0C-.6 -1.2 -1.8 -1 -1.6 0C-1.8 1 -.6 1.1 0 0ZM0 0C.6 -1.2 1.8 -1 1.6 0C1.8 1 .6 1.1 0 0Z',ink[0],'#7a5a1c',.08);path('M-.3 -.3H.3V.3H-.3Z','#fff3cf','#7a5a1c',.08);c.restore()}
+   bow(X(front-span*.3),Y(0),1.3*k);bow(X(front-span*.72),Y(-1),1.5*k)
+  },
+  frost(){
+   c.fillStyle=lin(0,0,0,h,ink[0],base,base);c.fillRect(0,0,w,h);clouds([base,ink[0]],16,.35)
+   // Crystals creep in from the edges.
+   const fern=(x,y,a,l,t)=>{if(l<5*u)return;const x2=x+Math.cos(a)*l,y2=y+Math.sin(a)*l;c.strokeStyle=ink[1];c.lineWidth=t;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke();for(const q of [.35,.65])for(const s of [-1,1])fern(x+(x2-x)*q,y+(y2-y)*q,a+s*1.05,l*.4,t*.65)}
+   c.globalAlpha=.55;for(let i=0;i<26;i++)fern(rnd(w),i%2?h:0,(i%2?-1:1)*Math.PI/2+rnd(.7,-.7),rnd(70,30)*u,1.8*u);c.globalAlpha=1
+   const flake=(x,y,r,a)=>{c.strokeStyle=ink[1];c.lineWidth=Math.max(1,r*.09);for(let i=0;i<6;i++){const q=a+i*TAU/6,C=Math.cos(q),D=Math.sin(q);c.beginPath();c.moveTo(x,y);c.lineTo(x+C*r,y+D*r);for(const t of [.45,.72])for(const s of [-1,1]){c.moveTo(x+C*r*t,y+D*r*t);c.lineTo(x+C*r*t+Math.cos(q+s*.95)*r*.3,y+D*r*t+Math.sin(q+s*.95)*r*.3)}c.stroke()}}
+   for(let i=0;i<34;i++){const x=rnd(w),y=rnd(h),r=rnd(24,7)*u;glowSpot(x,y,r*1.4,ink[1],.22);flake(x,y,r,rnd(1))}
+   for(let i=0;i<260;i++){c.globalAlpha=rnd(1,.3);dot(rnd(w),rnd(h),rnd(1.8,.5)*u,ink[1])}c.globalAlpha=1
+  },
+  ginger(){
+   for(let i=0;i<900;i++){c.globalAlpha=rnd(.3,.08);dot(rnd(w),rnd(h),rnd(2.4,.6)*u,i%2?'#4a2410':'#d99a5a')}c.globalAlpha=1
+   const ice=(f,t=3.4)=>{for(const [q,l,o] of [['#0000004d',t*1.5,1.6],[ink[0],t,0]]){c.strokeStyle=q;c.lineWidth=l*u;c.beginPath();for(let x=0;x<=w;x+=3*u)c.lineTo(x,f(x)+o*u);c.stroke()}}
+   const step=72*u;for(let y=step*.35,j=0;y<h;y+=step,j++){ice(x=>y+Math.abs(Math.sin(x/(15*u)))*9*u);for(let x=(j%2?8:16)*u;x<w;x+=47*u){dot(x,y+26*u,5.2*u,'#00000040');dot(x,y+24.5*u,4.8*u,ink[1+(x/47/u+j|0)%3]);dot(x-1.4*u,y+22.6*u,1.3*u,'#ffffffb0')}}
+   const man=(x,y,r,a)=>{c.save();c.translate(x,y);c.rotate(a);c.scale(r*(right?-1:1),r);path('M0 -1.5C.55 -1.5 .7 -.8 .35 -.55L1.05 -.5C1.4 -.4 1.35 0 1 .02L.5 0L.75 1.05C.75 1.45 .3 1.45 .18 1.1L0 .6L-.18 1.1C-.3 1.45 -.75 1.45 -.75 1.05L-.5 0L-1 .02C-1.35 0 -1.4 -.4 -1.05 -.5L-.35 -.55C-.7 -.8 -.55 -1.5 0 -1.5Z','#c98343',ink[0],.13);for(const s of [-1,1])path('M'+(s*.18-.07)+' -1.1h.14v.14h-.14Z',ink[0]);path('M-.2 -.85Q0 -.66 .2 -.85',null,ink[0],.08);for(const [Q,q] of [[-.3,1],[.02,2]])path('M-.09 '+Q+'h.18v.18h-.18Z',ink[q]);c.restore()}
+   for(let i=0;i<9;i++)man((i+.5)/9*w+rnd(12,-12)*u,(i%2?.36:.68)*h,rnd(17,13)*u,rnd(.35,-.35))
+  },
+  fairy(){
+   clouds(['#1f4a33','#17382a'],22,.6);for(let i=0;i<700;i++){c.globalAlpha=rnd(.55,.2);c.strokeStyle=i%2?'#2c6a49':'#173a2a';c.lineWidth=1.5*u;const x=rnd(w),y=rnd(h),a=rnd(TAU);c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*12*u,y+Math.sin(a)*12*u);c.stroke()}c.globalAlpha=1
+   for(let j=0,y=0;y<h+30*u;y+=34*u,j++){const f=x=>y+Math.sin(x/(46*u)+j*1.9)*11*u;c.strokeStyle='#050b08';c.lineWidth=1.7*u;c.beginPath();for(let x=0;x<=w;x+=5*u)c.lineTo(x,f(x));c.stroke();let i=j;for(let x=(j%2)*12*u;x<w;x+=25*u,i++){const q=ink[i%4],yy=f(x)+5*u;glowSpot(x,yy,17*u,q,.6);dot(x,yy,3.7*u,q);dot(x-.8*u,yy-.9*u,1.5*u,'#fff')}}
+  },
+  aurora(){
+   c.fillStyle=lin(0,0,0,h,base,'#0d2244',base);c.fillRect(0,0,w,h);for(let i=0;i<300;i++){c.globalAlpha=rnd(1,.25);dot(rnd(w),rnd(h),rnd(1.3,.4)*u,'#fff')}
+   // Curtains of light, drawn as thin upright strips.
+   c.globalCompositeOperation='lighter'
+   for(let j=0;j<4;j++){const p=rnd(TAU),y0=h*(.42+j*.17),q=ink[j%3],r=ink[(j+1)%3];for(let x=0;x<w;x+=2*u){const y=y0+Math.sin(x/(70*u)+p)*22*u+Math.sin(x/(23*u)+p*2)*7*u,l=(46+26*Math.sin(x/(31*u)+p*3)+16*Math.sin(x/(6*u)))*u,g=c.createLinearGradient(0,y,0,y-l);g.addColorStop(0,q+'00');g.addColorStop(.12,q+'cc');g.addColorStop(.55,r+'66');g.addColorStop(1,r+'00');c.fillStyle=g;c.globalAlpha=.75;c.fillRect(x,y-l,2.2*u,l)}}
+   c.globalCompositeOperation='source-over';c.globalAlpha=1
+   for(let i=0;i<60;i++){const x=i/60*w+rnd(6,-6)*u,r=rnd(26,12)*u,y=h;for(let n=0;n<4;n++)poly([x-r*(.42-n*.09),y-r*n*.42,x,y-r*(n*.42+.75),x+r*(.42-n*.09),y-r*n*.42],n%2?'#04101a':'#071826')}
+  },
   temukau(){
    const [blue,pink,hair]=ink,dark='#33383f',rays=(uu,vv,n,a0,a1,r0,r1,t,al=.85)=>{c.globalAlpha=al;const x=X(uu),y=Y(vv);for(let i=0;i<n;i++){const a=a0+(a1-a0)*(i+rnd(.6,-.6))/n,q=rnd(t,t*.25),s=rnd(r0*1.5,r0)*k,e=r1*k;poly([x+Math.cos(a)*s,y+Math.sin(a)*s,x+Math.cos(a-q)*e,y+Math.sin(a-q)*e,x+Math.cos(a+q)*e,y+Math.sin(a+q)*e],pink)}c.globalAlpha=1}
    // Torn-edged diagonal blue panel between two positions along the weapon.

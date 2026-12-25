@@ -6,10 +6,13 @@ export const CLIMATE={
  relay:{times:['day','day','dawn','dusk','night'],weather:['clear','clear','cloudy','rain','snow','fog']},
  afterglow:{times:['night','night','dusk','dawn'],weather:['clear','cloudy','rain','rain','storm','fog']},
  dreadhold:{times:['night','night','dusk','dawn'],weather:['clear','cloudy','rain','storm','snow','fog']},
- gtforest:{times:['day','day','dawn','dusk','night'],weather:['clear','clear','cloudy','rain','storm','snow','fog']}
+ gtforest:{times:['day','day','dawn','dusk','night'],weather:['clear','clear','cloudy','rain','storm','snow','fog']},
+ winterfest:{times:['night','night','dusk','dawn'],weather:['snow','snow','snow','clear','cloudy']}
 }
 const pick=(a,rng)=>a[Math.floor(rng()*a.length)]
 // A random sky for a map, different from the last one.
+// The Christmas season runs through December and the first six days of January. Returns the year it began, or 0.
+export const festive=(d=new Date())=>d.getMonth()===11?d.getFullYear():d.getMonth()===0&&d.getDate()<7?d.getFullYear()-1:0
 export function climate(map,last,rng=Math.random){
  const {times,weather}=CLIMATE[map];let air
  do air={time:pick(times,rng),weather:pick(weather,rng)};while(last&&air.time===last.time&&air.weather===last.weather)

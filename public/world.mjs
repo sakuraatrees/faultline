@@ -208,7 +208,7 @@ export class World{
   this.finale.stop();this.path(me,r)
   this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();this.view.get(gun,modelOf(skin));if(skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
   for(let [id,m] of Object.entries(this.models)){
-   let q=players.find(p=>p.id===+id)
+   let q=players.find(p=>p.id===+id);m.festive(r.map==='winterfest')
    // Anyone you saw fall stays down until the next round.
    if(q&&!q.alive&&(m.init||m.dead)&&me.id!==+id){m.init=false;m.root.visible=true;m.collapse(q,dt,m.root.position.distanceTo(cam.position));continue}
    m.root.visible=!!q?.alive&&me.id!==+id;m.dead=0

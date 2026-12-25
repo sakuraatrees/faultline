@@ -8,6 +8,8 @@ import {Hud} from './hud.mjs'
 import {MAPS} from './maps.mjs'
 import {Inventory} from './inventory.mjs'
 import {Hall} from './hall.mjs'
+import {festive} from './climate.mjs'
+import {decorate} from './festive.mjs'
 import {Loadout} from './loadout.mjs'
 import {cues} from './viewmodel.mjs'
 import {Crosshair,CROSS,cleanCross} from './crosshair.mjs'
@@ -123,6 +125,7 @@ tab('aim').addEventListener('click',()=>aim.show($('crossHome')))
 $('gunCard').onclick=()=>tab('armory').click();$('caseCard').onclick=()=>tab('locker').click();$('mapCard').onclick=()=>tab('play').click()
 // A link to a mode opens straight on it.
 if(new URLSearchParams(location.search).has('mode'))tab('play').click()
+if(festive())decorate($('menu'),()=>!$('menu').hidden&&$('menu').dataset.page==='home')
 let hall=null;const side=Math.random()*2|0
 // The home page: your equipped skin and any cases waiting.
 function links(){
@@ -132,6 +135,7 @@ function links(){
  if(inventory.studio)hall??=new Hall($('agent'),inventory.studio,()=>!$('menu').hidden&&!$('home').hidden&&$('overlay').hidden&&$('drop').hidden);else $('menu').classList.add('plain')
  const team=GUNS[gun].team??side,gloves=SKINS[d.equipped.hands]?d.equipped.hands:'',look=team+key+gloves;if(hall&&links.look!==look){links.look=look;hall.show({team,gun,skin:skin?.id||'',gloves})}
  const n=Object.values(d.cases).reduce((a,b)=>a+b,0);$('caseCard').querySelector('b').textContent=n?n+' to open':'Free case';$('caseCard').querySelector('em').textContent=n?'Earned in matches':'Open as many as you like'
+ const xmas=festive()&&d.cases.holiday||0;$('caseCard').querySelector('small').textContent=xmas?'Merry Christmas!':'Cases';if(xmas){$('caseCard').querySelector('b').textContent=xmas+' Holiday Case'+(xmas>1?'s':'');$('caseCard').querySelector('em').textContent=n>xmas?'And '+(n-xmas)+' more to open':'Win rounds on Winterfest for more'}
 }
 // Buttons standing in for a drop-down, one per choice.
 function segments(id){
@@ -169,7 +173,7 @@ function rooms(){
   b.disabled=count>0;b.classList.toggle('selected',b.dataset.map===shown);b.setAttribute('aria-pressed',b.dataset.map===shown)
  }
  $('mapNote').textContent=count?'In progress on '+MAPS[info.map].name+(info.mix?'. Next map after this match.':'. Set by the first player.'):shown==='mix'?alone?'A random map each time.':'Random start, then a new map after every match.':MAPS[shown].blurb+'.'
- const next=shown==='mix'?'relay':shown,card=$('mapCard');$('menu').style.setProperty('--scene','url(map-'+next+'.jpg)');card.querySelector('img').src='map-'+next+'.jpg';card.querySelector('b').textContent=modes[mode];card.querySelector('em').textContent=shown==='mix'?'Rotation':MAPS[shown].name
+ const next=shown==='mix'?festive()?'winterfest':'relay':shown,card=$('mapCard');$('menu').style.setProperty('--scene','url(map-'+next+'.jpg)');card.querySelector('img').src='map-'+next+'.jpg';card.querySelector('b').textContent=modes[mode];card.querySelector('em').textContent=shown==='mix'?'Rotation':MAPS[shown].name
  // Every match on this host, and who is in it.
  $('rooms').replaceChildren(...Object.entries(modes).map(([id,name])=>{
   const i=server?.rooms[id],n=i?i.counts[0]+i.counts[1]:0,b=document.createElement('button');b.classList.toggle('on',n>0)

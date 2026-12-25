@@ -1,6 +1,7 @@
 import {readFileSync,writeFileSync,renameSync,mkdirSync,existsSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {CASES,SKINS,roll} from './public/skins.mjs'
+import {festive} from './public/climate.mjs'
 import {GUNS,DEFAULTS,validSlots} from './public/weapons.mjs'
 // Player inventories, keyed by the private token each browser keeps. Pass no file to stay in memory.
 export class Lockers{
@@ -14,12 +15,14 @@ export class Lockers{
    console.error('Could not read inventories. The old file was kept as '+kept)
   }
  }
- get(token){
+ get(token,now){
   if(typeof token!=='string'||!/^[a-f0-9]{32}$/.test(token))return null
   const p=Object.hasOwn(this.people,token)?this.people[token]:{token,cases:{},skins:{},equipped:{},rounds:0,opened:0}
   if(!p.loadout||![0,1].every(t=>Object.keys(DEFAULTS[t]).every(g=>validSlots(t,g,p.loadout[t]?.[g]))))p.loadout=structuredClone(DEFAULTS)
   // Everyone owns the gifts. The first time, they are put on too, apart from plain knives.
   for(const s of Object.values(SKINS))if(s.gift&&!p.skins[s.id]){p.skins[s.id]=1;if(!s.plain)p.equipped[s.gun]??=s.id}
+  // Once every Christmas, there are presents.
+  const year=festive(now);if(year&&p.xmas!==year){p.xmas=year;p.cases.holiday=(p.cases.holiday||0)+3}
   // New lockers are only stored once something is in them.
   return p
  }
@@ -55,9 +58,10 @@ export class Lockers{
   this.keep(p);return true
  }
  // Called once per finished round for each player who spawned in it.
- reward(p,{won,match}){
+ reward(p,{won,match,map}){
   const gained={relay:1}
   if(match)gained.monarch=won?2:1
+  if(map==='winterfest'&&won)gained.holiday=1
   for(const [k,n] of Object.entries(gained))p.cases[k]=(p.cases[k]||0)+n
   p.rounds++;this.keep(p);return gained
  }

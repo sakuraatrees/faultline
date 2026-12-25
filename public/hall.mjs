@@ -1,6 +1,7 @@
 // The player who stands on the main menu, carrying your best-looking weapon. It borrows the menus' weapon renderer.
 import {T,clamp} from './kit.mjs'
 import {Body} from './body.mjs'
+import {festive} from './climate.mjs'
 const CALM=matchMedia('(prefers-reduced-motion:reduce)')
 export class Hall{
  // awake says whether anyone can see it. While nobody can, it does no work.
@@ -26,9 +27,10 @@ export class Hall{
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   this.size=cw+'x'+ch;const body=this.bodies[who.team]??=new Body(this.scene,who.team);this.bodies.forEach((b,i)=>{b.root.visible=i===who.team})
   this.x+=(this.to-this.x)*(1-Math.exp(-4*dt))
+  body.festive(!!festive())
   // Weapon held low and across, looking past the camera.
   body.pose({id:0,...who,x:0,y:0,z:0,yaw:Math.PI+.42+.16*this.x,pitch:-.42,hp:100,ground:true,bag:{}},dt,now,this.fresh,1);this.fresh=false
-  cam.aspect=w/h;cam.fov=w/h<.75?31:24;cam.position.set(-.1,1.28,3.5);cam.lookAt(-.1,1.06,0);cam.updateProjectionMatrix()
+  cam.aspect=w/h;cam.fov=w/h<.75?31:24;const hat=festive()?.09:0;cam.position.set(-.1,1.28+hat,3.5+hat*3);cam.lookAt(-.1,1.06+hat,0);cam.updateProjectionMatrix()
   const size=r.getSize(new T.Vector2());if(size.x!==w||size.y!==h)r.setSize(w,h,false)
   r.render(this.scene,cam);const x=c.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(r.domElement,0,0)
  }

@@ -3,8 +3,8 @@ import {PACKS,BEDS} from './sounds.mjs'
 const FROM={};for(const [pack,clips] of Object.entries(PACKS))for(const [name,[at,len]] of Object.entries(clips))FROM[name]={pack,at,len}
 export const clip=name=>FROM[name]
 // What your boots are on, or a bullet hits. Boxes are named by kind; anything not listed counts as stone.
-const TOPS={crate:'wood',table:'wood',log:'wood',stump:'wood',post:'wood',board:'wood',bigtree:'wood',tree:'wood',container:'metal',van:'metal',vend:'metal',kiosk:'metal',slide:'metal',coil:'metal',brazier:'metal',mound:'soil'}
-const FLOOR={relay:'road',afterglow:'road',dreadhold:'stone',gtforest:'soil'}
+const TOPS={crate:'wood',table:'wood',log:'wood',gift:'wood',stall:'wood',sleigh:'wood',organ:'wood',stand:'wood',fir:'wood',stump:'wood',post:'wood',board:'wood',bigtree:'wood',tree:'wood',container:'metal',van:'metal',vend:'metal',kiosk:'metal',slide:'metal',coil:'metal',brazier:'metal',mound:'soil',snowman:'snow'}
+const FLOOR={relay:'road',afterglow:'road',dreadhold:'stone',gtforest:'soil',winterfest:'snow'}
 export const SURFACES=['road','stone','wood','metal','soil','snow','wet'],TAKES=6
 export function footing(map,p,weather=''){
  const wet=weather==='rain'||weather==='storm',y=p.y||0,on=y>.05&&map.boxes.find(b=>Math.abs(b.h-y)<.06&&p.x>b.l-.36&&p.x<b.r+.36&&p.z>b.t-.36&&p.z<b.b+.36)
@@ -17,8 +17,8 @@ export function footing(map,p,weather=''){
 }
 // The chip a bullet knocks off, by what it hit.
 export function struck(map,p){
- const b=map.boxes.find(b=>p.y<=b.h+.05&&p.x>b.l-.06&&p.x<b.r+.06&&p.z>b.t-.06&&p.z<b.b+.06),k=b?TOPS[b.k]||'stone':p.y<.06&&FLOOR[map.id]==='soil'?'soil':'stone'
- return 'chip:'+k
+ const b=map.boxes.find(b=>p.y<=b.h+.05&&p.x>b.l-.06&&p.x<b.r+.06&&p.z>b.t-.06&&p.z<b.b+.06),k=b?TOPS[b.k]||'stone':p.y<.06&&['soil','snow'].includes(FLOOR[map.id])?'soil':'stone'
+ return 'chip:'+(k==='snow'?'soil':k)
 }
 // How near a bullet passed to your head, and where. null if it stopped before you or flew the other way.
 export function passed(o,hit,ear){
@@ -27,7 +27,7 @@ export function passed(o,hit,ear){
  const at={x:o.x+d[0]*k,y:o.y+d[1]*k,z:o.z+d[2]*k};return {at,d:Math.hypot(at.x-ear.x,at.y-ear.y,at.z-ear.z)}
 }
 // The echo of each map: seconds, how dull, and how much of a shot goes into it.
-const ROOM={relay:[1,.34,.16],afterglow:[1.3,.42,.2],dreadhold:[2.3,.26,.34],gtforest:[.8,.2,.12]}
+const ROOM={relay:[1,.34,.16],afterglow:[1.3,.42,.2],dreadhold:[2.3,.26,.34],gtforest:[.8,.2,.12],winterfest:[1,.28,.14]}
 const VOICES=56
 export class Mixer{
  constructor(prefs){this.prefs=prefs;this.packs={};this.beds={};this.live=0;this.away=false;this.room=ROOM.relay}

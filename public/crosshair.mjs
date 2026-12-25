@@ -57,7 +57,7 @@ export class Crosshair{
   $('crossUse').onclick=paste
   $('crossCopy').onclick=async()=>{const text=crossCode(this.value);code.value=text;try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);else{code.select();if(!document.execCommand('copy'))throw Error();code.blur()}toast('Code copied. Send it to a friend.')}catch{code.select();toast('Press Ctrl+C to copy the code.')}}
   $('crossReset').onclick=()=>this.set({...CROSS})
-  for(const [id,name] of [['relay','Day'],['afterglow','Night'],['dreadhold','Castle'],['gtforest','Forest']]){const b=el('button','chip',name);b.onclick=()=>{this.scene=id;this.shot.src='map-'+id+'.jpg';for(const q of $('crossScenes').children)q.setAttribute('aria-pressed',q===b)};b.setAttribute('aria-pressed',id==='relay');$('crossScenes').append(b)}
+  for(const [id,name] of [['relay','Day'],['afterglow','Night'],['dreadhold','Castle'],['gtforest','Forest'],['winterfest','Snow']]){const b=el('button','chip',name);b.onclick=()=>{this.scene=id;this.shot.src='map-'+id+'.jpg';for(const q of $('crossScenes').children)q.setAttribute('aria-pressed',q===b)};b.setAttribute('aria-pressed',id==='relay');$('crossScenes').append(b)}
   this.shot.onload=()=>this.wake()
   $('crossView').onpointerdown=()=>{this.kick=1;this.wake()}
   this.sync()

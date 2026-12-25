@@ -49,10 +49,17 @@ Relay       Mountain radar station.
 Afterglow   Neon district at midnight.
 Dreadhold   Castle of the Iron Monarch. Site B is his throne hall.
 GT FOREST   Treehouse clearing under the cliffs.
+Winterfest  Christmas market in the snow. Site A is Santa's yard, site B
+            the bandstand. Everyone wears a Santa hat: red for Raiders,
+            green for Wardens.
 Rotation    Starts on a random map and changes after every match.
 The first person into an empty room picks the map.
 The time of day and the weather change with every match. There can be rain,
 storms, snow or fog. They change how the map looks and sounds, not the rules.
+
+CHRISTMAS
+Through December and until 6 January the main menu is decorated and
+presents are handed out. Winterfest and the Holiday Case stay all year.
 
 WEAPONS AND LOADOUT
 The game has the full CS2 weapon list: 10 pistols, 7 submachine guns,
@@ -129,6 +136,8 @@ Skins change how a weapon looks and nothing else. Everyone can see them.
 Field Case     Free and unlimited, with the lowest odds.
 Relay Case     One for every round you play.
 Monarch Case   One for finishing a match, two if you win it. Best odds.
+Holiday Case   One for every round you win on Winterfest, and three as a
+               present once each Christmas. Its 18 skins drop nowhere else.
 Point at a case to see its exact odds. Open cases and equip skins under
 Inventory in the main menu. If you join mid-round, you start earning from
 the next round. Bot matches count too.

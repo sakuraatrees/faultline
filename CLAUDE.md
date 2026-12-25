@@ -58,6 +58,8 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `public/viewmodel.mjs`: first-person weapon, hands, firing, reload, knife and inspect animation, plus reload sound `cues`.
 - `public/body.mjs`: player models. Clothes are distance volumes turned into one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
 - `public/forest.mjs`: art for GT FOREST.
+- `public/noel.mjs`: art for Winterfest, the Christmas market.
+- `public/festive.mjs`: snow and lights on the main menu, shown while `festive` in `climate.mjs` says it is Christmas.
 - `public/stages.mjs`: art, sky and lighting for each map. `public/kit.mjs`: mesh helpers, including `batch`.
 - `public/arsenal.mjs`: every weapon and knife model, with the `meta` that places hands and drives animation. `public/rig.mjs`: its drawing kit.
 - `public/guns.mjs`: weapon materials, skins on models, hands, and `Studio`, which renders weapons for the menus.
@@ -104,7 +106,9 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - Inspect animations are in `flourish` in `viewmodel.mjs`, chosen by skin tier. Anything it moves must set `h.loose` so it is reset next frame. Only karambits of Legendary tier and up spin. Glove inspects are in `bareHands`.
 - `distant` bakes the right hand into weapons seen on other players. `Body.pose` reaches for `info.rightWrist` and `info.leftWrist`, so a new weapon needs no work there.
 - Menu music is `public/sedated.mp3`. Its volume is separate from effects.
-- Skins with `gift` belong to everyone and never drop from cases.
+- Skins with `gift` belong to everyone and never drop from cases. Skins with `box` drop only from that case, which is marked `own` in `CASES`.
+- `Body.festive` shows a Santa hat, on Winterfest and in the Christmas lobby. `Lockers.get` hands out the yearly presents and records the year in `p.xmas`.
+- Snow on Winterfest's models is part of the art, so it still looks wintry in clear weather. Fine trim goes in `trim`, which casts no shadows.
 - Models are drawn in cm: u forward along the barrel, v up, x right, bore at v 0. A material class ending in `*` takes skins. Skin art gets the same units through `X(u)` and `Y(v)`.
 - `weapon(id,model,low)` builds the full model for first person and menus, or a light one for other players. Geometry is indexed and carries a `surf` attribute (metalness, roughness, edge wear) read by the shader patch in `guns.mjs`.
 - Hands are measured to fit each weapon by `fit`, `grasp` and `support` in `guns.mjs`. `close` curls the fingers until they touch, and `reach` aims one digit. Don't place fingers by hand.
@@ -139,7 +143,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - Map surfaces: call `as('brick')` in `kit.mjs` before adding shapes, or pass `kind` to `batch`. `KIND` in `materials.mjs` lists them. `batch` writes the `lay` attribute (texture position and layer), and `surfaced` samples it, so one draw call can hold many surfaces. Colour comes from vertices, so keep it natural. Its shader must keep the includes that `weathered` patches.
 - `walk` follows Source: friction, acceleration and air strafing act on `p.vx` and `p.vz`, so set those as well as the position when you place a player. The snapshot sends them for people, and zero for bots. Never leave a field out for some players, since updates can't remove one. `p.motion` (shot spread) comes from real speed, and bots press keys through `steer`.
 - The view you see is your player carried on to the current frame with one extra `walk` on a copy in `game.mjs`. Never do that on `me` itself.
-- A new gun needs entries in `SOUND` (`tools/sound/synth.mjs`) and `GUN` (`build.mjs`), then a rebuild. `level` sets loudness from `vol`, so change that rather than the layers. Keep most energy above 100 Hz, or small speakers lose the shot. The tests check that no two guns sound alike.
+- Gun sounds are made only from recordings, never synthesis. A new gun needs a free recording in `FIELD`, a recipe in `GUN` (both in `tools/sound/build.mjs`), an entry in `SOUND` (`synth.mjs`) and a credit in `licenses/sounds.txt`, then a rebuild. Each has three takes. `level` sets loudness from `vol`, so change that rather than the layers. Keep most energy above 100 Hz, or small speakers lose the shot. The tests check that no two guns sound alike.
 - Sound files are Ogg Opus at 48 kHz with sample-exact starts. Clips are played as slices of a pack, so a rebuilt pack and `sounds.mjs` must change together.
 - Your own sounds skip the limiter to save a few milliseconds. Others go through `world`. Nothing else should connect to the speakers.
 - Never test for a key by its code in `game.mjs`. Use `bound`, `holding` and `pressed`, and `hud.key` or `data-key` to show one. Never make Ctrl a default. `cleanPrefs` must accept settings saved by any older version.

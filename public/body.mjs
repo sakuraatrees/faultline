@@ -2,7 +2,7 @@
 // in navy with a gas mask, a loaded assault vest and a climbing harness. Clothes are smooth surfaces grown from simple volumes, gear is
 // built with the weapon kit, and one skinned mesh per player bends with a small skeleton.
 // Model space is metres with the feet at 0, facing -z. Side -1 is left, 1 is right.
-import {T,V,rand,clamp,texture} from './kit.mjs'
+import {T,V,as,shape,batch,rand,clamp,texture} from './kit.mjs'
 import {Rig} from './rig.mjs'
 import {GUNS} from './weapons.mjs'
 import {distant,modelOf,wear,dress,transfer} from './guns.mjs'
@@ -239,6 +239,17 @@ const REST=[at('hips'),at('chest'),at('head'),...[-1,1].flatMap(s=>[at('shoulder
 const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1),ZERO=V(0,0,0),TAU=Math.PI*2,run=(a,b,s)=>at(b,s).sub(at(a,s)),L={arm:run('shoulder','elbow',1).length(),fore:run('elbow','wrist',1).length(),thigh:run('hip','knee',1).length(),shin:run('knee','ankle',1).length()}
 const q1=new T.Quaternion(),q2=new T.Quaternion(),turned=(...a)=>{const q=new T.Quaternion();for(let i=0;i<a.length;i+=2)q.multiply(q1.setFromAxisAngle(a[i],a[i+1]));return q},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const track=(t,keys)=>{for(let i=1;i<keys.length;i++)if(t<keys[i][0])return keys[i-1][1].clone().lerp(keys[i][1],smooth((t-keys[i-1][0])/(keys[i][0]-keys[i-1][0])));return keys.at(-1)[1].clone()}
+// Santa hats: red for Raiders, green for Wardens. The tip flops to one side.
+const hats=[]
+function hat(team){
+ if(hats[team])return hats[team]
+ const g=new T.Group(),line=[[0,1.705,.014,.103],[0,1.752,.018,.094],[.004,1.796,.03,.074],[.03,1.826,.058,.052],[.072,1.822,.088,.034],[.108,1.782,.108,.018]],n=14,p=[],uv=[],index=[]
+ line.forEach(([x,y,z,r],i)=>{const a=V(...line[Math.max(0,i-1)].slice(0,3)),b=V(...line[Math.min(line.length-1,i+1)].slice(0,3)),q=new T.Quaternion().setFromUnitVectors(V(0,1,0),b.sub(a).normalize());for(let j=0;j<=n;j++){const t=j/n*Math.PI*2,v=V(Math.cos(t)*r,0,Math.sin(t)*r*1.12).applyQuaternion(q);p.push(x+v.x,y+v.y,z+v.z);uv.push(0,0);if(i&&j<n){const k=i*(n+1)+j,l=k-n-1;index.push(l,k,l+1,k,k+1,l+1)}}})
+ const cone=new T.BufferGeometry();cone.setAttribute('position',new T.Float32BufferAttribute(p,3));cone.setAttribute('uv',new T.Float32BufferAttribute(uv,2));cone.setIndex(index);cone.computeVertexNormals()
+ const rim=new T.TorusGeometry(.104,.02,7,20);rim.rotateX(Math.PI/2);rim.scale(1,1.25,1.12)
+ as('');shape(g,cone,team?0x1f6b43:0xb3202a,0,0,0,1,1,1);shape(g,rim,0xf1f0ea,0,1.71,.014,1,1,1);shape(g,new T.IcosahedronGeometry(.032,1),0xf1f0ea,.118,1.765,.114,1,1,1)
+ return hats[team]=batch(g)
+}
 export class Body{
  constructor(scene,team,blob){
   this.team=team;this.root=new T.Group();scene.add(this.root)
@@ -248,6 +259,11 @@ export class Body{
   this.weapon=new T.Group();this.root.add(this.weapon);this.guns={};this.held='';this.step=0;this.crouch=0;this.busy=0;this.move=V(0,0,0);this.pull=0;this.hurl=9;this.swing=9;this.air=0
   this.lag=0;this.shuffle=0;this.land=9;this.drawn=9;this.kick=0;this.flinch=0;this.dead=0;this.feet=[V(-.13,.095,-.1),V(.13,.095,.1)]
   if(blob){const s=new T.Mesh(new T.PlaneGeometry(1.3,1.3),blob);s.rotation.x=-Math.PI/2;s.position.y=.025;this.root.add(s)}
+ }
+ // Puts a Santa hat on, or takes it off.
+ festive(on){
+  if(on&&!this.hat){const h=hat(this.team);this.hat=new T.Mesh(h.geometry,h.material);this.hat.castShadow=true;const r=REST[HEAD];this.hat.position.set(-r.x,-r.y,-r.z);this.bones[HEAD].add(this.hat)}
+  if(this.hat)this.hat.visible=on
  }
  take(q){
   const key=q.gun+modelOf(q.skin);if(this.held===key)return

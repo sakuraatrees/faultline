@@ -10,7 +10,7 @@ function cutout(w,h,fill,draw){
  t.anisotropy=8;return t
 }
 // Collects triangles for one material.
-class Pile{
+export class Pile{
  constructor(){this.p=[];this.n=[];this.uv=[];this.c=[]}
  tri(a,b,c,uv,color,normal){
   const n=normal||V(...b).sub(V(...a)).cross(V(...c).sub(V(...a))).normalize();C.set(color)

@@ -217,7 +217,7 @@ export class Match{
   this.streak[team]=Math.max(0,this.streak[team]-1);this.streak[1-team]=Math.min(4,this.streak[1-team]+1)
   this.event('end',{team,reason,pay})
   // Everyone who spawned this round is rewarded, dead or alive.
-  if(this.reward)for(let p of this.humans)if(p.played)this.reward(p,{won:p.team===team,match:this.score[team]===5})
+  if(this.reward)for(let p of this.humans)if(p.played)this.reward(p,{won:p.team===team,match:this.score[team]===5,map:this.mapId})
  }
  // Host tools. The server checks who is asking. The sky must suit the map, and the live event only runs on its own map.
  weather(air){if(!validAir(this.mapId,air))return false;this.air={time:air.time,weather:air.weather};return true}

@@ -15,7 +15,7 @@ import {spawn} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
 import {readLink,songUrl,validSong} from './public/songs.mjs'
-import {CLIMATE,climate,validAir,EVENT} from './public/climate.mjs'
+import {CLIMATE,climate,validAir,EVENT,festive} from './public/climate.mjs'
 import {clip,footing,struck,passed,SURFACES,TAKES} from './public/audio.mjs'
 import {PACKS,BEDS} from './public/sounds.mjs'
 import {layers} from './public/ambience.mjs'
@@ -236,6 +236,15 @@ test('Case odds total 100 and match what is rolled',()=>{
   box.odds.forEach((p,i)=>assert.ok(Math.abs(seen[i]/n*100-p)<.9,id+' tier '+i))
  }
  assert.ok(Object.keys(GUNS).every(g=>GUNS[g].nade||Object.values(SKINS).some(s=>s.gun===g)));assert.ok(Object.values(SKINS).every(s=>GUNS[s.gun]&&TIERS[s.tier]))
+})
+test('Holiday skins only come from the Holiday Case, which arrives at Christmas and is won on Winterfest',()=>{
+ const days=[[2026,10,30,0],[2026,11,1,2026],[2026,11,25,2026],[2027,0,6,2026],[2027,0,7,0],[2027,5,1,0]];for(const [y,m,d,want] of days)assert.equal(festive(new Date(y,m,d)),want)
+ for(let i=0;i<4000;i++){assert.equal(SKINS[roll('holiday')].box,'holiday');assert.ok(!SKINS[roll(i%2?'monarch':'field')].box)}
+ const l=new Lockers(),id='e'.repeat(32),summer=new Date(2027,5,1),p=l.get(id,summer);assert.equal(p.cases.holiday,undefined);l.keep(p)
+ for(const day of [20,25,31])l.get(id,new Date(2027,11,day));l.get(id,new Date(2028,0,3));assert.equal(p.cases.holiday,3,'one present a year')
+ l.get(id,new Date(2028,11,24));assert.equal(p.cases.holiday,6)
+ assert.deepEqual(l.reward(p,{won:true,match:false,map:'winterfest'}),{relay:1,holiday:1})
+ assert.deepEqual(l.reward(p,{won:false,match:false,map:'winterfest'}),{relay:1});assert.deepEqual(l.reward(p,{won:true,match:false,map:'relay'}),{relay:1})
 })
 test('Everyone who starts a round earns cases, late arrivals wait',()=>{
  const {m,a,b}=pair(),got=[];m.reward=(p,r)=>got.push([p.name,r.won,r.match])
@@ -648,7 +657,7 @@ test('Rounded positions never push a player through a wall',()=>{
 })
 test('Footsteps match what is underfoot, and every sound is clean',()=>{
  const on=(id,k,weather)=>{const map=MAPS[id],b=map.boxes.find(b=>b.k===k);return footing(map,{x:b.x,y:b.h,z:b.z},weather)},open=(id,weather)=>footing(MAPS[id],{x:0,y:0,z:MAPS[id].D-4.4},weather)
- assert.deepEqual(['relay','afterglow','dreadhold','gtforest'].map(id=>open(id)),['road','road','stone','soil'])
+ assert.deepEqual(['relay','afterglow','dreadhold','gtforest','winterfest'].map(id=>open(id)),['road','road','stone','soil','snow'])
  assert.deepEqual([on('relay','crate'),on('relay','container'),on('dreadhold','dais'),on('gtforest','log'),on('gtforest','rock')],['wood','metal','stone','wood','stone'])
  assert.deepEqual([open('relay','snow'),open('relay','rain'),open('gtforest','storm'),on('relay','crate','snow')],['snow','wet','soil','wood'])
  const shop=MAPS.afterglow.boxes.find(b=>b.k==='shop');assert.equal(footing(MAPS.afterglow,{x:shop.x,y:0,z:shop.b+.6}),'stone')

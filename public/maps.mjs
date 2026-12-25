@@ -180,4 +180,62 @@ make('gtforest',{
  box(-11.6,20.6,5,3.4,.36,'mound')
  box(12,-20.8,4.6,3.4,.36,'mound')
 })
+make('winterfest',{
+ name:'Winterfest',blurb:'Christmas market in the snow',
+ sites:[{x:-19,z:-9.5,id:'A'},{x:19,z:-9,id:'B'}],
+ posts:[{x:-15.4,z:-6.4},{x:15.6,z:-5.6},{x:5.2,z:-8.4},{x:23.8,z:-13.6},{x:-23.8,z:-13.8}],
+ bases:['Raider gate','Warden lodge'],
+ place(p){
+  if(p.x<-13)return p.z>3?'Baker row':"Santa's yard"
+  if(p.x>13)return p.z>3?'Toy lane':'Bandstand'
+  return p.z>7?'Market':p.z<-6?'Chapel walk':'Tree square'
+ }
+},box=>{
+ box(0,-30,58,2,6,'wall');box(0,30,58,2,6,'wall')
+ for(let s of [-1,1])box(s*28,0,2,58,6,'wall')
+ // The square and its tree.
+ box(0,1.2,4.2,4.2,9,'xmas')
+ box(-5.2,6.6,1.5,1.5,1.35,'gift',0)
+ box(4.6,-4.4,1.5,1.5,1.35,'gift',1)
+ // Houses.
+ box(-9.4,14.6,8.4,8.4,5.4,'cottage',0)
+ box(9.2,14.2,8,7.6,5,'cottage',1)
+ box(-10.2,.4,6.4,7.4,5.2,'cottage',2)
+ box(10,-.8,6.8,7,5.6,'cottage',3)
+ box(-9.4,-12.8,6.4,7.8,5.8,'cottage',1)
+ box(9.4,-12.6,6,8.4,5.2,'cottage',2)
+ box(-21.6,17,6.4,4.6,4.4,'cottage',3)
+ box(21.4,17.4,6.6,4.4,4.6,'cottage',0)
+ box(-22.6,4,8,4,4.4,'cottage',0)
+ box(22.8,3.2,8,4.2,4.4,'cottage',2)
+ box(-19.2,-20.8,7.4,4.2,4.8,'cottage',3)
+ box(19.2,-20.6,7.6,4.2,4.8,'cottage',1)
+ // Market stalls down the middle.
+ box(-1.2,13,5.4,2.6,2.6,'stall',0)
+ box(1.4,-8.4,4.8,2.3,2.6,'stall',1)
+ box(-1.4,-16.6,5.4,2.6,2.6,'stall',2)
+ box(3.6,9.4,2,2,2.3,'gift',2)
+ box(5,-19.2,2.4,2,1.35,'gift',0)
+ // Santa's yard, with the sleigh.
+ box(-20.4,-8.2,4.6,2,1.4,'sleigh')
+ box(-15.2,-10.4,1.8,1.8,1.35,'gift',1)
+ box(-24.6,-5.4,2,2,2.3,'gift',2)
+ box(-24.2,-15.6,2.2,2.2,2.3,'gift',0)
+ box(-15.6,-1.2,2,2.2,2.3,'gift',0)
+ // The bandstand.
+ box(19,-9,5.4,5.4,.4,'stand')
+ box(19.2,-11,2.6,1,1.4,'organ')
+ box(24.6,-5.2,1.4,1.4,1.75,'snowman')
+ box(15.2,-13.4,1.9,1.9,1.35,'gift',2)
+ box(24.8,-17.2,2,2.2,2.3,'gift',1)
+ box(15.6,-2.4,2.2,1.8,1.35,'gift',1)
+ // The two outer lanes.
+ box(-15.8,10.2,2.4,1.7,1.35,'gift',1)
+ box(-25.4,10.6,.8,.8,7,'fir',1)
+ box(16.2,9.6,1.4,1.4,1.75,'snowman')
+ box(25.2,10.4,.8,.8,7,'fir',0)
+ box(-14.4,20.8,.8,.8,7,'fir',2)
+ box(14.2,-17.8,.8,.8,7,'fir',0)
+ box(-14.2,-17,.8,.8,7,'fir',1)
+})
 export const mapIds=Object.keys(MAPS)

@@ -1,7 +1,7 @@
 // Background sound: recorded loops for wind, rain, birds, crickets, fires and the city, far-off sounds now and then, and the live event.
 const rnd=(a,b)=>a+Math.random()*(b-a)
 // How loud each loop is on a map before time and weather are added. Kept low, so footsteps stay easy to hear.
-const PLACE={relay:{wind:.045},afterglow:{city:.075,wind:.012},dreadhold:{hall:.07,fire:.035},gtforest:{trees:.055}}
+const PLACE={relay:{wind:.045},afterglow:{city:.075,wind:.012},dreadhold:{hall:.07,fire:.035},gtforest:{trees:.055},winterfest:{wind:.03,fire:.03}}
 const FALL={clear:{},cloudy:{wind:.015},rain:{rain:.1},storm:{storm:.12,gale:.055},snow:{wind:.025},fog:{wind:-.02}}
 // What plays on a map in this air. Exported for the tests.
 export function layers(map,{time,weather}){
@@ -99,6 +99,11 @@ export class Ambience{
   if(wild&&dry&&!dark)this.now('bird',dt,this.at==='relay'?14:7,this.at==='relay'?35:20,pan=>this.far('bird:'+(Math.random()*5|0),rnd(.015,.05),pan,{rate:rnd(.95,1.06)}))
   if(wild&&dark&&dry)this.now('owl',dt,30,80,pan=>this.far('owl:'+(Math.random()*2|0),.035,pan,{rate:rnd(.95,1.03)}))
   if(this.at==='dreadhold')this.now('bell',dt,60,130,pan=>{for(let i=0,n=2+Math.random()*3|0;i<n;i++)this.far('toll:0',.045,pan,{delay:i*2.1,rate:.8,tone:900})})
+  // Sleigh bells somewhere over the roofs, and now and then the church.
+  if(this.at==='winterfest'){
+   this.now('sleigh',dt,18,50,pan=>{const v=rnd(.02,.04);for(let i=0,n=2+Math.random()*3|0;i<n;i++)this.far('jingle:'+i%2,v*(1-i*.15),pan,{delay:i*.62,rate:rnd(.97,1.03),tone:5200})})
+   this.now('church',dt,70,150,pan=>{for(let i=0;i<3;i++)this.far('toll:0',.03,pan,{delay:i*2.4,rate:1.12,tone:1100})})
+  }
   if(this.at==='afterglow')this.now('car',dt,14,36,pan=>this.far('car:0',rnd(.03,.06),pan,{tone:1400,rate:rnd(.9,1.05)}))
  }
 }

@@ -6,13 +6,13 @@ import {TIMES,WEATHER,CLIMATE,EVENT} from './climate.mjs'
 import {$,symbol} from './ui.mjs'
 import {Studio} from './guns.mjs'
 const WIN=38,CARD=172
-const caseArt=color=>'<svg viewBox="0 0 120 84" aria-hidden="true"><path fill="#0b1117" d="M8 26 24 8h72l16 18v48H8Z"/><path fill="'+color+'" opacity=".82" d="M12 28 26 12h68l14 16Z"/><path fill="'+color+'" opacity=".5" d="M12 32h96v38H12Z"/><path fill="#0b1117" opacity=".55" d="M22 32h6v38h-6Zm70 0h6v38h-6ZM12 48h96v4H12Z"/><path fill="#f4f3eb" d="M50 41h20v18H50Z"/><path fill="'+color+'" d="m53 57 5-14h5l-5 14Zm7 0 5-14h3l-5 14Z"/></svg>'
+const caseArt=({color,bow})=>'<svg viewBox="0 0 120 84" aria-hidden="true"><path fill="#0b1117" d="M8 26 24 8h72l16 18v48H8Z"/><path fill="'+color+'" opacity=".82" d="M12 28 26 12h68l14 16Z"/><path fill="'+color+'" opacity=".5" d="M12 32h96v38H12Z"/><path fill="#0b1117" opacity=".55" d="M22 32h6v38h-6Zm70 0h6v38h-6ZM12 48h96v4H12Z"/><path fill="#f4f3eb" d="M50 41h20v18H50Z"/><path fill="'+color+'" d="m53 57 5-14h5l-5 14Zm7 0 5-14h3l-5 14Z"/>'+(bow?'<path fill="'+bow+'" d="M54 12h12v58H54ZM12 45h96v9H12ZM60 12C52-3 34-2 37 6c2 6 14 6 23 6 9 0 21 0 23-6 3-8-15-9-23 6Z"/>':'')+'</svg>'
 export class Inventory{
  constructor(send,sound,toast){
   Object.assign(this,{send,sound,toast,data:null,filter:'',shown:null,busy:false})
   for(const [id,box] of Object.entries(CASES)){
    const el=document.createElement('div');el.className='case';el.style.setProperty('--r',box.color)
-   el.innerHTML=caseArt(box.color)+'<div><label>'+box.name+' <b class="count"></b></label><small>'+box.how+'</small><div class="odds">'+box.odds.map((p,i)=>p?'<span style="color:'+TIERS[i].color+'" title="'+TIERS[i].name+'">'+p+'%</span>':'').join('')+'</div></div><button class="outline">Open</button>'
+   el.innerHTML=caseArt(box)+'<div><label>'+box.name+' <b class="count"></b></label><small>'+box.how+'</small><div class="odds">'+box.odds.map((p,i)=>p?'<span style="color:'+TIERS[i].color+'" title="'+TIERS[i].name+'">'+p+'%</span>':'').join('')+'</div></div><button class="outline">Open</button>'
    el.querySelector('button').onclick=()=>this.open(id)
    $('cases').append(el);box.el=el
   }
@@ -44,7 +44,7 @@ export class Inventory{
   for(const [box,list,key] of [[$('devTime'),TIMES,'time'],[$('devSky'),WEATHER,'weather']])for(const [id,name] of Object.entries(list)){const b=document.createElement('button');b.textContent=name;b.dataset.id=id;b.onclick=()=>{this.send({type:'dev',air:{...this.dev.air,[key]:id}});this.sound('click')};box.append(b)}
   $('devEvent').onclick=()=>this.send({type:'dev',finale:true});this.tools(null)
   for(const [id,box] of Object.entries(CASES))if(!box.free){
-   const el=document.createElement('div');el.className='case';el.innerHTML=caseArt(box.color)+'<div><label>'+box.name+' <b class="count"></b></label></div>'
+   const el=document.createElement('div');el.className='case';el.innerHTML=caseArt(box)+'<div><label>'+box.name+' <b class="count"></b></label></div>'
    for(const n of [1,10]){const b=document.createElement('button');b.className='outline';b.textContent='+'+n;b.setAttribute('aria-label','Add '+n+' '+box.name);b.onclick=()=>{this.send({type:'dev',box:id,n});this.sound('click')};el.append(b)}
    $('devCases').append(el);this.dev[id]=el.querySelector('.count')
   }
