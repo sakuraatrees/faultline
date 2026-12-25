@@ -122,6 +122,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `Playback` already smooths other players, so don't ease their positions again in `body.mjs` or `world.mjs`. It only adds delay.
 - `Trigger` is only for show. Ammo, spread and hits come from the server.
 - The menus follow CS2: grey see-through panels, white for what is selected, green for prices and Go. `data-page` on `#menu` is the open tab, and `--scene` is the picture behind it. Gold is only a small accent.
+- The main menu's own settings are `LOBBY` in `settings.mjs`, shown in `#lobby`. `dressMenu` in `game.mjs` applies them, and `showpiece` picks the weapon shown.
 - The DEV tools are one element, `#devBox`, moved between the DEV page and the buy menu by `Inventory.bench`.
 - `pack` in `stages.mjs` merges still scenery by material after a map is built. Anything animated must be returned as `moving`, or it will freeze.
 - The `mouse` action (L) frees or captures the mouse in a match. `loose` in `game.mjs` means the player let go on purpose, and `relock` takes it back. The click that recaptures must never fire.

@@ -20,7 +20,7 @@ import {clip,footing,struck,passed,SURFACES,TAKES} from './public/audio.mjs'
 import {PACKS,BEDS} from './public/sounds.mjs'
 import {layers} from './public/ambience.mjs'
 import {ACTIONS,assign,bindable,cleanBinds,defaults,keyName} from './public/controls.mjs'
-import {cleanPrefs,DEFAULTS as USUAL,PRESETS,presetOf,TURN} from './public/settings.mjs'
+import {cleanPrefs,showpiece,LOBBY,DEFAULTS as USUAL,PRESETS,presetOf,TURN} from './public/settings.mjs'
 import {cues} from './public/viewmodel.mjs'
 import {changes,Unpacker,Playback,Trigger,earshot,footfall} from './public/net.mjs'
 import {Jukebox} from './jukebox.mjs'
@@ -522,6 +522,13 @@ test('Settings survive an update, and broken ones fall back',()=>{
  const bad=cleanPrefs({volume:'loud',fov:9999,shadows:'constructor',limit:7,aa:'no',sens:NaN,hud:null});assert.deepEqual([bad.volume,bad.fov,bad.shadows,bad.limit,bad.aa,bad.sens,bad.hud],[45,95,'high',0,true,5.73,100])
  for(const junk of [null,[],'x'])for(const [k,v] of Object.entries(USUAL))assert.equal(cleanPrefs(junk)[k],v)
  assert.equal(presetOf(USUAL),'high');for(const n in PRESETS)assert.equal(presetOf(cleanPrefs(PRESETS[n])),n)
+})
+test('Main menu settings show the side, weapon and map you pick',()=>{
+ const p=cleanPrefs({lobbyTeam:'raider',lobbyMap:'relay',lobbyGun:'zeus',lobbyBlur:3,lobbyXmas:false});assert.deepEqual(LOBBY.map(r=>p[r[0]]),['raider','auto','relay','auto',false])
+ assert.deepEqual(Object.keys(LOBBY.find(r=>r[0]==='lobbyMap')[3]),['auto',...Object.keys(MAPS)])
+ const owned={m4a4:'m4a4-temukau',usp:'usp-starforge',knife:'knife-karambit-astral'},see=(lobbyTeam,lobbyGun,e=owned)=>showpiece(e,{lobbyTeam,lobbyGun})
+ assert.equal(see('warden','primary'),'m4a4');assert.equal(see('raider','primary'),'ak47','never a gun the other side owns');assert.equal(see('raider','pistol'),'glock');assert.equal(see('warden','pistol'),'usp');assert.equal(see('auto','knife',{}),'knife')
+ for(const t of ['auto','raider','warden'])for(const g of ['auto','primary','pistol','knife'])for(const e of [{},owned,{ak47:'gone'}]){const id=see(t,g,e);assert.ok(GUNS[id]);if(t!=='auto')assert.ok([undefined,+(t==='warden')].includes(GUNS[id].team))}
 })
 test('Your own shots are shown once: guessed first, then confirmed',()=>{
  const t=new Trigger(),g=GUNS.ak47,me={reload:0,bag:{1:{ammo:3}}};let shown=0,now=0;const run=(n,shoot=true,free=true)=>{for(let i=0;i<n;i++){now+=1000/60;if(t.step(1/60,me,g,shoot,free,now))shown++}}

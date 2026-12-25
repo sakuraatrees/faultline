@@ -24,6 +24,12 @@
    <button id="mapCard"><img alt="" draggable="false"><small>Next match</small><b></b><em></em></button>
   </div>
   <div class="agent"><canvas id="agent"></canvas></div>
+  <button id="lobbyOpen" class="outline" aria-expanded="false" aria-controls="lobby"><i data-i="gear"></i>Menu settings</button>
+  <section id="lobby" aria-label="Menu settings" hidden>
+   <div class="tuneHead"><h3>Menu settings</h3><button class="icon" id="lobbyClose" title="Close" aria-label="Close"><i data-i="close"></i></button></div>
+   <div id="lobbyRows"></div>
+   <button id="lobbyReset" class="outline">Reset</button>
+  </section>
  </main>
  <main id="play" hidden>
   <div id="modes" role="group" aria-label="Game mode">

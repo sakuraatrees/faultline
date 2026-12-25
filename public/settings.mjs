@@ -1,5 +1,8 @@
 // The Settings panel: what can be set, the limits, and the page itself. Saved in the browser.
 import {$} from './ui.mjs'
+import {MAPS} from './maps.mjs'
+import {GUNS} from './weapons.mjs'
+import {SKINS} from './skins.mjs'
 import {ACTIONS,defaults,cleanBinds,assign,bindable,keyName,labelOf,hint} from './controls.mjs'
 // One CS2 sensitivity point turns you .022 degrees for each count from the mouse.
 export const TURN=.022*Math.PI/180
@@ -21,7 +24,20 @@ export const TABS={
   ['Display'],['limit','Frame rate limit',0,{0:'None',60:'60',120:'120',144:'144',240:'240'}],['bright','Brightness',100,[80,130,1,pct]],['full','Fullscreen',null,on]]],
  cross:['Crosshair',[]]
 }
-const ROWS=Object.fromEntries(Object.values(TABS).flatMap(([,l])=>l).filter(r=>r.length>2&&r[2]!==null).map(r=>[r[0],r]))
+// How the main menu looks. These have their own small panel there, not a tab in Settings.
+export const LOBBY=[
+ ['lobbyTeam','Character','auto',{auto:'Auto',raider:'Raider',warden:'Warden'}],
+ ['lobbyGun','Holding','auto',{auto:'Best skin',primary:'Primary',pistol:'Pistol',knife:'Knife'}],
+ ['lobbyMap','Background','auto',{auto:'Auto',...Object.fromEntries(Object.values(MAPS).map(m=>[m.id,m.name]))}],
+ ['lobbyBlur','Blur','auto',{auto:'Auto',off:'Off',light:'Light',strong:'Strong'}],
+ ['lobbyXmas','Christmas decorations',true,on]]
+// The weapon the player on the main menu holds: your rarest skin that suits the side and kind chosen.
+export function showpiece(equipped,{lobbyTeam,lobbyGun}){
+ const team=['raider','warden'].indexOf(lobbyTeam),slot=['','primary','pistol','knife'].indexOf(lobbyGun),tier=g=>SKINS[equipped[g]].tier
+ const suits=g=>SKINS[equipped[g]]&&GUNS[g]&&(team<0||(GUNS[g].team??team)===team)&&(slot<1||GUNS[g].slot===slot)
+ return ['ak47','m4a4','m4a1s','awp',...Object.keys(equipped)].filter(suits).sort((a,b)=>tier(b)-tier(a))[0]||(slot===3?'knife':slot===2?team?'usp':'glock':team?'m4a4':'ak47')
+}
+const ROWS=Object.fromEntries([...Object.values(TABS).flatMap(([,l])=>l),...LOBBY].filter(r=>r.length>2&&r[2]!==null).map(r=>[r[0],r]))
 export const DEFAULTS=Object.fromEntries(Object.entries(ROWS).map(([k,r])=>[k,r[2]]))
 const round=(v,s)=>+(Math.round(v/s)*s).toFixed(2),read=(r,v)=>r[3]===on?!!v:typeof r[2]==='boolean'?String(v)==='true':typeof r[2]==='number'?+v:String(v)
 // Reads saved settings, including those from before this panel. Bad values go back to the default.
@@ -73,8 +89,8 @@ export class Settings{
    slide.append(i,n,u);box.append(slide);this.fields.push(()=>{i.value=p[k];i.style.setProperty('--v',(p[k]-a)/(z-a)*100+'%');if(document.activeElement!==n)n.value=p[k]});n.onblur=()=>this.sync();return
   }
   const seg=el('div','segments');seg.setAttribute('role','group');seg.setAttribute('aria-label',label)
-  for(const [v,text] of Object.entries(how)){const b=el('button','',text);b.onclick=()=>{this.set(k,read(r,v));this.sound('tick')};seg.append(b);this.fields.push(()=>b.setAttribute('aria-pressed',String(p[k])===v))}
-  box.append(seg)
+  for(const [v,text] of Object.entries(how)){const b=el('button','',text);b.onclick=()=>{this.set(k,read(r,v));this.sound('tick')};if(k==='lobbyMap'&&v!=='auto'){const i=el('img');i.src='map-'+v+'.jpg';i.alt='';i.draggable=false;b.prepend(i)}seg.append(b);this.fields.push(()=>b.setAttribute('aria-pressed',String(p[k])===v))}
+  box.append(seg);box.dataset.row=k
  }
  keys(page){
   for(const [group,list] of ACTIONS){
@@ -99,6 +115,8 @@ export class Settings{
   if(lost)this.toast(keyName(code)+' was taken from “'+labelOf(lost)+'”'+(binds[lost].some(Boolean)?'.':', which now has no key.'),3400)
  }
  show(id){this.page=id;this.wait=null;for(const [k,p] of Object.entries(this.pages))p.hidden=k!==id;for(const b of $('setTabs').children)b.setAttribute('aria-pressed',b.dataset.page===id);$('setReset').hidden=id==='cross';$('setBody').scrollTop=0;if(id==='cross')this.cross(this.pages.cross);this.sync()}
+ // Puts the main menu's own settings back.
+ plain(){for(const [k,,v] of LOBBY)this.prefs[k]=v;this.changed(LOBBY.map(r=>r[0]));this.sync();this.sound('click')}
  reset(){
   const keys=TABS[this.page][1].filter(r=>ROWS[r[0]]).map(r=>r[0]);for(const k of keys)this.prefs[k]=ROWS[k][2]
   if(this.page==='keys'){this.prefs.binds=defaults();keys.push('binds')}

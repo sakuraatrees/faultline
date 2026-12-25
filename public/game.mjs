@@ -2,7 +2,7 @@ import {World} from './world.mjs'
 import {initUI,icon,$} from './ui.mjs'
 import {STEP,walk,clamp,GUNS,dist,blockRay} from './sim.mjs'
 import {Mixer,clip,footing,struck,passed,TAKES} from './audio.mjs'
-import {Settings,cleanPrefs,TURN} from './settings.mjs'
+import {Settings,cleanPrefs,TURN,LOBBY,showpiece} from './settings.mjs'
 import {hint} from './controls.mjs'
 import {Hud} from './hud.mjs'
 import {MAPS} from './maps.mjs'
@@ -114,6 +114,7 @@ function changed(list){
  if(any('resolution','shadows','filter','detail','bright','gunFov'))world?.graphics(prefs)
  if(any('aa')&&world)toast('Anti-aliasing changes when you reload the page.',2600)
  if(any('hud'))hud.resize(prefs.hud)
+ if(list.some(k=>k.startsWith('lobby')))dressMenu()
  if(any('crouchToggle','walkToggle'))latched.crouch=latched.walk=false
  for(const k in latched)if(any(k))latched[k]=false
 }
@@ -125,18 +126,31 @@ tab('aim').addEventListener('click',()=>aim.show($('crossHome')))
 $('gunCard').onclick=()=>tab('armory').click();$('caseCard').onclick=()=>tab('locker').click();$('mapCard').onclick=()=>tab('play').click()
 // A link to a mode opens straight on it.
 if(new URLSearchParams(location.search).has('mode'))tab('play').click()
-if(festive())decorate($('menu'),()=>!$('menu').hidden&&$('menu').dataset.page==='home')
+if(festive())decorate($('menu'),()=>prefs.lobbyXmas&&!$('menu').hidden&&$('menu').dataset.page==='home')
+// The main menu's own settings, opened from its bottom left corner.
+for(const row of LOBBY)if(row[0]!=='lobbyXmas'||festive())settings.row($('lobbyRows'),row)
+settings.sync()
+function lobbyPanel(on){$('lobby').hidden=!on;$('lobbyOpen').setAttribute('aria-expanded',on);if(!on)$('lobbyOpen').focus()}
+$('lobbyOpen').onclick=()=>{lobbyPanel($('lobby').hidden);ui('tick')};$('lobbyClose').onclick=()=>lobbyPanel(false);$('lobbyReset').onclick=()=>settings.plain()
+$('lobby').addEventListener('keydown',e=>{if(e.code==='Escape'){e.stopPropagation();lobbyPanel(false)}})
 let hall=null;const side=Math.random()*2|0
+// Puts the chosen background, blur and decorations on the main menu.
+function dressMenu(){
+ const m=$('menu'),xmas=!!festive()&&prefs.lobbyXmas,map=prefs.lobbyMap!=='auto'?prefs.lobbyMap:xmas?'winterfest':''
+ m.classList.toggle('festive',xmas);m.classList.toggle('picked',!!map);m.style.setProperty('--lobby',map?'url(map-'+map+'.jpg)':'none')
+ m.style.setProperty('--blur',{off:0,light:3,strong:7}[prefs.lobbyBlur]??(xmas?3:7));hall?.dress(xmas);links()
+}
 // The home page: your equipped skin and any cases waiting.
 function links(){
  const d=inventory.data;if(!d)return
- const gun=['ak47','m4a4','m4a1s','awp',...Object.keys(d.equipped)].filter(g=>SKINS[d.equipped[g]]).sort((a,b)=>SKINS[d.equipped[b]].tier-SKINS[d.equipped[a]].tier)[0]||'m4a4',skin=SKINS[d.equipped[gun]],key=gun+skin?.id
+ const gun=showpiece(d.equipped,prefs),skin=SKINS[d.equipped[gun]],key=gun+skin?.id
  if(links.key!==key){links.key=key;$('gunCard').querySelector('.shot').replaceChildren(inventory.picture(gun,skin?.id||''));$('gunCard').querySelector('b').textContent=skin?.name||GUNS[gun].name;$('gunCard').querySelector('em').textContent=skin?GUNS[gun].name:'Default finish'}
- if(inventory.studio)hall??=new Hall($('agent'),inventory.studio,()=>!$('menu').hidden&&!$('home').hidden&&$('overlay').hidden&&$('drop').hidden);else $('menu').classList.add('plain')
- const team=GUNS[gun].team??side,gloves=SKINS[d.equipped.hands]?d.equipped.hands:'',look=team+key+gloves;if(hall&&links.look!==look){links.look=look;hall.show({team,gun,skin:skin?.id||'',gloves})}
+ if(inventory.studio){if(!hall){hall=new Hall($('agent'),inventory.studio,()=>!$('menu').hidden&&!$('home').hidden&&$('overlay').hidden&&$('drop').hidden);hall.dress(!!festive()&&prefs.lobbyXmas)}}else $('menu').classList.add('plain')
+ const pick=['raider','warden'].indexOf(prefs.lobbyTeam),team=pick<0?GUNS[gun].team??side:pick,gloves=SKINS[d.equipped.hands]?d.equipped.hands:'',look=team+key+gloves;if(hall&&links.look!==look){links.look=look;hall.show({team,gun,skin:skin?.id||'',gloves})}
  const n=Object.values(d.cases).reduce((a,b)=>a+b,0);$('caseCard').querySelector('b').textContent=n?n+' to open':'Free case';$('caseCard').querySelector('em').textContent=n?'Earned in matches':'Open as many as you like'
  const xmas=festive()&&d.cases.holiday||0;$('caseCard').querySelector('small').textContent=xmas?'Merry Christmas!':'Cases';if(xmas){$('caseCard').querySelector('b').textContent=xmas+' Holiday Case'+(xmas>1?'s':'');$('caseCard').querySelector('em').textContent=n>xmas?'And '+(n-xmas)+' more to open':'Win rounds on Winterfest for more'}
 }
+dressMenu()
 // Buttons standing in for a drop-down, one per choice.
 function segments(id){
  const from=$(id),box=document.querySelector('[data-for='+id+']')
