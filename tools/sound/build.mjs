@@ -1,6 +1,6 @@
 // Mixes every game sound from recordings and a little synthesis. See README.md here for how to run it.
 import fs from 'node:fs'
-import {RATE,SOUND,shots,shot as synth,handle,noise,filter,fill,mixIn,clack,level} from './synth.mjs'
+import {RATE,SOUND,shots,noise,filter,fill,mixIn,clack,level} from './synth.mjs'
 import {wav,pcm,resample,cut,peak,onsets,envelope,loudness,tone} from './dsp.mjs'
 import {GUNS} from '../../public/weapons.mjs'
 const SRC=process.argv[2].replace(/\\/g,'/').replace(/\/?$/,'/'),OUT=SRC+'mix/',only=process.argv[3]
@@ -10,7 +10,21 @@ const LIB=SRC+'x/guns/Prepared SFX Library/'
 const FILE={ak:['AK-47/C_28P','AK-47/C_31P'],ar:['AR-15/D_32P','AR-15/D_24P'],sks:['SKS/U_14P','SKS/U_19P'],bo:['Savage 10 .300 Blackout/T_27P','Savage 10 .300 Blackout/T_17P'],m1917:['1917/B_24P','1917/B_16P'],ari:['Arisaka/E_25P','Arisaka/E_18P'],mosin:['Mosin Nagant/M_21P','Mosin Nagant/M_26P'],tikka:['Tikka/W_29P','Tikka/W_24P'],marlin:['Marlin 336/I_22P','Marlin 336/I_17P'],win:['Model 1894/L_23P','Model 1894/L_17P'],
  colt:['1911/A_42P','1911/A_34P'],ppq:['Walther PPQ/X_39P','Walther PPQ/X_31P'],bersa:['Bersa/F_47P','Bersa/F_41P'],sw:['Smith & Wesson 642/V_27P','Smith & Wesson 642/V_22P'],mk3:['Ruger Mark III/R_35P','Ruger Mark III/R_30P'],six:['Ruger Single Six/S_14P','Ruger Single Six/S_11P'],
  m45:['Carl Gustav M45/G_31P','Carl Gustav M45/G_20P'],ppsh:['PPSh/P_30P','PPSh/P_16P'],nova:['Nova/O_21P','Nova/O_17P'],mossberg:['Mossberg/N_30P','Mossberg/N_26P'],m12:['Model 12/K_22P','Model 12/K_17P'],cd:['CD/H_21P','CD/H_16P']}
-const read=(id,far)=>kept(id+far,()=>{const w=wav(LIB+FILE[id][far]+'.wav'),data=w.data.map(a=>resample(filterAt(a,w.sr),w.sr/RATE));const all=onsets(data[0],.25,.03),last=all.filter((t,i)=>!(all[i+1]-t<.6));return {data,at:last.length?last:all}})
+// Field recordings from Freesound, one microphone each: [file, seconds of each clean shot, {gap, last}].
+// In a burst the next shot comes after gap seconds, so each take is that much of one shot, joined to the tail of the last.
+const FIELD={glock17:['34982',[7.22,10.14,19.17,23.58,28.81,33.78,37.67,40.97]],nine:['377787',[.52,6.23,11.68,16.25,20.72]],range:['731942',[3.72,5.59,8.19,9.39]],cobra:['223105',[53.68,59.95,64.28,69.48]],thirtytwo:['33450',[5.37,11.61,15.37,20.35,26.14,36.67]],m9:['151066',[0]],
+ fifty:['231243',[1.06]],eagle:['19515',[4.34,7.4,10.37,13.97]],magnum:['49512',[.1,1.56,3.12,4.88,6.25,7.92]],snub:['683186',[.04]],rossi:['162432',[.92,5.31,13.38,18.09,24]],
+ uzi:['162436',[.02,.11,.21,.3,.4,.5,.6,.7],{gap:.078,last:.8}],mp5:['201671',[.12,.29,.47,.64,.83,1],{gap:.07,last:1.71}],saw:['568010',[.09,5.76,5.85,9.01,10.1,11.87],{gap:.062,last:6.46}],m16:['187677',[1.75,3.23]],
+ kalash:['136399',[4.63,10.16,14.77,19.65,24.12,26.33]],mossy:['159710',[.08]],rem:['43751',[.8]],esr:['855607',[.01]],bmg:['82459',[1.59,8.75]],fiftycal:['668071',[.02]],
+ quiet9:['828790',[.02,.77,1.47]],can:['779237',[1.17,4.59]],muffled:['257364',[.28,.55,.82,1.08],{gap:.075,last:1.8}]}
+const read=(id,far)=>kept(id+far,()=>{
+ if(FIELD[id]){const [n,want,o={}]=FIELD[id],p=pcm(SRC+'pcm/fs'+n+'.f32'),all=[0,...onsets(p[0],.15,.02)],near=t=>all.reduce((a,b)=>Math.abs(b-t)<Math.abs(a-t)?b:a);return {data:p.length>1?p:[p[0],p[0]],at:want.map(near),gap:o.gap,last:o.last&&near(o.last),field:true}}
+ const w=wav(LIB+FILE[id][far]+'.wav'),data=w.data.map(a=>resample(filterAt(a,w.sr),w.sr/RATE));const all=onsets(data[0],.25,.03),last=all.filter((t,i)=>!(all[i+1]-t<.6));return {data,at:last.length?last:all}})
+// The part of a recording that starts at t. A shot from a burst is joined to the last one's tail.
+function piece(s,a,t,len){
+ const o=cut(a,Math.max(0,t),len);if(!s.gap)return o
+ const from=s.gap*RATE|0,m=.012*RATE|0,tail=cut(a,s.last-.0012,len);for(let i=from-m;i<o.length;i++){const k=Math.min(1,(i-from+m)/m);o[i]=o[i]*Math.sqrt(1-k)*(i<from?1:0)+tail[i]*Math.sqrt(k)}return o
+}
 // Lifts the echo towards the crack, as a recorder's limiter would, so a shot has a body and not only a snap.
 function lift(a,k){const m=peak(a)||1;let e=0;for(let i=0;i<a.length;i++){const v=Math.abs(a[i])/m;e=v>e?v:e*Math.exp(-1/(RATE*.05));a[i]*=Math.min(5,Math.max(e,.02)**-k)}return a}
 // A gentle low-pass before halving the rate, so nothing folds back.
@@ -18,52 +32,53 @@ function filterAt(a,sr){const o=new Float32Array(a.length);let x=0,y=0;const k=1
 // One recorded shot, pitched, both sides lined up on the crack.
 function take(id,far,n,rate,len){
  return kept([id,far,n,rate,len].join(),()=>{const s=read(id,far),t=s.at[n%s.at.length];let shift=0
-  if(!far){const a=cut(s.data[0],t,.03),b=cut(s.data[1],t-.004,.04);let best=0;for(let k=0;k<384;k++){let c=0;for(let i=0;i<900;i++)c+=a[i]*b[i+k];if(Math.abs(c)>best){best=Math.abs(c);shift=(k-192)/RATE}}}
-  const sides=s.data.map((a,c)=>resample(cut(a,Math.max(0,t+(c?shift:0)-.0012),len*rate+.05),rate)),m=Math.max(...sides.map(peak))||1;for(const a of sides)for(let i=0;i<a.length;i++)a[i]/=m;return sides})
+  if(!far&&!s.field){const a=cut(s.data[0],t,.03),b=cut(s.data[1],t-.004,.04);let best=0;for(let k=0;k<384;k++){let c=0;for(let i=0;i<900;i++)c+=a[i]*b[i+k];if(Math.abs(c)>best){best=Math.abs(c);shift=(k-192)/RATE}}}
+  const sides=s.data.map((a,c)=>resample(piece(s,a,t+(c?shift:0)-.0012,len*rate+.05),rate)),m=Math.max(...sides.map(peak))||1;for(const a of sides)for(let i=0;i<a.length;i++)a[i]/=m;return sides})
 }
-// near and far: [recording, pitch, amount] layers. thump: [from Hz, to Hz, seconds, amount]. eq: [Hz, sharpness, amount] added on top.
-// len, hold, fall: length, then when and how fast it fades. drive: grit. act: amount of the action working.
-const R=(near,far,o)=>({near,far,len:1,hold:.16,fall:.2,drive:1.6,act:.5,eq:[],...o})
+// near and far: [recording, pitch, amount] layers, all of them real shots. low: weight, from the same shot an octave
+// down and dulled. eq: [Hz, sharpness, amount] added on top. len, hold, fall: length, then when and how fast it fades.
+// drive: grit. act: how much of the action you hear, from recordings of real guns being worked.
+const R=(near,far,o)=>({near,far,len:1,hold:.16,fall:.2,drive:1.3,act:.5,low:.4,eq:[],...o})
 const GUN={
- glock:R([['ppq',1.06,1]],['ppq',1.04],{len:.8,hold:.1,fall:.12,thump:[170,82,.045,.35],eq:[[2600,1,.35]]}),
- p2000:R([['ppq',.93,.8],['bersa',.96,.5]],['bersa',.92],{len:.8,hold:.1,fall:.13,thump:[155,72,.05,.45],eq:[[900,1,.35]]}),
- elite:R([['bersa',1.06,1],['ppq',1.12,.35]],['bersa',1.05],{len:.85,hold:.11,fall:.14,thump:[185,90,.045,.3],eq:[[1900,1.4,.5]],act:.8}),
- p250:R([['sw',1.12,.9],['ppq',1.2,.5]],['sw',1.08],{len:.85,hold:.1,fall:.13,thump:[200,84,.045,.45],eq:[[3600,1,.5]],drive:2}),
- tec9:R([['m45',1.1,1],['bersa',.86,.45]],['m45',1.08],{len:.7,hold:.08,fall:.1,thump:[165,92,.04,.35],eq:[[1200,1.8,.7]],drive:2.4,act:.9}),
- fiveseven:R([['mk3',.74,.7],['ppsh',1.24,.7]],['mk3',.72],{len:.75,hold:.08,fall:.11,thump:[215,112,.035,.25],eq:[[4400,1,.6]]}),
- cz75:R([['bersa',.9,1],['m45',1.22,.4]],['bersa',.88],{len:.7,hold:.08,fall:.1,thump:[185,96,.04,.4],eq:[[1500,1.6,.45]],drive:2.1,act:.75}),
- deagle:R([['colt',.78,1],['sw',.8,.7],['marlin',1.1,.35]],['colt',.76],{len:1.5,hold:.2,fall:.27,thump:[130,44,.11,1],eq:[[420,.9,.4]],drive:2.4,act:.6}),
- r8:R([['sw',.84,1],['win',1.12,.5]],['sw',.82],{len:1.5,hold:.2,fall:.28,thump:[145,52,.1,.8],eq:[[1300,1.3,.45]],drive:2.2,act:.35}),
- mac10:R([['colt',1.12,.9],['m45',.94,.5]],['colt',1.08],{len:.65,hold:.07,fall:.09,thump:[140,68,.05,.75],eq:[[700,1.2,.5]],drive:2.2,act:.9}),
- mp9:R([['ppq',1.2,.8],['m45',1.26,.5]],['ppq',1.16],{len:.62,hold:.07,fall:.085,thump:[195,104,.035,.35],eq:[[3000,1.2,.5]],act:.6}),
- mp7:R([['ppsh',1.32,.9],['mk3',.86,.4]],['ppsh',1.28],{len:.6,hold:.06,fall:.085,thump:[220,122,.03,.25],eq:[[4800,1.1,.7]],act:.55}),
- ump45:R([['colt',.96,1]],['colt',.95],{len:.75,hold:.09,fall:.11,thump:[118,56,.06,.95],eq:[[340,1,.4]],act:.7}),
- p90:R([['ppsh',1.16,.8],['ar',1.3,.4]],['ppsh',1.14],{len:.6,hold:.065,fall:.085,thump:[225,126,.03,.3],eq:[[2000,1.6,.5]],drive:1.9,act:.5}),
- bizon:R([['ppsh',.94,1],['m45',1.02,.35]],['ppsh',.93],{len:.65,hold:.075,fall:.095,thump:[165,86,.04,.5],eq:[[1050,1.9,.6]],drive:2,act:.95}),
- nova:R([['nova',.96,1]],['nova',.95],{len:1.7,hold:.25,fall:.32,thump:[105,40,.13,1.1],eq:[[260,.9,.4]],drive:2.2,act:0}),
- xm1014:R([['mossberg',1.02,1]],['mossberg',1],{len:1.4,hold:.2,fall:.25,thump:[116,46,.11,1],eq:[[850,1,.35]],drive:2.1,act:.8}),
- sawedoff:R([['m12',.86,1],['cd',.8,.6]],['m12',.84],{len:1.9,hold:.3,fall:.38,thump:[90,33,.17,1.35],eq:[[180,.8,.5]],drive:3,act:0}),
- mag7:R([['cd',1.1,1],['nova',1.22,.35]],['cd',1.08],{len:1.4,hold:.18,fall:.24,thump:[126,52,.1,.95],eq:[[1500,1.3,.5]],drive:2.5,act:.3}),
- m249:R([['ar',.82,1],['bo',.8,.5]],['ar',.82],{len:1,hold:.11,fall:.16,thump:[118,50,.075,1.15],eq:[[300,1.1,.6]],drive:2.1,act:1}),
- negev:R([['ar',1.06,.8],['ak',1.12,.6]],['ak',1.1],{len:.9,hold:.09,fall:.13,thump:[148,68,.05,.75],eq:[[1550,1.6,.5]],drive:2.6,act:1.05}),
- galil:R([['ak',1.1,.9],['ar',.96,.5]],['ak',1.08],{len:1.1,hold:.15,fall:.18,thump:[150,64,.06,.75],eq:[[1250,1.7,.5]],drive:2,act:.7}),
- famas:R([['ar',1.12,1],['tikka',1.3,.25]],['ar',1.1],{len:1,hold:.13,fall:.16,thump:[178,80,.05,.55],eq:[[2200,1.4,.55]],act:.5}),
- ak47:R([['ak',.97,1]],['ak',.97],{len:1.3,hold:.18,fall:.22,thump:[120,48,.085,1.05],eq:[[360,1,.35]],drive:2.1,act:.75}),
- m4a4:R([['ar',1,1]],['ar',1],{len:1.15,hold:.16,fall:.19,thump:[158,70,.055,.65],eq:[[3800,1,.3]],act:.5}),
- sg553:R([['sks',1.04,.7],['ar',.94,.7]],['sks',1.03],{len:1.15,hold:.15,fall:.19,thump:[143,60,.065,.8],eq:[[640,1.5,.45]],drive:1.8,act:.55}),
- aug:R([['sks',1.2,.8],['bo',1.14,.5]],['bo',1.1],{len:1.1,hold:.14,fall:.18,thump:[162,76,.05,.55],eq:[[820,2.2,.8]],act:.4}),
- ssg08:R([['tikka',1.18,1]],['tikka',1.14],{len:1.6,hold:.17,fall:.27,thump:[152,64,.07,.6],eq:[[3400,1,.6]],act:0}),
- awp:R([['mosin',.82,1],['tikka',.78,.7]],['mosin',.8],{len:2.6,hold:.4,fall:.55,thump:[84,30,.2,1.5],eq:[[210,.9,.6]],drive:2.7,act:0}),
- g3sg1:R([['ari',1,1],['sks',.9,.5]],['ari',.98],{len:1.5,hold:.2,fall:.27,thump:[112,44,.1,1.1],eq:[[900,1.5,.45]],drive:2.2,act:.75}),
- scar20:R([['m1917',.98,1],['ak',.86,.6]],['m1917',.97],{len:1.55,hold:.25,fall:.3,thump:[122,50,.09,.95],eq:[[1900,1.2,.35]],drive:1.9,act:.5}),
- // Silenced: the blast is choked to a soft push of gas, so the action is what you hear.
- usp:R([['mk3',.62,.8]],['mk3',.6],{hush:1900,len:.5,hold:.05,fall:.06,thump:[150,92,.035,.4],act:1.5}),
- mp5sd:R([['mk3',.7,.7]],['mk3',.68],{hush:1500,len:.42,hold:.035,fall:.045,thump:[165,108,.028,.3],act:1.7}),
- m4a1s:R([['bo',1.1,.9]],['bo',1.05],{hush:2600,len:.62,hold:.06,fall:.08,thump:[142,78,.045,.55],act:1.2})
+ glock:R([['nine',1.04,.8],['glock17',.96,.55]],['ppq',1.04],{len:.8,hold:.11,fall:.13,low:.3}),
+ p2000:R([['range',.94,1],['ppq',.9,.4]],['bersa',.92],{len:.85,hold:.12,fall:.14,low:.45}),
+ elite:R([['m9',1,.6],['bersa',1.06,.8]],['bersa',1.05],{len:.85,hold:.12,fall:.14,low:.3,eq:[[1900,1.2,.3]],act:.8}),
+ p250:R([['cobra',1.06,1],['sw',1.1,.35]],['sw',1.08],{len:.85,hold:.1,fall:.13,low:.4,eq:[[3000,1,.4]],drive:1.7}),
+ tec9:R([['uzi',1.1,.7],['m45',1.12,.7]],['m45',1.08],{len:.7,hold:.09,fall:.1,low:.3,drive:1.9,act:.9}),
+ fiveseven:R([['thirtytwo',1.16,1],['mk3',.8,.3]],['mk3',.72],{len:.75,hold:.09,fall:.11,low:.15,eq:[[4400,1,.6]]}),
+ cz75:R([['ppq',1.02,.9],['range',1.12,.5]],['bersa',.88],{len:.7,hold:.09,fall:.1,low:.35,eq:[[1500,1.4,.35]],drive:1.7,act:.75}),
+ deagle:R([['eagle',.86,.7],['fifty',.96,.8],['colt',.76,.5]],['colt',.76],{len:1.5,hold:.24,fall:.3,low:.9,drive:2,act:.5}),
+ r8:R([['magnum',.94,1],['snub',.88,.4]],['sw',.82],{len:1.5,hold:.22,fall:.3,low:.7,drive:1.8,act:.3}),
+ mac10:R([['uzi',.92,1],['colt',1.05,.35]],['colt',1.08],{len:.7,hold:.08,fall:.1,low:.6,drive:1.7,act:.9}),
+ mp9:R([['mp5',1.14,1],['ppq',1.2,.35]],['ppq',1.16],{len:.65,hold:.08,fall:.09,low:.3,eq:[[3000,1.2,.6]],act:.6}),
+ mp7:R([['ppsh',1.32,.8],['thirtytwo',1.3,.5]],['ppsh',1.28],{len:.6,hold:.07,fall:.085,low:.12,eq:[[4800,1.1,.7]],act:.55}),
+ ump45:R([['colt',.96,1],['m45',.84,.4]],['colt',.95],{len:.75,hold:.1,fall:.11,low:.8,act:.7}),
+ p90:R([['ppsh',1.16,.9],['m16',1.32,.35]],['ppsh',1.14],{len:.6,hold:.07,fall:.085,low:.2,eq:[[2000,1.4,.4]],drive:1.6,act:.5}),
+ bizon:R([['ppsh',.92,1],['mp5',.9,.35]],['ppsh',.93],{len:.68,hold:.08,fall:.1,low:.5,eq:[[1000,1.6,.4]],drive:1.6,act:.95}),
+ nova:R([['nova',.96,1]],['nova',.95],{len:1.7,hold:.27,fall:.33,low:1,drive:1.8,act:0}),
+ xm1014:R([['mossberg',1.02,1]],['mossberg',1],{len:1.4,hold:.22,fall:.26,low:.8,eq:[[850,1,.25]],drive:1.7,act:.8}),
+ sawedoff:R([['m12',.86,1],['cd',.8,.6]],['m12',.84],{len:1.9,hold:.32,fall:.4,low:1.3,eq:[[180,.8,.4]],drive:2.5,act:0}),
+ mag7:R([['mossy',1.06,.9],['cd',1.1,.7]],['cd',1.08],{len:1.4,hold:.2,fall:.25,low:.8,eq:[[1500,1.2,.35]],drive:2,act:.3}),
+ m249:R([['saw',1,1],['ar',.86,.45]],['ar',.82],{len:1,hold:.13,fall:.17,low:.9,drive:1.7,act:.9}),
+ negev:R([['saw',1.22,.9],['ar',1.1,.6]],['ak',1.1],{len:.9,hold:.1,fall:.14,low:.5,eq:[[2600,1.3,.7]],drive:2,act:1}),
+ galil:R([['ak',1.1,.8],['kalash',1.14,.7]],['ak',1.08],{len:1.1,hold:.16,fall:.19,low:.6,eq:[[1250,1.5,.4]],drive:1.6,act:.7}),
+ famas:R([['m16',1.1,.8],['ar',1.14,.6]],['ar',1.1],{len:1,hold:.14,fall:.17,low:.35,eq:[[2200,1.2,.5]],act:.5}),
+ ak47:R([['ak',.97,1],['kalash',.98,.6]],['ak',.97],{len:1.35,hold:.2,fall:.24,low:.9,drive:1.7,act:.7}),
+ m4a4:R([['ar',1,1],['m16',1,.45]],['ar',1],{len:1.2,hold:.17,fall:.2,low:.5,eq:[[3800,1,.25]],act:.45}),
+ sg553:R([['sks',1.04,.8],['ar',.94,.6]],['sks',1.03],{len:1.15,hold:.16,fall:.2,low:.7,eq:[[640,1.4,.35]],drive:1.5,act:.55}),
+ aug:R([['sks',1.2,.7],['bo',1.14,.6]],['bo',1.1],{len:1.1,hold:.15,fall:.18,low:.4,eq:[[820,2,.6]],act:.4}),
+ ssg08:R([['tikka',1.16,.9],['esr',1.12,.5]],['tikka',1.14],{len:1.7,hold:.2,fall:.3,low:.5,eq:[[3400,1,.4]],act:0}),
+ awp:R([['bmg',.92,.8],['fiftycal',.82,.5],['mosin',.82,.6]],['mosin',.8],{len:2.6,hold:.42,fall:.58,low:1.4,eq:[[210,.9,.4]],drive:2.2,act:0}),
+ g3sg1:R([['rem',.98,.7],['ari',1,.7]],['ari',.98],{len:1.5,hold:.22,fall:.28,low:.9,eq:[[900,1.4,.35]],drive:1.8,act:.75}),
+ scar20:R([['m1917',.98,1],['esr',.9,.4]],['m1917',.97],{len:1.55,hold:.26,fall:.31,low:.8,eq:[[1900,1.2,.3]],drive:1.6,act:.5}),
+ // Silenced: recordings of silenced guns, so the action is most of what you hear.
+ usp:R([['quiet9',1,1]],['mk3',.6],{hush:9000,len:.5,hold:.07,fall:.07,low:.2,act:.7}),
+ mp5sd:R([['can',.86,.7],['muffled',1.3,.16]],['mk3',.68],{hush:6500,len:.42,hold:.045,fall:.05,low:.15,act:.9}),
+ m4a1s:R([['bo',1.04,.8],['quiet9',.84,.45]],['bo',1.05],{hush:3600,len:.62,hold:.08,fall:.09,low:.45,act:.7})
 }
 const clips={}
 const pcms=n=>kept('p'+n,()=>pcm(SRC+'pcm/'+n+'.f32')),bit=(n,at,len,rate=1,c=0)=>{const a=resample(cut(pcms(n)[c]??pcms(n)[0],at,len*rate),rate),m=peak(a)||1;for(let i=0;i<a.length;i++)a[i]/=m;return a}
-// Pieces of real handling: [recording, start, length].
+// Pieces of real handling: [recording, start, length]. OWN swaps in a closer match for single guns.
 const KIT={
  pistol:{out:['handgunreload',.055,.2],in:['handgunreload',.555,.24],back:['handgunreload',.985,.13],home:['handgunreload',1.165,.3]},
  rifle:{out:['assaultriflereload1',.11,.36],in:['assaultriflereload1',1.03,.15],back:['1991',.22,.24],home:['assaultriflereload1',1.18,.32]},
@@ -71,10 +86,13 @@ const KIT={
  heavy:{out:['assaultriflereload1',.11,.36],in:['1989',.3,.4],back:['Rack',.63,.22],home:['Rack',.86,.26]},
  shell:{out:['First_Shell',.34,.3],in:['First_Shell',.34,.6],back:['Rack',.62,.24],home:['Rack',.86,.26],shell:['Subsequent_Shells',.66,.62]}
 }
+const slide={back:['fs442560',.92,.22],home:['fs442560',1.21,.24]},bolt={back:['fs542716',5.87,.3],home:['fs542716',6.25,.34]},kalash={back:['fs543597',.19,.22],home:['fs543597',.51,.34]},bersa={back:['fs337732',2.72,.15],home:['fs337732',2.89,.26]}
+const OWN={deagle:{back:slide.back,home:['fs151070',.06,.22]},p250:slide,cz75:slide,elite:bersa,p2000:bersa,awp:bolt,ssg08:bolt,ak47:kalash,galil:kalash,bizon:kalash}
 const family=id=>{const g=GUNS[id];return g.shells||g.type==='Shotgun'?'shell':g.slot===2?'pistol':g.type==='Submachine gun'?'smg':g.type==='Machine gun'||g.type==='Sniper rifle'?'heavy':'rifle'}
+const worked=(id,move)=>OWN[id]?.[move]||KIT[family(id)][move]||KIT[family(id)].in
 function part(id,move){
- const g=GUNS[id],own=handle(id,move)[0],k=KIT[family(id)],[n,at,len]=k[move]||k.in,rate=.9+.2*((shots.indexOf(id)*.618)%1),a=new Float32Array(Math.max(own.length,(len/rate+.03)*RATE|0))
- mixIn(a,bit(n,at,len,rate),1);const m=peak(own)||1;mixIn(a,own,.28/m,.01);if(g.slot===1&&(move==='in'||move==='home'))mixIn(a,filter(bit(n,at,len,rate*.72),'low',900),.55)
+ const g=GUNS[id],[n,at,len]=worked(id,move),rate=.9+.2*((shots.indexOf(id)*.618)%1),a=new Float32Array((len/rate+.03)*RATE|0)
+ mixIn(a,bit(n,at,len,rate),1);if(g.slot===1&&(move==='in'||move==='home'))mixIn(a,filter(bit(n,at,len,rate*.72),'low',900),.55)
  return level([envelope(a,.0015,len*.8,.05)],.45)
 }
 function gun(id,n){
@@ -82,14 +100,15 @@ function gun(id,n){
  g.near.forEach(([src,rate,k],j)=>take(src,0,n+j,rate*(1+rnd()*.008),g.len+.1).forEach((a,c)=>mixIn(out[c],a,k)))
  // A little of the far microphone fills out the tail.
  const back=take(g.far[0],1,n,g.far[1],g.len+.1);out.forEach((a,c)=>mixIn(a,filter(back[c],'low',3800),g.hush?0:.32,.004));if(!g.hush)out.forEach(a=>lift(a,.34))
- if(g.hush){const soft=synth(id,n);for(let c=0;c<2;c++){let a=filter(filter(out[c],'low',g.hush,.6),'low',g.hush*1.5,.6);const m=peak(a)||1;a=a.map((v,i)=>v/m*Math.min(1,i/(RATE*.0014)));out[c]=new Float32Array(N);mixIn(out[c],a,.8);mixIn(out[c],soft[c],.75/peak(soft[c]))}}
- let turn=0;const [from,to,fall,low]=g.thump,push=fill(N,t=>{turn+=TAU*(to+(from-to)*Math.exp(-t/(fall*.4)))/RATE;return Math.sin(turn)*Math.exp(-t/fall)*Math.min(1,t/.0015)})
+ if(g.hush)for(let c=0;c<2;c++)out[c]=filter(out[c],'low',g.hush,.6)
+ // Weight: the same shot at half speed, with only its lowest part kept.
+ const push=take(g.near.at(-1)[0],0,n,.5*g.near.at(-1)[1],Math.min(.5,g.len)),move=['back','home'].map(m=>worked(id,m))
  out.forEach((a,c)=>{
   const raw=Float32Array.from(a);for(const [f,q,k] of g.eq)mixIn(a,filter(raw,'band',f,q),k)
   // Grit thickens the body, while the untouched crack stays on top.
-  const m=peak(a)||1;for(let i=0;i<N;i++){const x=a[i]/m;a[i]=.55*Math.tanh(x*g.drive*3)+.6*x}
-  mixIn(a,push,low*.5)
-  if(g.act)for(const [at,k,f,ring] of s.act)mixIn(a,clack(f,ring,noise(shots.indexOf(id)*9+n*5+c+1)),k*g.act*(g.hush?.6:.42),at*(1+rnd()*.03))
+  const m=peak(a)||1;for(let i=0;i<N;i++){const x=a[i]/m;a[i]=.45*Math.tanh(x*g.drive*3)+.7*x}
+  const deep=filter(filter(push[c],'low',150),'high',50),d=peak(deep)||1;mixIn(a,deep.map((v,i)=>v/d*Math.min(1,i/60)),g.low*.8)
+  if(g.act)s.act.forEach(([at,k,f],i)=>{const [src,from,len]=move[i%2];mixIn(a,envelope(bit(src,from,Math.min(.12,len),Math.min(1.35,Math.max(.75,f/2100))),.0005,.03,.025),k*g.act*(g.hush?.75:.5),at*(1+rnd()*.03))})
   a.set(envelope(filter(a,'high',45),.0002,g.hold,g.fall))
  })
  return level(out,s.vol)
@@ -97,11 +116,12 @@ function gun(id,n){
 // Heard from across the map: the second microphone, duller, with the echo left in.
 function distant(id,n=0){
  const g=GUN[id],len=Math.min(2.8,g.len*1.5+.35),N=len*RATE|0,[src,rate]=g.far,s=take(src,1,n,rate,len),a=new Float32Array(N);mixIn(a,s[0],1);if(g.near[1]&&!g.hush)mixIn(a,take(g.near[1][0],1,0,g.near[1][1],len)[0],.45)
- let turn=0;const [from,to,fall,low]=g.thump;mixIn(a,fill(N,t=>{turn+=TAU*(to+(from-to)*Math.exp(-t/(fall*.5)))/RATE;return Math.sin(turn)*Math.exp(-t/(fall*1.4))*Math.min(1,t/.003)}),low*.3)
+ mixIn(a,filter(take(src,1,n,rate*.55,Math.min(1,len))[0],'low',170),g.low*.5)
  const raw=Float32Array.from(a);for(const [f,q,k] of g.eq)mixIn(a,filter(raw,'band',f,q),k*1.2)
  let o=filter(a,'low',g.hush?1500:5200,.6);const m=peak(o);for(let i=0;i<N;i++)o[i]=Math.tanh(o[i]/m*2.2);return level([envelope(filter(o,'high',50),.0006,g.hold*1.6,g.fall*1.9)],SOUND[id].vol)
 }
-function zeus(n){const s=synth('zeus',n),N=s[0].length,z=bit('0134',.8,.7);return level(s.map((a,c)=>{const o=Float32Array.from(a);mixIn(o,z,.5);mixIn(o,bit('0952',2.75+c*.18,.5),.45);return envelope(o,.0002,.35,.12)}),SOUND.zeus.vol)}
+// A real stun gun, close up, over a recorded arc.
+function zeus(n){return level([0,1].map(c=>{const o=new Float32Array(.75*RATE|0);mixIn(o,bit('fs265247',[.23,1.31,2.23][n],.5,1,c),1);mixIn(o,bit('0134',.8,.7),.35);mixIn(o,bit('0952',2.75+c*.18,.5),.25);return envelope(o,.0002,.35,.12)}),SOUND.zeus.vol)}
 // ---- Footsteps. The cleanest steps in each recording are picked by themselves.
 const TAKES=6
 const STEP={road:{from:'1318',low:.5},stone:{from:'0606',low:.45},wood:{from:'0165',low:.55,body:[[190,2.5,.5]]},metal:{from:'0606',low:.35,ring:1},soil:{from:'0854',low:.7},snow:{from:'3363',low:.3},wet:{from:'0690',low:.4,also:['1318',.45]}}
@@ -173,7 +193,7 @@ const EFFECT={
 function effect(name){const [len,vol,make,hold]=EFFECT[name],n=len*RATE|0,a=new Float32Array(n);make(a,n,noise(Object.keys(EFFECT).indexOf(name)*53+1701));return level([envelope(filter(a,'high',30),.0002,hold??len*.7,len*.12)],vol)}
 // ---- Far-off sounds now and then: thunder, birds, an owl, a passing car. Longer, so they are set by plain level.
 const FAR={'thunder:0':['3113',.4,4.5],'thunder:1':['3180',0,10],'thunder:2':['3182',.5,11],'thunder:3':['3184',13.5,11],'thunder:4':['3116',2.8,12],'crash:0':['3115',1.4,11],'crash:1':['3179',.2,10],
- 'bird:0':['3474',.4,2.6],'bird:1':['3476',.75,2.7],'bird:2':['3486',.25,4.4],'bird:3':['3503',.55,2.6],'bird:4':['1670',.35,2.7],'owl:0':['1763',.15,6.2],'owl:1':['1764',.1,4.5],'car:0':['2987',1.5,11],'toll:0':['0135',1.95,2.05]}
+ 'bird:0':['3474',.4,2.6],'bird:1':['3476',.75,2.7],'bird:2':['3486',.25,4.4],'bird:3':['3503',.55,2.6],'bird:4':['1670',.35,2.7],'owl:0':['1763',.15,6.2],'owl:1':['1764',.1,4.5],'car:0':['2987',1.5,11],'toll:0':['0135',1.95,2.05],'jingle:0':['fs478601',1.4,3.2],'jingle:1':['fs478601',6.2,4]}
 function faraway(name){const [n,at,len]=FAR[name],a=filter(cut(pcms(n)[0],at,len),'high',/thunder|crash/.test(name)?32:/car/.test(name)?60:/owl|toll/.test(name)?180:900),N=a.length,m=peak(a);for(let i=0;i<N;i++){const t=i/RATE;a[i]*=.9/m*Math.min(1,t/(/thunder|car/.test(name)?.25:.02))*Math.min(1,(len-t)/(/thunder|crash|car/.test(name)?2.2:.25))}return [a]}
 // ---- Loops. The end is blended into the start.
 const BED={
@@ -191,7 +211,7 @@ function bed(name){
 // ---- Packs: many short sounds in one file, with a gap between them.
 const names=['road','stone','wood','metal','soil','snow','wet'],moves=id=>GUNS[id].shells?['shell','back','home']:id==='zeus'?[]:['out','in','back','home']
 const PACK={
- guns:{side:2,kbps:128,list:()=>shots.flatMap(id=>[0,1].map(n=>[id+':'+n,()=>id==='zeus'?zeus(n):gun(id,n)]))},
+ guns:{side:2,kbps:128,list:()=>shots.flatMap(id=>[0,1,2].map(n=>[id+':'+n,()=>id==='zeus'?zeus(n):gun(id,n)]))},
  far:{side:1,kbps:72,list:()=>shots.filter(id=>id!=='zeus').map(id=>[id+':far',()=>distant(id)])},
  gear:{side:1,kbps:80,list:()=>[...shots.flatMap(id=>moves(id).map(m=>[id+':'+m,()=>part(id,m)])),...Object.keys(EFFECT).map(n=>[n,()=>effect(n)])]},
  steps:{side:1,kbps:80,list:()=>names.flatMap(k=>[...Array.from({length:TAKES},(_,i)=>['step-'+k+':'+i,()=>step(k,i)]),['land-'+k,()=>land(k)]])},

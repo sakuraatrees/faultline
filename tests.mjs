@@ -660,7 +660,7 @@ test('Footsteps match what is underfoot, and every sound is clean',()=>{
 test('Every gun has its own sound, silencers are quiet, and nothing distorts',()=>{
  const guns=Object.values(GUNS).filter(g=>!g.melee&&!g.nade&&!g.empty),g=id=>REPORT.guns[id+':0']
  for(const a of guns){
-  for(const n of [0,1])assert.ok(clip(a.id+':'+n),a.id);if(a.id==='zeus')continue
+  for(const n of [0,1,2])assert.ok(clip(a.id+':'+n),a.id);if(a.id==='zeus')continue
   assert.ok(clip(a.id+':far'),a.id+' far');for(const [,,part] of cues(a.id,true))assert.ok(clip(a.id+':'+part),a.id+' '+part);if(a.pump||a.bolt)assert.ok(clip(a.id+':back')&&clip(a.id+':home'))
   for(const b of guns)if(a.id<b.id&&b.id!=='zeus')assert.ok(Math.hypot(...g(a.id).tone.map((v,i)=>v-g(b.id).tone[i]))>2.5,a.id+' sounds like '+b.id)
   assert.ok(g(a.id).tone.slice(1).reduce((x,y)=>x+y)>50,a.id+' is lost on small speakers')

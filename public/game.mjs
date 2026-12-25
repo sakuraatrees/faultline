@@ -326,7 +326,7 @@ const later=(s,name,vol,o)=>setTimeout(()=>{if(me?.alive)sound(name,vol,o)},s*10
 const BRASS={rifle:0,heavy:1,small:2},caliber=g=>g.slot===2||g.type==='Submachine gun'?'small':['ak47','galil','g3sg1','scar20','awp','ssg08','negev'].includes(g.id)?'heavy':'rifle'
 // A shot's sound. from is null for your own. Far shots change over to the distant recording, with its echo.
 function bang(g,from){
- const n=Math.random()*2|0,rate=.985+Math.random()*.03,room=mixer.room[2]*(g.quiet?.3:1)
+ const n=Math.random()*3|0,rate=.985+Math.random()*.03,room=mixer.room[2]*(g.quiet?.3:1)
  if(!from||!me)sound(g.id+':'+n,.68,{rate,send:room})
  else{
   const d=dist(me,from),b=wall(from),k=clip(g.id+':far')?clamp((d-7)/24+(b?.2:0),0,1):0,vol=.62*Math.min(.9,6/(d+3))*(b?.8:1),tone=b?Math.max(900,3200-d*40):18000/(1+d*.06)

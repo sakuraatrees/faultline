@@ -1,10 +1,10 @@
 SOUNDS
 
-Every recording below is CC0 (public domain). No credit is required. It is given with thanks.
-They were cut, pitched, layered and mixed by tools/sound/build.mjs, together with sounds made in code.
+The recordings below were cut, pitched, layered and mixed by tools/sound/build.mjs. Gunshots and reloads are made only from recordings.
+Some other sounds also have parts made in code. Everything is CC0 (public domain) unless it says otherwise below.
 
 OpenGameArt (https://opengameart.org/content/...)
-the-free-firearm-sound-library   Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. All gunshots.
+the-free-firearm-sound-library   Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney. Most gunshots.
 gun-reload-sounds, gun-reload-sound-effects, handgun-reload-sound-effect,
 shotgun-reload-sound-effects     Reloads.
 rain-loopable                    Rain and storms.
@@ -18,5 +18,27 @@ BigSoundBank (https://bigsoundbank.com), by Joseph Sardin. By number:
 1763 1764 1771 1796 1799 1808 1835 1836 1838 1840 1842 1988 1989 1991 1992 
 2452 2580 2855 2987 3113 3115 3116 3179 3180 3182 3184 3363 3474 3476 3486 
 3503 
+
+Freesound (https://freesound.org/s/NUMBER), taken from the site's ogg previews.
+CC0:
+136399  AK-47, felix.blume                 151066  Beretta M9, vabadus
+151070  Desert Eagle slide, vabadus         159710  Mossberg 500A, AnthonyChan0
+187677  M16, qubodup, from US government footage
+201671  MP5, Franki-01234                   231243  Desert Eagle .50, AugustSandberg
+257364  silenced submachine gun, Kodack     265247  stun gun, AnthonyChan0
+337732  Bersa Thunder handling, mrmunk      377787  9mm pistol, johanwestling
+442560  SIG P229 slide, nikkolaus           478601  sleigh bells, se2001
+49512   .357 Magnum, Jon285                 668071  .50 BMG, ajhartman42295
+683186  .357 revolver, Shark_Anthony        731942  9mm pistol, DledeSOUND
+779237  silenced machine gun, YannSauvin    828790  silenced SIG P226, areniporgen
+855607  M2010 rifle, qubodup, from US National Guard footage
+Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). Cut, pitched and mixed:
+19515   desert_eagle2.wav, gezortenplotz    33450   32cal_pistol.wav, gezortenplotz
+34982   glock17_02.wav, gezortenplotz       43751   308_rifle_01.wav, gezortenplotz
+82459   50BMG.wav, Threetails               542716  Bolt action rifle reloading mechanism, BGS117
+543597  AK 47 Action Rack 4.wav, dwightsabeast
+Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Cut, pitched and mixed:
+162432  Rossi-Revolver, ermfilm             162436  Uzi-serial-fire, ermfilm
+223105  Gun Shots - Pistols, Hitrison       568010  249 bursts.wav, Baelphazoar
 
 headshot.mp3 and sedated.mp3 were supplied by the host and are not covered by the above.
