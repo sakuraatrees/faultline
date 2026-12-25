@@ -32,6 +32,11 @@ CC0:
 683186  .357 revolver, Shark_Anthony        731942  9mm pistol, DledeSOUND
 779237  silenced machine gun, YannSauvin    828790  silenced SIG P226, areniporgen
 855607  M2010 rifle, qubodup, from US National Guard footage
+Stadium jets, cannon and crowd:
+135496  F-18 pass                           324370  F-15 flyover, klangfabrik
+343747  two F-16s                           437867  F-100 passes, craigsmith
+611449  M61A2 cannon, Seidhepriest          675063  football cheers, craigsmith
+721250  jet flyby                           829453  stadium crowd in Hamburg
 Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). Cut, pitched and mixed:
 19515   desert_eagle2.wav, gezortenplotz    33450   32cal_pistol.wav, gezortenplotz
 34982   glock17_02.wav, gezortenplotz       43751   308_rifle_01.wav, gezortenplotz

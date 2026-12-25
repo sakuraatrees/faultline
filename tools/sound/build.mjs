@@ -195,12 +195,22 @@ function effect(name){const [len,vol,make,hold]=EFFECT[name],n=len*RATE|0,a=new 
 const FAR={'thunder:0':['3113',.4,4.5],'thunder:1':['3180',0,10],'thunder:2':['3182',.5,11],'thunder:3':['3184',13.5,11],'thunder:4':['3116',2.8,12],'crash:0':['3115',1.4,11],'crash:1':['3179',.2,10],
  'bird:0':['3474',.4,2.6],'bird:1':['3476',.75,2.7],'bird:2':['3486',.25,4.4],'bird:3':['3503',.55,2.6],'bird:4':['1670',.35,2.7],'owl:0':['1763',.15,6.2],'owl:1':['1764',.1,4.5],'car:0':['2987',1.5,11],'toll:0':['0135',1.95,2.05],'jingle:0':['fs478601',1.4,3.2],'jingle:1':['fs478601',6.2,4]}
 function faraway(name){const [n,at,len]=FAR[name],a=filter(cut(pcms(n)[0],at,len),'high',/thunder|crash/.test(name)?32:/car/.test(name)?60:/owl|toll/.test(name)?180:900),N=a.length,m=peak(a);for(let i=0;i<N;i++){const t=i/RATE;a[i]*=.9/m*Math.min(1,t/(/thunder|car/.test(name)?.25:.02))*Math.min(1,(len-t)/(/thunder|crash|car/.test(name)?2.2:.25))}return [a]}
+// ---- The Stadium: jets passing, the cannon and the crowd. Each is [recording, start, length, lowest pitch kept].
+const SHOW={'jet:0':['fs721250',.6,10,38],'jet:1':['fs324370',3.6,11,38],'jet:2':['fs437867',20.6,9,38],'jet:3':['fs343747',17.6,13,38],'jet:4':['fs135496',21.2,11,38],'cheer:0':['fs829453',7.05,5.6,110],'cheer:1':['fs829453',21.95,6.6,110],'cheer:2':['fs829453',14.7,5,110],'cheer:3':['fs675063',32.6,5.5,110]}
+function show(name){
+ if(name==='alarm'){const n=2.3*RATE|0,a=new Float32Array(n);let w=0;for(let i=0;i<n;i++){const t=i/RATE,f=310+330*Math.min(1,(t%1.15)/.8);w+=TAU*f/RATE;a[i]=Math.tanh(1.6*Math.sin(w)+.5*Math.sin(2*w)+.3*Math.sin(3*w))*.5*Math.min(1,t/.05)*Math.min(1,(2.3-t)/.35)}return [filter(filter(a,'low',2600),'high',200)]}
+ // The recorded burst is longer than ours, so its middle is taken out.
+ if(name==='cannon'){const s=pcms('fs611449')[0],at=1.38,end=3.02,mix=.05,len=3,o=new Float32Array(len*RATE|0);for(let i=0;i<o.length;i++){const t=i/RATE,k=Math.min(1,Math.max(0,(t-at)/mix));o[i]=(s[i]??0)*(1-k)+(s[i+(end-at)*RATE|0]??0)*k}const a=filter(o,'high',42),low=filter(o,'low',180);for(let i=0;i<a.length;i++)a[i]=Math.tanh((a[i]+low[i]*.7)*1.3);return level([envelope(a,.002,2,.5)],1.1)}
+ const [n,at,len,high]=SHOW[name],s=pcms(n),x=cut(s[0],at,len);if(s[1]&&!name.startsWith('cheer')){const y=cut(s[1],at,len);for(let i=0;i<x.length;i++)x[i]=(x[i]+y[i])*.6}
+ const a=filter(filter(x,'high',high),'low',13000),m=peak(a);for(let i=0;i<a.length;i++){const t=i/RATE,v=a[i]/m*1.5;a[i]=.92*Math.tanh(v)*Math.min(1,t/.35)*Math.min(1,(len-t)/2)**1.5}return [a]
+}
 // ---- Loops. The end is blended into the start.
 const BED={
  rain:{len:24,mix:[['4',2,1],['1289',4,.5]],high:180,low:9000},storm:{len:22,mix:[['3',3,1],['1290',6,.45]],high:110,low:9500},
  wind:{len:26,mix:[['0147',2,1]],high:70,low:3600},gale:{len:26,mix:[['1450',20,1],['0147',2,.35]],high:60,low:4200},trees:{len:26,mix:[['0904',44,1]],high:140,low:7000},
  birds:{len:26,mix:[['0222',21,1]],high:1300,low:12000},night:{len:22,mix:[['1020',8,.6],['crickets',.5,.9]],high:2400,low:11000},
  city:{len:26,mix:[['0608',14,.9],['0680',40,.5]],high:55,low:1500},fire:{len:24,mix:[['2855',1,1]],high:120,low:9000},hall:{len:22,mix:[['0147',44,1]],high:60,low:420},
+ crowd:{len:23,mix:[['fs675063',6,1]],high:120,low:6000},
  burn:{len:6,mix:[['0987',9,1],['1341',16,.7]],high:70,low:7000}
 }
 function bed(name){
@@ -215,7 +225,8 @@ const PACK={
  far:{side:1,kbps:72,list:()=>shots.filter(id=>id!=='zeus').map(id=>[id+':far',()=>distant(id)])},
  gear:{side:1,kbps:80,list:()=>[...shots.flatMap(id=>moves(id).map(m=>[id+':'+m,()=>part(id,m)])),...Object.keys(EFFECT).map(n=>[n,()=>effect(n)])]},
  steps:{side:1,kbps:80,list:()=>names.flatMap(k=>[...Array.from({length:TAKES},(_,i)=>['step-'+k+':'+i,()=>step(k,i)]),['land-'+k,()=>land(k)]])},
- wild:{side:1,kbps:64,list:()=>Object.keys(FAR).map(n=>[n,()=>faraway(n)])}
+ wild:{side:1,kbps:64,list:()=>Object.keys(FAR).map(n=>[n,()=>faraway(n)])},
+ jets:{side:1,kbps:72,list:()=>['alarm','cannon',...Object.keys(SHOW)].map(n=>[n,()=>show(n)])}
 }
 // Writes the list of clips the game reads, and the measurements the tests read.
 if(only==='index'){

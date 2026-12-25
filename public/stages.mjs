@@ -4,6 +4,7 @@ import {MAPS} from './maps.mjs'
 import {blockRay} from './sim.mjs'
 import {forest} from './forest.mjs'
 import {winterfest} from './noel.mjs'
+import {stadium} from './stadium.mjs'
 import {weathered} from './sky.mjs'
 // A piece on a player map can be turned. Its art is drawn unturned inside groups that carry the turn.
 function turned(b,...groups){
@@ -144,13 +145,13 @@ function parapet(g,w,d,h,color,cap){for(const s of [-1,1]){box(g,color,0,h+.28,s
 // Small things on the ground against walls and rocks. All of it is too low to matter to feet or bullets.
 const stoneGeo=new T.IcosahedronGeometry(.5,0)
 function litter(root,map){
- const id=map.theme,g=group(root),tones={relay:[0x7c7a72,0x8d887c,0x69675f],afterglow:[0x2b2d38,0x3a3040,0x24303c],dreadhold:[0x7c8580,0x8d958f,0x656e69],gtforest:[0x6c6a70,0x7c7880,0x585660],winterfest:[0xe4ebf5,0xd3deec,0xc3cfe0]}[id]
+ const id=map.theme,g=group(root),tones={relay:[0x7c7a72,0x8d887c,0x69675f],afterglow:[0x2b2d38,0x3a3040,0x24303c],dreadhold:[0x7c8580,0x8d958f,0x656e69],gtforest:[0x6c6a70,0x7c7880,0x585660],winterfest:[0xe4ebf5,0xd3deec,0xc3cfe0],stadium:[0xe8eef6,0xd6dfea,0xbfcbd9]}[id]
  for(const b of map.boxes)if(b.h>1.2&&!['post','board','slide'].includes(b.k))for(let i=0;i<4;i++){
   const long=i%2?b.d:b.w,out=(i%2?b.w:b.d)/2,n=Math.min(9,Math.round(long*.55)),a=i*Math.PI/2
   for(let j=0;j<n;j++){
    const u=(rand()-.5)*(long-.3),v=out+.07+rand()*rand()*.5,x=b.x+u*Math.cos(a)+v*Math.sin(a),z=b.z-u*Math.sin(a)+v*Math.cos(a),s=.05+rand()*rand()*.2,k=rand()
    if(Math.abs(x)>26.8||Math.abs(z)>28.8)continue
-   if(k<.62||id==='dreadhold'&&k<.85||id==='winterfest')shape(g,stoneGeo,tones[j%3],x,s*.28,z,s*1.3,s*.8,s,rand()*3,rand()*3,0)
+   if(k<.62||id==='dreadhold'&&k<.85||id==='winterfest'||id==='stadium')shape(g,stoneGeo,tones[j%3],x,s*.28,z,s*1.3,s*.8,s,rand()*3,rand()*3,0)
    else if(id==='afterglow'){if(k<.82)box(g,[0xb9b2a4,0x9a5a6c,0x5c8794][j%3],x,.012,z,.16,.012,.22,0,rand()*3);else{cyl(g,[0xa5313f,0x3f8f9c,0xb89a3e][j%3],x,.045,z,.075,.16,Math.PI/2,rand()*3)}}
    else for(let q=0;q<4;q++){const c=rand()*6.3,t=.1+rand()*.2;shape(g,cone,id==='gtforest'?[0x55752f,0x6d8a38,0x43642c][q%3]:id==='dreadhold'?0x4c6b4c:[0x7a7f48,0x8c8850][q%2],x+Math.cos(c)*.06,t*.45,z+Math.sin(c)*.06,.035,t,.035,Math.sin(c)*.45,0,-Math.cos(c)*.45)}
   }
@@ -912,6 +913,7 @@ function stage(scene,id){
  if(theme==='dreadhold')return {root,...dreadhold(root,map)}
  if(theme==='gtforest')return {root,...forest(root,map,{turned,siteMarks,contacts,lights,spill,sky:plainSky})}
  if(theme==='winterfest')return {root,...winterfest(root,map,{turned,gaps,siteMarks,contacts,lights,lamp,spill,sides,sky:plainSky})}
+ if(theme==='stadium')return {root,...stadium(root,map,{turned,siteMarks,contacts,lights,lamp,spill,sides})}
  plainSky(root);terrain(root,map);lights(root,true)
  return {root,base:'day',fog:[0xbdd0dc,.0097],light:{}}
 }

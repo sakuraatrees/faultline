@@ -1,7 +1,7 @@
 // Every key and button the game uses, and what may be put on them. Two slots each. Escape always opens the menu.
 export const ACTIONS=[
  ['Movement',[['forward','Move forward','KeyW'],['back','Move back','KeyS'],['left','Move left','KeyA'],['right','Move right','KeyD'],['jump','Jump','Space'],['crouch','Crouch','KeyC'],['walk','Walk quietly','ShiftLeft','ShiftRight']]],
- ['Combat',[['fire','Fire','Mouse0'],['aim','Aim, scope or stab','Mouse2'],['reload','Reload','KeyR'],['use','Use, plant or defuse','KeyE'],['drop','Drop weapon','KeyG'],['inspect','Inspect weapon','KeyF']]],
+ ['Combat',[['fire','Fire','Mouse0'],['aim','Scope, stab or toss','Mouse2'],['reload','Reload','KeyR'],['use','Use, plant or defuse','KeyE'],['drop','Drop weapon','KeyG'],['inspect','Inspect weapon','KeyF']]],
  ['Weapons',[['slot1','Primary weapon','Digit1'],['slot2','Pistol','Digit2'],['slot3','Knife','Digit3'],['slot4','Zeus','Digit4'],['slot5','Next grenade','Digit5'],['frag','HE grenade','Digit6'],['flash','Flashbang','Digit7'],['smoke','Smoke grenade','Digit8'],['fireNade','Molotov or incendiary','Digit0'],['hands','Empty hands','KeyH','Digit9'],['last','Last weapon used','KeyQ'],['next','Next weapon','WheelDown'],['prev','Previous weapon','WheelUp']]],
  ['Interface',[['shop','Buy menu','KeyB'],['board','Scoreboard','Tab'],['mouse','Release or lock mouse','KeyL'],['mute','Mute sound','KeyM'],['bots','Bots on or off, in practice','KeyN']]],
  ['Aim with keys',[['lookLeft','Look left','ArrowLeft'],['lookRight','Look right','ArrowRight'],['lookUp','Look up','ArrowUp'],['lookDown','Look down','ArrowDown']]]

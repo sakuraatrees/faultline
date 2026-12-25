@@ -266,7 +266,9 @@ export function fit(id,model=''){
   const thumb=[4.3,3.4,2.6].find(d=>width(cut(d))>=W*.85)??2
   o.left={bottom,W,thumb}
  }else if(h?.[2]==='wrap')o.left={F:o.right.F+1.18,B:o.right.B+.4,W:o.right.W+1.24,over:true,pistol:true}
- else if(h)o.left=around(w,h[0],h[1])
+ // On a front grip the hand comes in from the left, so the arm shows beside the gun.
+ else if(h)o.left={...around(w,h[0],h[1]),yaw:-.42}
+ if(meta.kind==='nade')o.right.nade=true
  if(meta.mag&&meta.kind!=='revolver')o.feed=magazine(w,o.left)
  else if(meta.mag)o.mag=around(w,meta.mag.at[0],meta.mag.at[1],['mag'],meta.mag.at[2]||0)
  fits.set(key,o);return o
@@ -375,13 +377,13 @@ const tag=o=>Object.values(o).flat().map(n=>typeof n==='number'?n.toFixed(1):n).
 // over wraps the other hand on a pistol, thumb pointing forward.
 // Each gives a pose for the right hand, mirrored for the left. See gloves.mjs.
 const shapes={
- grasp:(side,{F=1.6,B=1.6,W=1.2,trigger,over,pistol}={})=>{
+ grasp:(side,{F=1.6,B=1.6,W=1.2,trigger,over,pistol,yaw:turn,nade}={})=>{
   // The palm runs from behind the grip along its side, and the fingers close around the front.
   // A pistol sits deeper, with the web of the hand behind it and the wrist in line with the barrel.
-  const knuckle=pistol?F-(over?2.86:3.04):Math.max(F-3.25,-B-1.5),deep=!pistol&&knuckle-3>-B-.5,yaw=pistol?over?-.23:.29:deep?.05:.24,hit=upright(F,B,W),{f,r,b}=frame([Math.cos(yaw),pistol&&over?.02:.14,Math.sin(yaw)],[0,1,0]),x=W+(deep?1.62:1.2),v=trigger?clamp(trigger[1]-1.66,-.52,.54):pistol&&over?-.82:-.25
+  const knuckle=pistol?F-(over?2.86:3.04):Math.max(F-3.25,-B-1.5),deep=!pistol&&knuckle-3>-B-.5,yaw=turn??(pistol?over?-.23:.29:deep?.05:.24),hit=upright(F,B,W),{f,r,b}=frame([Math.cos(yaw),pistol&&over?.02:.14,Math.sin(yaw)],[0,1,0]),x=W+(deep?1.62:1.2),v=trigger?clamp(trigger[1]-1.66,-.52,.54):pistol&&over?-.82:-.25
   const o={f,r,b,at:[knuckle-9.1*f[0],v-9.1*f[1],x-9.1*f[2]],q:relaxed()};gather(o)
   close(o,hit,{from:trigger?1:0,limit:[1.45,1.8,1.25]});const top=trigger?3:3.5
-  if(over)reach(o,4,pistol?[F+1.42,3.76,W+.49]:[F-1.6,2.9,W+.9],pistol?[F-1,3.8,W+.7]:[F-4,2.7,W+1.2]);else reach(o,4,pistol?[F+.83,3.1,-W-.91]:[F+.3,top,-W-.95],pistol?[F-1.6,3.4,-W-1.1]:[-B*.35,top+.5,-W-1],pistol?upright(F,B-1.6,W-.3):hit)
+  if(over)reach(o,4,pistol?[F+1.42,3.76,W+.49]:[F-1.6,2.9,W+.9],pistol?[F-1,3.8,W+.7]:[F-4,2.7,W+1.2]);else if(nade)reach(o,4,[F*.15,1.7,-W-.85],[-B*.9,2.5,-W*.7-.9],hit);else reach(o,4,pistol?[F+.83,3.1,-W-.91]:[F+.3,top,-W-.95],pistol?[F-1.6,3.4,-W-1.1]:[-B*.35,top+.5,-W-1],pistol?upright(F,B-1.6,W-.3):hit)
   if(trigger)reach(o,0,[trigger[0]+.52,trigger[1],-.36],[trigger[0]+.48,trigger[1]+.14,1.36],p=>hit([p[0],0,p[2]])+Math.max(0,p[1]-2.2)*.8)
   return {o,side}
  },
@@ -421,7 +423,8 @@ const shapes={
 export const grasp=(side,o={})=>glove('grasp'+side+tag({F:1.6,B:1.6,W:1.2,...o,trigger:o.trigger||0,over:0})+!!o.over,()=>shapes.grasp(side,o))
 export const support=(side,o={})=>glove('support'+side+tag({W:2,...o}),()=>shapes.support(side,o))
 export const pose=(name,side,bare=false)=>glove(name+side,()=>shapes[name](side),bare)
-const sleeves=new Map()
+// The dyed stripes of a checked shirt.
+const PLAIN=[1,1,1],RED=[.72,.42,.34],GREY=[.62,.58,.54],sleeves=new Map()
 // Forearm pointing along +z from the wrist, with creased cloth.
 // rolled leaves the arm bare up to a turned-back shirt cuff.
 export function forearm(color,bare=false,rolled=false){
@@ -430,7 +433,7 @@ export function forearm(color,bare=false,rolled=false){
   const r=new Rig(),us=[];for(let u=-2.4;u>-40;u-=u>-20?.75:2.6)us.push(u)
   if(rolled){
    const arm=(u,a)=>{const d=-u-1;return (u>.5?1.5:2.15+Math.min(d,13)*.075+.16*Math.sin(Math.max(0,d)*.16))*(1+.12*Math.sin(a)**2)}
-   r.lathe('skin',0x94684b,[1.4,.6,-.4,-1.6,-3,-5,-7,-9,-11,-13,-15,-17,-19,-22],arm,20).lathe('cloth',0x25282b,[.9,.6,-.2,-1.5,-1.9,-2.1],(u,a)=>(u>.7||u<-2?2.1:2.62)+.03*Math.cos(9*a),22)
+   r.lathe('skin',0x8f6c58,[1.4,.6,-.4,-1.6,-3,-5,-7,-9,-11,-13,-15,-17,-19,-22],arm,20).lathe('cloth',0x25282b,[.9,.6,-.2,-1.5,-1.9,-2.1],(u,a)=>(u>.7||u<-2?2.1:2.62)+.03*Math.cos(9*a),22)
    if(bare)r.lathe('skin',SKIN,[1.2,.8,0,-1.6,-3.6,-6],(u,a)=>(u>1?.8:u>.5?1.4:1.75-u*.1)*(1+.2*Math.sin(a)**2),18)
    const us=[-16.4,-16.5];for(let u=-17;u>-20.6;u-=.6)us.push(u);us.push(-20.7,-21);for(let u=-22;u>-40;u-=1.1)us.push(u)
    r.lathe('cloth',color,us,(u,a)=>{const d=-u-16.4;return (d<.05?3.3:d<4.2?4.1+.14*Math.sin(d*3.6+a):3.86+d*.03+.2*Math.sin(d*1.1+Math.sin(a*2+d*.2)*1.7))*(1+.05*Math.sin(a)**2)},26)
@@ -446,7 +449,7 @@ export function forearm(color,bare=false,rolled=false){
   // Folds are darker in their valleys.
   for(const {cls,geo} of parts)if(cls==='cloth'){
    const p=geo.attributes.position.array,c=geo.attributes.color.array
-   for(let i=0;i<p.length;i+=3){const d=p[i+2]*100-2.4,a=Math.atan2(p[i+1],p[i]);if(d<1.6||rolled&&d<14.4)continue;const f=(rolled?(Math.cos(a*9)>.35?.8:1)*(Math.cos(d*2.1)>.35?.8:1):1)*(1+.3*Math.sin(d*1.2+Math.sin(a*2+d*.2)*1.7)*Math.exp(-d*.04)+.12*Math.sin(d*2.7+a*3));for(let k=0;k<3;k++)c[i+k]=Math.min(1,c[i+k]*f)}
+   for(let i=0;i<p.length;i+=3){const d=p[i+2]*100-2.4,a=Math.atan2(p[i+1],p[i]);if(d<1.6||rolled&&d<14.4)continue;const check=rolled?[Math.cos(a*9),Math.cos(d*2.1)].map(v=>v>.5?RED:v<-.82?GREY:PLAIN):[PLAIN,PLAIN],f=(1+.3*Math.sin(d*1.2+Math.sin(a*2+d*.2)*1.7)*Math.exp(-d*.04)+.12*Math.sin(d*2.7+a*3));for(let k=0;k<3;k++)c[i+k]=Math.min(1,c[i+k]*f*check[0][k]*check[1][k])}
   }
   sleeves.set(key,group(parts))
  }

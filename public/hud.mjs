@@ -21,16 +21,17 @@ export class Hud{
  event(e,me,players){
   let t=performance.now()
   if(e.kind==='shot'||e.kind==='hit'){
-   let who=players.find(p=>p.id===e.id)||(e.charge?{id:-1,name:'Charge',team:0}:null),v=players.find(p=>p.id===e.victim)
+   let who=players.find(p=>p.id===e.id)||(e.charge?{id:-1,name:e.jet?'Gun run':'Charge',team:0}:null),v=players.find(p=>p.id===e.victim)
    // Damage between you and each opponent this round, for the summary when you die.
    if(v&&who&&who!==v&&e.damage&&(who.id===me.id||v.id===me.id)){const other=who.id===me.id?v:who,k=who.id===me.id?0:2,t=this.tally.get(other.id)||[0,0,0,0];t[k]+=e.damage;t[k+1]++;this.tally.set(other.id,t)}
    if(v&&e.id===me.id){this.hit=t+155;this.lethal=e.kill;this.damage=e.damage}
-   if(e.victim===me.id){this.hurt=t+550;if(e.kill)this.killer=e.id===me.id?GUNS[e.gun].fire?'your own fire':'your own grenade':e.charge?'the charge':who?.name}
+   if(e.victim===me.id){this.hurt=t+550;if(e.kill)this.killer=e.id===me.id?GUNS[e.gun].fire?'your own fire':'your own grenade':e.jet?'the gun run':e.charge?'the charge':who?.name}
    if(e.kill&&who&&v){
-    this.feed.unshift({until:t+4650,who,v,g:e.charge?'Explosion':GUNS[e.gun].name,marks:['dazed','fog','raw','wall','head'].filter(k=>e[k])})
+    this.feed.unshift({until:t+4650,who,v,g:e.jet?'Cannon':e.charge?'Explosion':GUNS[e.gun].name,marks:['dazed','fog','raw','wall','head'].filter(k=>e[k])})
     if(who.id===me.id&&who!==v)this.pop={msg:(e.head?'HEADSHOT':e.behind?'BACKSTAB':'ELIMINATION')+(this.free?'':'   +$'+GUNS[e.gun].award),until:t+1580}
    }
   }
+  if(e.kind==='jets'&&e.act==='guns')this.pop={msg:'GUN RUN! OFF THE RED LINE',until:t+4200}
   if(e.kind==='notice'&&this.free)this.pop={msg:e.text.toUpperCase(),until:t+1800}
   if(e.kind==='end'&&e.pay)this.pay=e.reason==='Time expired'&&!me.team&&me.alive?0:e.pay[me.team]
   if(e.kind==='go')this.pop={msg:me.team?'DEFEND BOTH SITES':'PLANT AT A OR B',until:t+2250}
@@ -63,10 +64,24 @@ export class Hud{
   c.clearRect(0,0,w,h)
   let scoped=world.scoped
   if(scoped){
-   let q=h*.455
-   c.beginPath();c.rect(0,0,w,h);c.arc(x,y,q,0,Math.PI*2,true);c.fillStyle='#010409';c.fill('evenodd')
-   line(x-q,y,x+q,y,'#151515',1.6);line(x,y-q,x,y+q,'#151515',1.6)
-   rect(x-2,y-2,4,4,'#e23424')
+   if(world.lens){
+    // An etched cross with a lit centre: a ring on the SG 553, a chevron on the AUG.
+    const q=world.lens*h/2*.9,sg=p.gun==='sg553',gap=sg?20:15
+    for(const [a,b] of [[1,0],[-1,0],[0,1]]){line(x+a*gap,y+b*gap,x+a*q,y+b*q,'#0b0e10d0',1.1);line(x+a*q*.62,y+b*q*.62,x+a*q,y+b*q,'#0b0e10e6',2.8)}
+    for(const i of [1,2,3])line(x-5+i,y+gap+i*13,x+5-i,y+gap+i*13,'#0b0e10d0',1.1)
+    c.lineCap='round';for(const [col,n] of [['#ff3a2540',5],['#ff4a30',1.7]]){
+     c.strokeStyle=c.fillStyle=col;c.lineWidth=n;c.beginPath();if(sg)c.arc(x,y,13,0,Math.PI*2);else{c.moveTo(x-7,y+7);c.lineTo(x,y);c.lineTo(x+7,y+7)}c.stroke()
+     if(sg){c.beginPath();c.arc(x,y,n*.95,0,Math.PI*2);c.fill()}
+    }
+    c.lineCap='butt'
+   }else{
+    // Hair lines that blur and spread while you move, so a clean cross means a steady shot.
+    const q=h*.47,g=c.createRadialGradient(x,y,q*.9,x,y,q),blur=Math.max(0,(p.cone||0)-.0025)*h/(2*Math.tan(world.cam.fov*Math.PI/360)),wide=1.3+Math.min(26,blur*.5),a=Math.max(.16,1.3/wide)
+    g.addColorStop(0,'#01040900');g.addColorStop(.75,'#010409c8');g.addColorStop(1,'#010409')
+    c.beginPath();c.rect(0,0,w,h);c.arc(x,y,q*.899,0,Math.PI*2,true);c.fillStyle=g;c.fill('evenodd')
+    const ink='rgba(8,10,12,'+a+')';line(x-q,y,x+q,y,ink,wide);line(x,y-q,x,y+q,ink,wide)
+    for(const [i,j] of [[1,0],[-1,0],[0,1]])line(x+i*q*.56,y+j*q*.56,x+i*q,y+j*q,'#0a0c0e',3.4)
+   }
   }
   if(p.alive&&p.blind>0){rect(0,0,w,h,'rgba(255,255,255,'+clamp(p.blind/1.3,0,1)**.8+')');if(p.blind>1.3)return}
   if(now<this.hurt){
@@ -94,15 +109,14 @@ export class Hud{
     }
    }
   }
-  if(!scoped&&p.alive&&p.zoom&&GUNS[p.gun].slot===1&&!GUNS[p.gun].scope&&!p.reload){
-    c.beginPath();c.arc(x,y,2.5,0,Math.PI*2);c.fillStyle='#ff4c30';c.fill();c.strokeStyle='#501a14';c.lineWidth=1;c.stroke()
-  }else if(!scoped&&p.alive&&!(p.zoom&&p.gun!=='elite'&&GUNS[p.gun].slot===2)&&(GUNS[p.gun].scope!=='sniper')){
+  // While you aim, the scope's own sight takes over from the crosshair. Snipers never have one.
+  if(!scoped&&p.alive&&!(p.zoom&&GUNS[p.gun].scope)&&GUNS[p.gun].scope!=='sniper'){
    const reach=h/(2*Math.tan(world.cam.fov*Math.PI/360)),[ox,oy]=settings.cross.follow&&world.gap||[0,0]
    drawCross(c,x+Math.tan(ox)*reach,y-Math.tan(oy)*reach,settings.cross,(GUNS[p.gun].nade?0:p.cone||0)*h/(2*Math.tan(world.cam.fov*Math.PI/360)))
   }
   if(this.hit>now)for(let i of [-1,1])for(let j of [-1,1])line(x+i*9,y+j*9,x+i*16,y+j*16,this.lethal?red:white,2.6)
   const side=174;c.save();c.translate(19,19);c.scale(settings.radar/100,settings.radar/100);c.translate(-19,-19)
-  radar(this.radar.getContext('2d'),players,p,r,map)
+  radar(this.radar.getContext('2d'),players,p,r,map,false,world.jets?.danger)
   rect(19,19,side+2,side+2,'#b1bac8a6');c.drawImage(this.radar,20,20,side,side)
   rect(19,194,side+2,31,dark)
   text(placeName(p,map).toUpperCase(),30,209,16,white,'left')

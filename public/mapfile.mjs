@@ -23,7 +23,12 @@ export const THEMES={
   mound:{name:'Mound',w:[3,7],d:[2,5],h:[.3,.4],size:[5,3.4,.4],low:true,max:10},slab:{name:'Stone floor',w:[4,12],d:[3,10],h:[.28,.34],size:[8,6,.32],low:true,max:3}}},
  winterfest:{name:'Winterfest',about:'Christmas market',wall:6,pieces:{
   cottage:{name:'Cottage',w:[4.4,9],d:[4,9],h:[4.2,6.4],size:[7,6,5.2],looks:['Cream','Red','Green','Blue'],max:14},stall:{name:'Market stall',w:[3.6,6.5],d:[2.2,3],h:2.6,size:[5,2.6,2.6],looks:['Red','Green','Blue'],max:8},gift:{name:'Present',w:[1.4,2.6],d:[1.4,2.6],h:[1.2,2.6],size:[2,2,2.3],looks:['Red','Green','Blue'],max:26},
-  snowman:{name:'Snowman',w:1.4,d:1.4,h:1.75,max:10},fir:{name:'Fir tree',w:.8,d:.8,h:7,max:18},sleigh:{name:'Sleigh',w:4.6,d:2,h:1.4,max:2},organ:{name:'Fairground organ',w:2.6,d:1,h:1.4,max:3},stand:{name:'Bandstand',w:[4,7],d:[4,7],h:.4,size:[5.4,5.4,.4],low:true,max:3},xmas:{name:'Christmas tree',w:4.2,d:4.2,h:9,max:1}}}
+  snowman:{name:'Snowman',w:1.4,d:1.4,h:1.75,max:10},fir:{name:'Fir tree',w:.8,d:.8,h:7,max:18},sleigh:{name:'Sleigh',w:4.6,d:2,h:1.4,max:2},organ:{name:'Fairground organ',w:2.6,d:1,h:1.4,max:3},stand:{name:'Bandstand',w:[4,7],d:[4,7],h:.4,size:[5.4,5.4,.4],low:true,max:3},xmas:{name:'Christmas tree',w:4.2,d:4.2,h:9,max:1}}},
+ stadium:{name:'Stadium',about:'Football game day',wall:4.2,pieces:{
+  suite:{name:'Suite',w:[4,9],d:[4,10],h:[4.2,6.4],size:[7,6,5],looks:['Steel','Blue glass','Studio'],max:16},screen:{name:'Video wall',w:[3,10],d:[1.4,2.6],h:[2.4,6],size:[6,1.6,4],max:8},helmet:{name:'Giant helmet',w:6.8,d:5.4,h:4.8,looks:['Raiders','Wardens'],max:3},
+  truck:{name:'Truck',w:2.4,d:[5,5.8],h:[2.6,2.7],size:[2.4,5.4,2.6],looks:['Ambulance','Snow plough'],max:10},tent:{name:'Medical tent',w:3,d:3,h:2.7,looks:['Blue','Red'],max:8},case:{name:'Road cases',w:[1.6,2.6],d:[1.2,2.6],h:[1.2,2.8],size:[2.4,1.5,1.45],looks:['Black','Silver','Blue'],max:30},
+  heap:{name:'Snow pile',w:[2.4,5],d:[2,4],h:[1.2,2],size:[3,2.4,1.5],max:16},sled:{name:'Tackling sled',w:3,d:1.4,h:1.45,looks:['Red','Blue'],max:12},tarp:{name:'Field cover',w:1.15,d:[4,9],h:1.15,size:[1.15,6.4,1.15],max:6},seats:{name:'Team bench',w:1.2,d:[3,6],h:1.35,size:[1.2,4.6,1.35],max:12},
+  tower:{name:'Camera tower',w:2.2,d:2.2,h:5,max:8},amp:{name:'Speakers',w:1.7,d:1.7,h:[3,4.4],size:[1.7,1.7,3.8],max:10},upright:{name:'Goal post',w:.5,d:.5,h:10,max:2},deck:{name:'Stage floor',w:[4,12],d:[3,9],h:.4,size:[9,6,.4],low:true,max:3}}}
 }
 const span=q=>Array.isArray(q)?q:[q,q],mid=q=>Array.isArray(q)?(q[0]+q[1])/2:q
 const near=v=>Math.round(v*100)/100+0
@@ -137,7 +142,7 @@ export function copyOf(id){
  })}
 }
 // Starting points. big is a building, wall a long blocker, tall and low are cover.
-const CAST={relay:{big:'base',wall:'container',tall:'crate',low:'crate'},afterglow:{big:'shop',wall:'container',tall:'crate',low:'crate'},dreadhold:{big:'keep',wall:'rampart',tall:'pillar',low:'tomb'},gtforest:{big:'rock',wall:'rock',tall:'rock',low:'log'},winterfest:{big:'cottage',wall:'stall',tall:'gift',low:'gift'}}
+const CAST={relay:{big:'base',wall:'container',tall:'crate',low:'crate'},afterglow:{big:'shop',wall:'container',tall:'crate',low:'crate'},dreadhold:{big:'keep',wall:'rampart',tall:'pillar',low:'tomb'},gtforest:{big:'rock',wall:'rock',tall:'rock',low:'log'},winterfest:{big:'cottage',wall:'stall',tall:'gift',low:'gift'},stadium:{big:'suite',wall:'screen',tall:'case',low:'case'}}
 const PLANS={
  lanes:{name:'Three lanes',about:'Two sites, one on each side, with a middle lane.',sites:[[-19,-10],[19,-10]],parts:s=>[['big',9,14,8,8,5.6],['big',9.4,0,7,8,5],['big',9.4,-13,6.4,8,5.6],['big',21,17,6.4,4.4,4.6],['big',22.4,4,8,4.2,4.4],['big',19.2,-21,7.4,4.2,5],['tall',15.4,-6,2.2,2.2,2.4],['low',20.6,-9,2.4,2,1.35],['low',15.8,10,2.2,2,1.35],['tall',24.4,-15,2.2,2.2,2.4]],mid:[['wall',-2.6,13,5.4,2.6,2.8],['wall',2.6,-1,5.4,2.6,2.8],['wall',-2.6,-14,5.4,2.6,2.8],['low',2.8,8.4,2,2,1.35],['low',-2.8,-6.6,2,2,1.35]]},
  cross:{name:'Crossroads',about:'Site B sits in the middle, with A out on the flank.',sites:[[-19,-9],[0,-7]],parts:s=>[['big',10,14,7,8,5.4],['big',21,13,6.4,6,4.8],['big',19,1,6.4,6,5],['big',18.6,-13,7,6,5.4],['tall',10,3,2.2,2.2,2.4],['big',8.6,-17.6,6,5,5],['tall',10.4,-8,2,2,2.4],['low',4.4,-3,2.2,2,1.35]],mid:[['wall',-3.1,15,6.4,2.6,2.8],['wall',3.1,3.4,6.4,2.6,2.8],['wall',-2.6,-13.4,5.4,2.6,2.8],['low',-18.6,-8,2.4,2,1.35]]}

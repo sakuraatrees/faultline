@@ -3,8 +3,8 @@ import {PACKS,BEDS} from './sounds.mjs'
 const FROM={};for(const [pack,clips] of Object.entries(PACKS))for(const [name,[at,len]] of Object.entries(clips))FROM[name]={pack,at,len}
 export const clip=name=>FROM[name]
 // What your boots are on, or a bullet hits. Boxes are named by kind; anything not listed counts as stone.
-const TOPS={crate:'wood',table:'wood',log:'wood',gift:'wood',stall:'wood',sleigh:'wood',organ:'wood',stand:'wood',fir:'wood',stump:'wood',post:'wood',board:'wood',bigtree:'wood',tree:'wood',container:'metal',van:'metal',vend:'metal',kiosk:'metal',slide:'metal',coil:'metal',brazier:'metal',mound:'soil',snowman:'snow'}
-const FLOOR={relay:'road',afterglow:'road',dreadhold:'stone',gtforest:'soil',winterfest:'snow'}
+const TOPS={crate:'wood',table:'wood',log:'wood',gift:'wood',stall:'wood',sleigh:'wood',organ:'wood',stand:'wood',fir:'wood',stump:'wood',post:'wood',board:'wood',bigtree:'wood',tree:'wood',container:'metal',van:'metal',vend:'metal',kiosk:'metal',slide:'metal',coil:'metal',brazier:'metal',mound:'soil',snowman:'snow',case:'wood',deck:'wood',sled:'metal',truck:'metal',tower:'metal',amp:'wood',upright:'metal',seats:'metal',tarp:'soil',tent:'soil',helmet:'wood',heap:'snow',screen:'metal'}
+const FLOOR={relay:'road',afterglow:'road',dreadhold:'stone',gtforest:'soil',winterfest:'snow',stadium:'soil'}
 export const SURFACES=['road','stone','wood','metal','soil','snow','wet'],TAKES=6
 export function footing(map,p,weather=''){
  const wet=weather==='rain'||weather==='storm',y=p.y||0,on=y>.05&&map.boxes.find(b=>Math.abs(b.h-y)<.06&&p.x>b.l-.36&&p.x<b.r+.36&&p.z>b.t-.36&&p.z<b.b+.36)
@@ -27,7 +27,7 @@ export function passed(o,hit,ear){
  const at={x:o.x+d[0]*k,y:o.y+d[1]*k,z:o.z+d[2]*k};return {at,d:Math.hypot(at.x-ear.x,at.y-ear.y,at.z-ear.z)}
 }
 // The echo of each map: seconds, how dull, and how much of a shot goes into it.
-const ROOM={relay:[1,.34,.16],afterglow:[1.3,.42,.2],dreadhold:[2.3,.26,.34],gtforest:[.8,.2,.12],winterfest:[1,.28,.14]}
+const ROOM={relay:[1,.34,.16],afterglow:[1.3,.42,.2],dreadhold:[2.3,.26,.34],gtforest:[.8,.2,.12],winterfest:[1,.28,.14],stadium:[2.1,.3,.2]}
 const VOICES=56
 export class Mixer{
  constructor(prefs){this.prefs=prefs;this.packs={};this.beds={};this.live=0;this.away=false;this.room=ROOM.relay}
@@ -42,9 +42,11 @@ export class Mixer{
   this.world=gain(this.ears);this.own=gain(this.close);this.ui=gain(this.all);this.head=gain(this.all);this.air=gain(this.ears)
   this.hall=c.createConvolver();this.hall.connect(this.world);this.echo(this.room);this.apply()
   this.listen=c.listener
-  for(const p of ['gear','steps','guns','far','wild'])this.fetch('sound-'+p+'.ogg').then(b=>this.packs[p]=b).catch(()=>{})
+  for(const p of ['gear','steps','guns','far','wild'])this.pack(p)
+  if(this.game)this.pack('jets')
   this.fetch('headshot.mp3').then(b=>this.shot=b).catch(()=>{})
  }
+ pack(p){this.fetch('sound-'+p+'.ogg').then(b=>this.packs[p]=b).catch(()=>{})}
  fetch(file){return fetch(file).then(r=>{if(!r.ok)throw Error(file);return r.arrayBuffer()}).then(b=>this.ctx.decodeAudioData(b))}
  // Loops are only kept while the map uses them.
  bed(name){return this.beds[name]??=this.fetch('bed-'+name+'.ogg').then(b=>({buffer:b,from:.5,to:.5+BEDS[name]})).catch(()=>{delete this.beds[name]})}
@@ -57,7 +59,10 @@ export class Mixer{
  get quiet(){const p=this.prefs;return !this.ctx||p.muted||!p.volume||this.away&&!p.background}
  focus(on){this.away=!on;this.apply()}
  // Sets the echo for a map. Made from noise that dulls as it fades.
- place(id){const r=ROOM[id]||ROOM.relay;if(r===this.room)return;this.room=r;if(this.ctx)this.echo(r)}
+ place(id){
+  // The jets and the crowd are only fetched for the Stadium.
+  if(id==='stadium'&&!this.game){this.game=true;if(this.ctx)this.pack('jets')}
+  const r=ROOM[id]||ROOM.relay;if(r===this.room)return;this.room=r;if(this.ctx)this.echo(r)}
  echo([len,bright]){
   const c=this.ctx,n=c.sampleRate*len|0,b=c.createBuffer(2,n,c.sampleRate)
   for(let k=0;k<2;k++){const d=b.getChannelData(k);let v=0;for(let i=0;i<n;i++){const t=i/n;v+=((Math.random()*2-1)-v)*(bright*(1-t*.75));d[i]=v*Math.exp(-6*t)*Math.min(1,i/(c.sampleRate*.012))}}

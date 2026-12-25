@@ -7,11 +7,12 @@ import {Match,route} from './match.mjs'
 import {Lockers} from './locker.mjs'
 import {CASES,SKINS,TIERS,roll} from './public/skins.mjs'
 import {walk,clear,blockRay,pierce} from './public/sim.mjs'
-import {GUNS,DEFAULTS,GROUPS,allowed,validSlots,newGun} from './public/weapons.mjs'
+import {GUNS,DEFAULTS,GROUPS,allowed,validSlots,newGun,canZoom} from './public/weapons.mjs'
+import {SORTIES,RUN,impacts,flight,line,sortie} from './public/sorties.mjs'
 import {weapon} from './public/arsenal.mjs'
 import {fit,poseOf,transfer} from './public/guns.mjs'
 import {MAPS,mapIds} from './public/maps.mjs'
-import {read,pack,text,build,inspect,copyOf,start,LIMIT} from './public/mapfile.mjs'
+import {read,pack,text,build,inspect,copyOf,start,LIMIT,THEMES} from './public/mapfile.mjs'
 import {Atlas} from './atlas.mjs'
 import {spawn} from 'node:child_process'
 import {createRequire} from 'node:module'
@@ -28,6 +29,7 @@ import {changes,Unpacker,Playback,Trigger,earshot,footfall} from './public/net.m
 import {Jukebox} from './jukebox.mjs'
 import {Viewmodel} from './public/viewmodel.mjs'
 import {Cloud} from './public/clouds.mjs'
+import {Mouse} from './public/mouse.mjs'
 import {resetAim} from './public/recoil.mjs'
 import {World} from './public/world.mjs'
 import {CROSS,cleanCross,crossCode,readCode} from './public/crosshair.mjs'
@@ -384,7 +386,7 @@ test('Fire needs the ground, burns harder with time, spares teammates and dies i
  m.burst({kind:'incendiary',by:b,landed:true,...at});assert.equal(m.fires.length,0,'not inside smoke either')
 })
 test('Smoke fills the space it has, hides people, and opens for bullets and blasts',()=>{
- for(const map of Object.values(MAPS)){const c=new Cloud(map,{x:0,y:0,z:20});assert.ok(c.cells.length>150,map.id);assert.ok(c.cells.every(q=>!map.boxes.some(b=>q.y<b.h&&q.x>b.l&&q.x<b.r&&q.z>b.t&&q.z<b.b)),'never inside a wall')}
+ for(const map of Object.values(MAPS)){const at=[[0,20],[0,25],[8,20]].find(([x,z])=>!map.boxes.some(b=>x>b.l-.4&&x<b.r+.4&&z>b.t-.4&&z<b.b+.4)),c=new Cloud(map,{x:at[0],y:0,z:at[1]});assert.ok(c.cells.length>150,map.id);assert.ok(c.cells.every(q=>!map.boxes.some(b=>q.y<b.h&&q.x>b.l&&q.x<b.r&&q.z>b.t&&q.z<b.b)),'never inside a wall')}
  const {m,a}=pair();ticks(m,725);m.burst({kind:'smoke',by:a,x:0,y:.07,z:20});const s=m.smokes[0].cloud,o={x:0,y:1.5,z:27},e={x:0,y:1.5,z:14}
  assert.ok(m.hidden(o,e));assert.ok(!m.hidden({x:-6,y:1.5,z:27},{x:-6,y:1.5,z:24}))
  s.cut(o,e,m.time);assert.ok(!m.hidden(o,e),'a hole');ticks(m,60);assert.ok(m.hidden(o,e),'which closes')
@@ -408,6 +410,23 @@ test('A knife is the quickest thing to run with, and walking with it stays silen
  const top=(gun,keys)=>{const p={x:0,y:0,z:0,vx:0,vy:0,vz:0,ground:true,gun};for(let i=0;i<90;i++){walk(p,{yaw:0,keys},{boxes:[],w:999,h:999,d:999});p.x=p.z=0}return Math.hypot(p.vx,p.vz)}
  for(const g of Object.keys(GUNS))if(g!=='knife')assert.ok(top('knife',1)>top(g,1)*1.1,g)
  assert.ok(top('knife',17)<3.85)
+})
+test('Only guns with a scope can aim, as in CS2',()=>{
+ assert.deepEqual(Object.keys(GUNS).filter(canZoom).sort(),['aug','awp','g3sg1','scar20','sg553','ssg08'])
+ const {m,a:p}=pair();m.phase='live';m.until=1e9
+ for(const id of ['ak47','m4a4','awp','aug']){const g=newGun(id);p.bag[1]=g;p.gun=id;p.cd=0;p.reload=0;ticks(m,20,p,{yaw:0,pitch:0,zoom:true});assert.equal(!!p.zoom,canZoom(id),id)}
+})
+test('Jets fly the same path for everyone, warn before they fire, and cover stops the rounds',()=>{
+ const map=MAPS.stadium;let k=0;const rng=()=>(k=(k*16807+11)%2147483647)/2147483647
+ for(let i=0;i<60;i++){
+  const e={...sortie(rng),at:0},s=SORTIES[e.act]
+  for(let t=0;t<s.time;t+=.05)for(let j=0;j<s.ships.length;j++){const q=flight(e,j,t);assert.ok(Object.values(q).every(Number.isFinite));if(Math.abs(q.x)<70&&Math.abs(q.z)<75)assert.ok(q.y>26,e.act+' flies above the stands')}
+ }
+ const e={act:'guns',dir:1,x:2,lean:.1,at:0},a=impacts(e,map);assert.deepEqual(a,impacts({...e},map));assert.equal(a.length,RUN.shots);assert.ok(a[0].t>=4,'time to get off the line')
+ for(const h of a){assert.ok(Math.abs(h.x-line(e,h.z))<RUN.wide+.01);assert.ok(!map.boxes.some(b=>h.x>b.l+.01&&h.x<b.r-.01&&h.z>b.t+.01&&h.z<b.b-.01&&h.y<b.h-.01),'never lands inside a box')}
+ const run=(place)=>{const m=new Match('duel','stadium'),p=m.join('A',0);m.join('B',1);m.phase='live';m.until=1e9;m.scramble({...e});const q=place(m);let low=100;Object.assign(p,{x:q.x,y:0,z:q.z,hp:100,armor:0,alive:true});for(let i=0;i<60*8;i++){p.x=q.x;p.z=q.z;p.vx=p.vz=0;m.tick();low=Math.min(low,p.alive?p.hp:0)}return low}
+ const open=a.filter(h=>h.open)[4];assert.ok(run(()=>({x:open.x,z:open.z}))<100,'standing on the line hurts');assert.equal(run(()=>({x:open.x+7,z:open.z})),100,'off the line is safe')
+ const other=new Match('bots','relay');other.join('A',0);ticks(other,60*20);assert.ok(!other.jets,'only at the Stadium')
 })
 test('Hits slow you, shake an unarmored aim, and assists count',()=>{
  const m=new Match('squad'),a=m.join('A',0),c=m.join('C',0),b=m.join('B',1);ticks(m,725);m.hurt(a,b,50,'body',GUNS.ak47);assert.equal(b.slow,GUNS.ak47.tag);const raw=b.jolt;b.jolt=0;b.armor=100;m.hurt(c,b,10,'body',GUNS.ak47);assert.ok(b.jolt<raw)
@@ -433,15 +452,15 @@ test('Shotguns load one shell at a time and can fire mid-reload',()=>{
 test('Player models are clean, light at a distance and follow their skeleton',async()=>{
  const {bodies}=await import('./public/body.mjs')
  for(const team of [0,1]){
-  const [near,far]=bodies(team)
-  for(const [g,most] of [[near,110000],[far,18000]]){
+  const [near,mid,far]=bodies(team)
+  for(const [g,most] of [[near,90000],[mid,23000],[far,4700]]){
    const {position:p,normal:n,skinWeight:w,skinIndex:b}=g.attributes
    assert.ok(g.index.count/3<most,'triangles '+g.index.count/3)
    assert.ok([...p.array,...n.array].every(Number.isFinite))
-   assert.ok(Math.max(...g.index.array.slice(0,60000))<p.count)
+   assert.ok(g.index.array.every(i=>i<p.count))
    for(let i=0;i<p.count;i++){
     assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<.001,'weights at '+i)
-    assert.ok(b.getX(i)<15&&p.getY(i)>-.02&&p.getY(i)<1.86)
+    assert.ok([0,1,2,3].every(k=>b.getComponent(i,k)<25)&&p.getY(i)>-.02&&p.getY(i)<1.86)
    }
   }
  }
@@ -455,7 +474,8 @@ test('Hands stay on the arms and wrists never fold, with every weapon and menu i
    for(let i=0;i<12;i++)b.pose({...base,...q},.05,i*.05,!i,1)
    const {info,hand}=b.gun,w=b.weapon,at=p=>p.applyQuaternion(w.quaternion).add(w.position)
    for(const [s,fore,palm,wrist] of [['left',4,13,at(info.leftWrist.clone().applyQuaternion(hand.quaternion).add(hand.position))],['right',6,14,at(info.rightWrist.clone())]]){
-    const F=b.bones[fore].quaternion,P=b.bones[palm],angle=F.angleTo(P.quaternion)*180/Math.PI
+    // The hand may roll with the forearm, so only the bend counts: the angle between the arm and the hand.
+   const F=b.bones[fore],P=b.bones[palm],q=w.quaternion.clone(),axis=(s==='left'?info.leftAxis:info.rightAxis).clone();if(s==='left')q.multiply(hand.quaternion);const angle=axis.applyQuaternion(q).angleTo(P.position.clone().sub(F.position))*180/Math.PI
     assert.ok(angle<most,name+' bends the '+s+' wrist '+angle.toFixed());assert.ok(P.position.distanceTo(wrist)<.02,name+' '+s+' hand is '+(P.position.distanceTo(wrist)*100).toFixed(1)+' cm off the arm')
    }
   }
@@ -543,6 +563,34 @@ test('Every control can be moved, and no key ever does two things',()=>{
  const c=cleanBinds({fire:['KeyC','<x>'],reload:'KeyR',evil:['KeyZ'],crouch:['KeyC','']});assert.deepEqual(c.fire,['','']);assert.deepEqual(c.crouch,['KeyC','']);assert.deepEqual(c.reload,['KeyR','']);assert.ok(!c.evil)
  for(const junk of [null,7,'x',[],{fire:null}])assert.deepEqual(cleanBinds(junk),d)
  assert.deepEqual([keyName('KeyL'),keyName('Mouse0'),keyName('Mouse3'),keyName('Digit4'),keyName('Backquote')],['L','Mouse 1','Mouse 4','4','`'])
+})
+test('The mouse can always be freed and taken back, even when the browser refuses at first',async()=>{
+ // A browser that behaves like Chrome: answers late, refuses for 1.25 s after Esc, and may lack raw input.
+ let clock=0,jobs=[];const later=(f,t=0)=>jobs.push([clock+t,f]),flush=()=>new Promise(d=>setImmediate(d))
+ const pass=async t=>{const end=clock+t;for(;;){await flush();jobs.sort((a,b)=>a[0]-b[0]);if(!jobs.length||jobs[0][0]>end)break;const [at,f]=jobs.shift();clock=Math.max(clock,at);f()}clock=end}
+ const rig=({raw=true,never=false,old=false}={})=>{
+  const on={},doc={pointerLockElement:null,cool:0,asked:0,addEventListener:(k,f)=>on[k]=f,exitPointerLock:()=>later(()=>{if(doc.pointerLockElement){doc.pointerLockElement=null;on.pointerlockchange()}},8)}
+  const el={requestPointerLock(o){doc.asked++;const p=new Promise((yes,no)=>later(()=>{
+   const why=never?'SecurityError':o?.unadjustedMovement&&!raw?'NotSupportedError':clock<doc.cool?'SecurityError':''
+   if(why){on.pointerlockerror();const e=Error(why);e.name=why;no(e)}else{doc.pointerLockElement=el;on.pointerlockchange();yes()}
+  },8));if(old){p.catch(()=>{});return}return p}}
+  const seen={lost:0,hopeless:0},m=new Mouse(el,{raw:()=>true,lost:()=>seen.lost++,hopeless:()=>seen.hopeless++},doc,later)
+  return {m,doc,seen,esc(){doc.pointerLockElement=null;doc.cool=clock+1250;on.pointerlockchange()}}
+ }
+ for(const o of [{},{raw:false},{old:true}]){
+  const {m,doc,seen,esc}=rig(o);m.take();await pass(50);assert.ok(m.locked&&!m.dragging,JSON.stringify(o))
+  for(let i=0;i<6;i++){m.toggle();await pass(50);assert.equal(m.locked,i%2===1,'toggle '+i)}
+  // Resume straight after Esc: refused at first, then it works by itself. This used to leave the lock key dead.
+  esc();assert.deepEqual([m.locked,seen.lost],[false,1]);m.take();await pass(60);assert.ok(!m.locked&&!m.aims);await pass(2500);assert.ok(m.locked&&!m.dragging)
+  // Pressing twice before the browser answers ends where you asked.
+  m.toggle();m.toggle();await pass(60);assert.ok(m.locked);m.toggle();await pass(60);assert.ok(!m.locked&&!m.want)
+  m.take();m.give();await pass(60);assert.ok(!m.locked,'a late lock is given back');assert.equal(seen.lost,1)
+  // Pressing again during the retries asks at once.
+  m.take();await pass(50);esc();m.take();await pass(60);const n=doc.asked;m.toggle();assert.equal(doc.asked,n+1);await pass(3000);assert.ok(m.locked);assert.equal(seen.hopeless,0)
+ }
+ // Only a browser that never agrees ends up aiming by dragging.
+ const {m,seen}=rig({never:true});m.take();await pass(4000);assert.ok(!m.aims);m.take();await pass(4000);assert.ok(m.dragging);assert.equal(seen.hopeless,1)
+ m.give();assert.ok(!m.aims);m.take();await pass(4000);assert.ok(m.dragging)
 })
 test('Settings survive an update, and broken ones fall back',()=>{
  const p=cleanPrefs({sensitivity:100,volume:30,fov:80,resolution:75,lockKey:'KeyV',cross:{size:3},muted:true})
@@ -693,7 +741,7 @@ test('Rounded positions never push a player through a wall',()=>{
 })
 test('Footsteps match what is underfoot, and every sound is clean',()=>{
  const on=(id,k,weather)=>{const map=MAPS[id],b=map.boxes.find(b=>b.k===k);return footing(map,{x:b.x,y:b.h,z:b.z},weather)},open=(id,weather)=>footing(MAPS[id],{x:0,y:0,z:MAPS[id].D-4.4},weather)
- assert.deepEqual(['relay','afterglow','dreadhold','gtforest','winterfest'].map(id=>open(id)),['road','road','stone','soil','snow'])
+ assert.deepEqual(['relay','afterglow','dreadhold','gtforest','winterfest','stadium'].map(id=>open(id)),['road','road','stone','soil','snow','soil'])
  assert.deepEqual([on('relay','crate'),on('relay','container'),on('dreadhold','dais'),on('gtforest','log'),on('gtforest','rock')],['wood','metal','stone','wood','stone'])
  assert.deepEqual([open('relay','snow'),open('relay','rain'),open('gtforest','storm'),on('relay','crate','snow')],['snow','wet','soil','wood'])
  const shop=MAPS.afterglow.boxes.find(b=>b.k==='shop');assert.equal(footing(MAPS.afterglow,{x:shop.x,y:0,z:shop.b+.6}),'stone')
@@ -752,7 +800,10 @@ test('Removing a shared map never takes the host down, even with a room still se
   const {rooms}=log.findLast(m=>m.type==='lobby');assert.ok(mapIds.includes(rooms.bots.map),'the empty room moved on');s.terminate()
  }finally{child.kill();await new Promise(r=>setTimeout(r,150));rmSync(dir,{recursive:true,force:true})}
 })
-const THEME_IDS=['relay','afterglow','dreadhold','gtforest','winterfest']
+const THEME_IDS=['relay','afterglow','dreadhold','gtforest','winterfest','stadium']
+test('Every map piece has its own colour on the editor plan',()=>{
+ const src=readFileSync('public/editor.mjs','utf8'),list=src.slice(src.indexOf('const TONES='),src.indexOf('export const tone'));for(const [id,t] of Object.entries(THEMES))for(const k of Object.keys(t.pieces))assert.ok(new RegExp('\\b'+k+':\\[').test(list),id+' '+k)
+})
 test('Map files keep only known values, survive saving and loading, and broken ones are refused',()=>{
  for(const theme of THEME_IDS)for(const def of [start('lanes',theme),start('cross',theme),copyOf(theme)]){
   const got=read(text(def));assert.equal(got.error,undefined,theme);assert.deepEqual(pack(got.def),pack(read(text(got.def)).def))

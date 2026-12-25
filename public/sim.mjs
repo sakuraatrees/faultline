@@ -81,7 +81,7 @@ export function blockRay(map,o,v,max=110,pad=0){
 }
 // What bullets go through: the share of damage kept for entering, then for each metre inside.
 // Kinds left out stop everything. Walls and buildings only let shots through where they are thin.
-const THIN={crate:[.74,.84],gift:[.78,.84],stall:[.62,.8],sleigh:[.62,.8],organ:[.6,.7],snowman:[.7,.7],fir:[.6,.45],cottage:[.5,.25],container:[.58,.84],van:[.55,.84],vend:[.55,.8],kiosk:[.55,.8],bench:[.7,.7],table:[.8,.8],board:[.85,.7],slide:[.75,.8],post:[.7,.5],log:[.65,.55],stump:[.6,.5],tree:[.6,.45],tomb:[.5,.45],coil:[.5,.5],brazier:[.5,.5],pillar:[.5,.22],rampart:[.5,.3],crypt:[.5,.22],keep:[.5,.22],shop:[.55,.25],base:[.5,.25],rock:[.45,.2]}
+const THIN={case:[.74,.8],amp:[.62,.7],sled:[.7,.7],helmet:[.8,.86],tent:[.92,.95],heap:[.6,.42],tarp:[.6,.4],truck:[.55,.84],seats:[.6,.8],screen:[.6,.5],suite:[.5,.25],crate:[.74,.84],gift:[.78,.84],stall:[.62,.8],sleigh:[.62,.8],organ:[.6,.7],snowman:[.7,.7],fir:[.6,.45],cottage:[.5,.25],container:[.58,.84],van:[.55,.84],vend:[.55,.8],kiosk:[.55,.8],bench:[.7,.7],table:[.8,.8],board:[.85,.7],slide:[.75,.8],post:[.7,.5],log:[.65,.55],stump:[.6,.5],tree:[.6,.45],tomb:[.5,.45],coil:[.5,.5],brazier:[.5,.5],pillar:[.5,.22],rampart:[.5,.3],crypt:[.5,.22],keep:[.5,.22],shop:[.55,.25],base:[.5,.25],rock:[.45,.2]}
 // Follows a bullet through cover. Returns where it stops, and each wall with the share of damage left behind it.
 export function pierce(map,o,v,max,power){
  const ix=1/(v.x||1e-10),iy=1/(v.y||1e-10),iz=1/(v.z||1e-10),walls=[]

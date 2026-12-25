@@ -5,12 +5,13 @@ import {Haze} from './haze.mjs'
 import {Blast} from './blast.mjs'
 import {MAPS} from './maps.mjs'
 import {buildStage,lights} from './stages.mjs'
+import {Jets} from './jets.mjs'
 import {sharpen} from './materials.mjs'
 import {Sky,scrap} from './sky.mjs'
 import {coat,distant,modelOf,surroundings,wear} from './guns.mjs'
 import {SKINS} from './skins.mjs'
 import {Body} from './body.mjs'
-import {Viewmodel} from './viewmodel.mjs'
+import {Viewmodel,LENS} from './viewmodel.mjs'
 import {Finale} from './finale.mjs'
 let shadowTex,glowTex,cloud
 // Light that fades smoothly to nothing, for flashes and glows.
@@ -82,7 +83,7 @@ export class World{
   for(let [k,v] of Object.entries(this.stages))if(k!==id)v.root.removeFromParent()
   // Player maps are let go after use, since there can be any number of them.
   if(MAPS[old]?.own||this.stages[old]&&!MAPS[old]){scrap(this.stages[old]);delete this.stages[old]}
-  this.scene.add(st.root);this.shade(st)
+  this.scene.add(st.root);this.shade(st);this.jets?.stop();if(MAPS[id].theme==='stadium')this.jets??=new Jets(this.scene)
  }
  // Applies the Video page of the settings.
  graphics(p){
@@ -109,7 +110,7 @@ export class World{
  drop(f){f.obj.removeFromParent();this.pool[f.kind].push(f.obj)}
  // Builds weapons ahead of time, one now and then, so buying or drawing one doesn't stutter.
  warm(list){this.queue=list.slice()}
- reset(){this.finale.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=this.quake=0;this.bang.stop();this.gone=false;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
+ reset(){this.finale.stop();this.jets?.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=this.quake=0;this.bang.stop();this.gone=false;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
  // Guns, grenades and kits on the ground. They tumble out to where they come to rest.
  floor(drops,now){
   const seen=new Set()
@@ -142,6 +143,17 @@ export class World{
    if(e.y<.6){const r=.55,at=V(e.x,Math.max(.01,e.y-.06),e.z);this.mark(at,V(0,1,0),r*2.6)}
    if(this.last)this.shake=Math.max(this.shake,clamp(1.3-dist(this.last,e)/16,0,1))
   }
+ }
+ // Jets over the Stadium. The clock follows the server's, smoothed, so they glide instead of stepping.
+ scramble(e,now){if(!this.jets)return;this.wing=now;this.jets.start(e,MAPS[this.mapId],h=>this.shell(h))}
+ // A cannon round landing: a spout of turf or snow, a flash, and a hole.
+ shell(h){
+  const at=V(h.x,h.y+.05,h.z),snow=this.sky.air?.weather==='snow',f=this.effect('flash',.12,()=>this.spark());f.material.color.set(0xffc873);f.position.copy(at).setY(at.y+.2);f.scale.setScalar(2.6)
+  for(let i=0;i<5;i++){
+   const o=this.effect('dust',.55+rand()*.5,()=>new T.Sprite(new T.SpriteMaterial({map:cloud,transparent:true,depthWrite:false}))),q=this.effects.at(-1),a=rand()*6.3,up=i<3;o.material.color.set(snow?[0xe8eef5,0xcfd8e3,0xaab6c2][i%3]:h.y>.1?0x9c958a:[0x3a4a2a,0x5d5138,0x84775c][i%3]);o.material.rotation=rand()*6.3;o.position.copy(at);o.scale.setScalar(.35);q.v=V(Math.cos(a)*(up?.7:2.2),up?4.5+rand()*5:.8+rand(),Math.sin(a)*(up?.7:2.2));q.grow=up?2.2:2.8;q.dim=.85
+  }
+  for(let i=0;i<2;i++){const o=this.effect('flash',.35,()=>this.spark()),q=this.effects.at(-1),a=rand()*6.3;o.material.color.set(0xffb347);o.position.copy(at);o.scale.setScalar(.16);q.v=V(Math.cos(a)*4,3+rand()*4,Math.sin(a)*4);q.fall=12}
+  if(h.y<.1)this.mark(V(h.x,.01,h.z),V(0,1,0),.62);if(this.last)this.shake=Math.max(this.shake,clamp(.75-dist(this.last,h)/22,0,.6))
  }
  // The charge. It happens around you while you keep playing.
  detonate(e){
@@ -214,7 +226,9 @@ export class World{
   const s=this.scene,cam=this.cam
   this.setMap(r.map);this.sky.set(this.stage,r.air||{time:this.stage.base,weather:'clear'});this.stage.tick?.(clock)
   if(r.phase==='event')return this.finale.draw(me,players,r,dt,clock)
-  this.finale.stop();this.path(me,r)
+  this.finale.stop();this.path(me,r);this.stage.boards?.(r,players,clock)
+  if(this.jets&&MAPS[r.map].theme==='stadium')this.jets.prime()
+  if(this.jets?.e){this.wing+=dt;const off=r.t-this.wing;this.wing=Math.abs(off)>.35?r.t:this.wing+off*Math.min(1,dt*2);this.jets.tick(this.wing,this.sky.air?.weather==='clear'?1:.35)}
   this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();this.view.get(gun,modelOf(skin));if(skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
   for(let [id,m] of Object.entries(this.models)){
    let q=players.find(p=>p.id===+id);m.festive(MAPS[r.map].theme==='winterfest')
@@ -261,15 +275,16 @@ export class World{
   this.shake*=Math.exp(-5*dt);if(this.shake>.01&&opts.shake!==false){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z+=Math.sin(clock*53+2)*k*.8}
   // Bolt-action scopes drop while the bolt is worked, as in CS2.
   const gun=GUNS[me.gun],scoped=this.scoped=!!(me.alive&&me.zoom&&gun.scope&&!me.reload&&!(gun.bolt&&this.view.now?.a.id===me.gun&&this.view.since<1.05))
-  let fov=scoped?(gun.scope==='optic'?38:me.close?10:27):me.zoom&&gun.slot<3&&!gun.scope?opts.fov*.78:opts.fov
+  let fov=scoped?(gun.scope==='optic'?38:me.close?10:27):opts.fov
   cam.fov+=(fov-cam.fov)*(1-Math.exp(-25*dt));cam.updateProjectionMatrix()
   this.sky.tick(cam,dt,clock,this.onbolt);cam.updateMatrixWorld();this.haze.draw(r,MAPS[r.map],cam,clock,this.sky.smoke||[1,1,1]);this.foggy=me.alive&&this.haze.inside(cam.position)
   this.renderer.clear();this.renderer.render(s,cam)
   if(this.foggy)this.haze.veil(this.renderer,cam,clock,this.sky.smoke||[1,1,1],me.yaw,me.pitch)
   if(!me.alive)return
-  const still=scoped||gun.scope&&me.zoom?{...me,zoom:false}:me
-  this.view.draw(still,dt,{amp,bob:this.bob,clock})
-  if(scoped)return
+  // Sniper scopes fill the screen. The AUG and SG 553 are looked through, so their gun stays in view.
+  const optic=gun.scope==='optic',half=Math.tan(this.fpCam.fov*Math.PI/360);this.lens=scoped&&optic?LENS*this.view.aim:0
+  this.view.draw(optic?{...me,zoom:scoped}:{...me,zoom:false},dt,{amp,bob:this.bob,clock,half})
+  if(scoped&&!optic)return
   this.renderer.clearDepth();this.renderer.render(this.fps,this.fpCam)
  }
  project(x,y,z){

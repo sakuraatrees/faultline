@@ -238,6 +238,62 @@ make('winterfest',{
  box(14.2,-17.8,.8,.8,7,'fir',0)
  box(-14.2,-17,.8,.8,7,'fir',1)
 })
+// A football stadium in the snow belt. The field is a real one drawn at half size, with its goal posts over the end lines.
+make('stadium',{
+ name:'Stadium',blurb:'Game day in Buffalo',
+ sites:[{x:-21.4,z:-8,id:'A'},{x:21.4,z:-8.4,id:'B'}],
+ posts:[{x:-17.8,z:-4.6},{x:17.8,z:-5.2},{x:3.6,z:-11.4},{x:25.6,z:-15.6},{x:-25.4,z:-15.8}],
+ bases:['Raider end zone','Warden end zone'],
+ place(p){
+  if(p.x<-11.7)return p.z>3?'Home tunnel':'Home sideline'
+  if(p.x>11.7)return p.z>3?'Visitor tunnel':'Visitor sideline'
+  return p.z>7?'South field':p.z<-7?'North field':'Midfield'
+ }
+},box=>{
+ box(0,-30,58,2,4.2,'wall');box(0,30,58,2,4.2,'wall')
+ for(let s of [-1,1])box(s*28,0,2,58,4.2,'wall')
+ for(let s of [-1,1])box(0,s*27.7,.5,.5,10,'upright',s<0?0:1)
+ // Midfield: the halftime stage, its video wall and the speakers beside it.
+ box(0,.3,11,7,.4,'deck')
+ box(0,0,8.6,1.4,5,'screen',0)
+ box(-6.8,-.2,1.7,1.7,3.8,'amp');box(6.8,.4,1.7,1.7,3.8,'amp')
+ box(2.6,2.7,2,1.3,1.45,'case',0);box(-2.8,-2.1,2,1.3,1.45,'case',1)
+ // The giant helmets each team runs out of.
+ box(0,17.4,6.8,5.4,4.8,'helmet',0);box(0,-17.8,6.8,5.4,4.8,'helmet',1)
+ // On the field.
+ box(-7.4,11.6,2.4,5.2,2.6,'truck',1)
+ box(7.6,9.4,1.15,6.4,1.15,'tarp')
+ box(-7.6,4.6,3,1.4,1.45,'sled',0)
+ box(8.4,-9.6,3,1.4,1.45,'sled',1)
+ box(-6.6,-9.4,3.4,2.6,1.5,'heap')
+ box(9.4,3.2,2.2,2.2,5,'tower')
+ box(-9.6,-3.6,2.2,2.2,5,'tower')
+ box(6.6,-13.8,2.4,1.5,2.2,'case',2)
+ box(8.8,20.6,3,2.4,1.5,'heap')
+ // Suites along both sidelines.
+ box(-14.4,13.4,5,9.2,5.4,'suite',0);box(14.4,13,5,9,5,'suite',1)
+ box(-14.4,-.8,5,6.4,5,'suite',2);box(14.4,-1.2,5,6.4,5.4,'suite',0)
+ box(-14.2,-15.2,5,7,5.4,'suite',1);box(14.2,-15.4,5,7,5,'suite',2)
+ // Broadcast studios and locker rooms at the back of each lane.
+ box(-23,17.4,6.4,4.4,4.6,'suite',2);box(22.8,17.8,6.6,4.4,4.6,'suite',0)
+ box(-23,3.8,8,4,4.4,'suite',1);box(23,3.4,8,4.2,4.4,'suite',2)
+ box(-21.6,-20.8,7.4,4.2,4.8,'suite',0);box(21.6,-20.6,7.6,4.2,4.8,'suite',1)
+ // Home sideline, site A.
+ box(-25.1,-4.4,3,3,2.7,'tent',0)
+ box(-21,-8.8,2.4,1.5,1.45,'case',0)
+ box(-26.2,-11,1.2,4.6,1.35,'seats')
+ box(-18.4,-13.6,1.7,1.7,2.2,'case',1)
+ // Visitor sideline, site B.
+ box(25.2,-5.6,2.4,5.6,2.7,'truck',0)
+ box(20.6,-9.4,3,1.4,1.45,'sled',1)
+ box(26.2,-12.4,1.2,4.6,1.35,'seats')
+ box(18.6,-13.4,1.7,1.7,2.2,'case',2)
+ // The two outer lanes.
+ box(-18.8,10,2.4,1.5,1.45,'case',1)
+ box(-25.2,10.8,3,2.4,1.5,'heap')
+ box(18.8,9.2,2.4,1.5,1.45,'case',0)
+ box(25.2,11,3,3,2.7,'tent',1)
+})
 // The maps that come with the game. Player maps join MAPS while the game runs, and are left out here.
 export const mapIds=Object.keys(MAPS)
 export const enlist=map=>MAPS[map.id]=map

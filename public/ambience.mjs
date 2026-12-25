@@ -1,7 +1,7 @@
 // Background sound: recorded loops for wind, rain, birds, crickets, fires and the city, far-off sounds now and then, and the live event.
 const rnd=(a,b)=>a+Math.random()*(b-a)
 // How loud each loop is on a map before time and weather are added. Kept low, so footsteps stay easy to hear.
-const PLACE={relay:{wind:.045},afterglow:{city:.075,wind:.012},dreadhold:{hall:.07,fire:.035},gtforest:{trees:.055},winterfest:{wind:.03,fire:.03}}
+const PLACE={relay:{wind:.045},afterglow:{city:.075,wind:.012},dreadhold:{hall:.07,fire:.035},gtforest:{trees:.055},winterfest:{wind:.03,fire:.03},stadium:{crowd:.06,wind:.012}}
 const FALL={clear:{},cloudy:{wind:.015},rain:{rain:.1},storm:{storm:.12,gale:.055},snow:{wind:.025},fog:{wind:-.02}}
 // What plays on a map in this air. Exported for the tests.
 export function layers(map,{time,weather}){

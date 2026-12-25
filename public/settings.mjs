@@ -13,7 +13,7 @@ export const TABS={
  game:['Game',[
   ['View'],['fov','Field of view',72,[55,95,1,'°'],'Up and down. 72 is close to CS2 on a wide screen.'],['gunFov','Weapon field of view',63,[58,68,1,'°'],'Higher holds the weapon further away.'],['shake','Camera shake',true,on,'Explosions shake your view.'],
   ['HUD'],['hud','HUD size',100,[80,120,5,pct]],['radar','Radar size',100,[80,140,5,pct]],['fps','Show frame rate and ping',false,on],
-  ['Holding or toggling'],['crouchToggle','Crouch',false,{false:'Hold',true:'Toggle'}],['walkToggle','Walk',false,{false:'Hold',true:'Toggle'}],['aimToggle','Aim',false,{false:'Hold',true:'Toggle'},'Weapons with a scope always toggle.']]],
+  ['Holding or toggling'],['crouchToggle','Crouch',false,{false:'Hold',true:'Toggle'}],['walkToggle','Walk',false,{false:'Hold',true:'Toggle'}]]],
  keys:['Mouse and keys',[
   ['Mouse'],['sens','Sensitivity',5.73,[.1,20,.01,''],'Same scale as CS2, so you can copy yours.'],['zoomSens','Zoom sensitivity',1,[.1,3,.01,'×'],'Multiplies your aim while scoped.'],['invert','Invert up and down',false,on],['raw','Raw mouse input',true,on,'Ignores pointer speed and acceleration in Windows.']]],
  audio:['Audio',[

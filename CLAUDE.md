@@ -40,12 +40,13 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `public/songs.mjs`: shared. Reads and checks YouTube and Spotify links.
 - `public/tunes.mjs`: the menu's music panel and the two embedded players. `public/spotify.html` and `spotify.mjs` hold Spotify's player.
 - `public/gloves.mjs`: the hand model, gloved or bare, and the joints that bend it into poses.
-- `public/volume.mjs`: distance volumes and the mesher, used by hands and bodies.
+- `public/volume.mjs`: distance volumes and the mesher, used by hands.
 - `public/materials.mjs`: the surfaces used on maps (concrete, brick, bark and so on), painted in code into one texture array, and the material that shows them.
 - `public/audio.mjs`: `Mixer` plays every sound, places it around you and holds the volume groups. Also `footing`, `struck` and `passed`.
 - `public/sounds.mjs`: made by the builder, don't edit. Which clip sits where in each `sound-*.ogg`, and the `bed-*.ogg` loops.
 - `tools/sound`: mixes the sound files from recordings (`build.mjs`, recipes) and encodes them in a browser (`lab.mjs`). Not needed to run the game. Its README has the steps. `report.json` is measurements the tests read.
 - `public/controls.mjs`: shared. Every action (`ACTIONS`), its default keys, and key names. `public/settings.mjs`: every setting (`TABS`), limits, presets, and the Settings panel.
+- `public/mouse.mjs`: `Mouse`, everything about freeing and capturing the mouse.
 - `public/recoil.mjs`: shared. Recoil patterns, how fast they settle, and `VIEW`, the share of the climb your view follows.
 - `public/clouds.mjs`: shared. Which space a smoke fills (`Cloud`), holes in it, and which floor a fire covers (`flames`). `public/haze.mjs` draws both.
 - `public/weapons.mjs`: shared. Weapon stats (`GUNS`), equipment prices (`EXTRAS`), buy menu slots (`DEFAULTS`, `validSlots`).
@@ -60,10 +61,14 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `public/ambience.mjs`: which loops play on each map, time and weather (`layers`), far-off sounds, and the live event's sounds, which are made in code.
 - `public/finale.mjs`: the live event's scenes, camera and timing. `public/giant.mjs`: the giant and the dog.
 - `public/viewmodel.mjs`: first-person weapon, hands, firing, reload, knife and inspect animation, plus reload sound `cues`.
-- `public/body.mjs`: player models. Clothes are distance volumes turned into one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
+- `public/body.mjs`: player models. Loads `body-<team>.bin` and its two pictures, makes one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
+- `tools/body`: makes those files from Microsoft Rocketbox characters (`paint.py`, `build.py` in Blender, `pack.py`). Not needed to run the game. Its README has the steps.
 - `public/forest.mjs`: art for GT FOREST.
 - `public/blast.mjs`: the charge going off. One draw call the graphics card animates by itself, and a shock wave.
 - `public/noel.mjs`: art for Winterfest, the Christmas market.
+- `public/stadium.mjs`: art for Stadium: the field, stands, crowd and video boards.
+- `public/sorties.mjs`: shared. The jets over Stadium: kinds of visit, where each jet is at a given time, and where a gun run lands.
+- `public/jets.mjs`: the jet model, its flame, smoke and shadow, tracers and the warning strip.
 - `public/festive.mjs`: snow and lights on the main menu, shown while `festive` in `climate.mjs` says it is Christmas.
 - `public/stages.mjs`: art, sky and lighting for each map. `public/kit.mjs`: mesh helpers, including `batch`.
 - `public/arsenal.mjs`: every weapon and knife model, with the `meta` that places hands and drives animation. `public/rig.mjs`: its drawing kit.
@@ -135,19 +140,23 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - The main menu's own settings are `LOBBY` in `settings.mjs`, shown in `#lobby`. `dressMenu` in `game.mjs` applies them, and `showpiece` picks the weapon shown.
 - The DEV tools are one element, `#devBox`, moved between the DEV page and the buy menu by `Inventory.bench`.
 - `pack` in `stages.mjs` merges still scenery by material after a map is built. Anything animated must be returned as `moving`, or it will freeze.
-- The `mouse` action (L) frees or captures the mouse in a match. `loose` in `game.mjs` means the player let go on purpose, and `relock` takes it back. The click that recaptures must never fire.
+- The `mouse` action (L) frees or captures the mouse in a match. All of it is in `Mouse` in `mouse.mjs`, which retries when the browser refuses (Chrome does for about a second after Esc) and falls back to dragging. The click that recaptures must never fire.
+- Only guns with `scope` in `weapons.mjs` can aim (`canZoom`), as in CS2. While they do, the HUD draws no crosshair: `lens` in `arsenal.mjs` and `glass` in `viewmodel.mjs` show the gun's own sight. Snipers have no crosshair at all.
 - `rig.mjs` helpers for guns: `clip` for curved magazines, `seam` for panel lines, `port` for ejection ports, and `bt` in `poly` for deep oval bevels. A bevel wider than its outline folds faces inside out, which the tests catch. The `grip` material gets its checkering from the shader in `guns.mjs`, chosen by roughness.
 - `gather` in `gloves.mjs` draws the fingers together before `close` curls them. Palms and cloth keep `surf` roughness above .7, so the shader dulls their shine.
 - `weight` in `viewmodel.mjs` is the sway and landing dip. It fades out while aiming, so sights stay true.
 - First-person light strength is `hand` in `TIME` in `sky.mjs`. It also scales the reflections, so guns stay dark at night.
-- Raiders wear an olive balaclava, checked shirt with rolled sleeves and khaki vest. Wardens wear a black gas mask and dark kit. Keep the two outlines and tones far apart, since nothing else marks the teams.
-- In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model. `drape` makes the folds, `trim` rounds a cut edge (a bare `Math.max` comes out ragged), and `under` drops shirt hidden by the vest. `vSurf.z` picks the cloth in the shader: .06 skin, .3 gear, .44 checked shirt body, .46 its sleeves, .5 plain, .52 knitted, .62 webbing.
-- Bodies have real human measurements: about 50 cm across the shoulders in clothes. Players asked for no bulk, so keep vests and sleeves thin. Bodies have wrist bones (`PALM`). `Body.rest` puts an empty hand in line with its forearm, and elbows swing to keep wrists straight, so never give a hand a fixed angle. A test checks every weapon and idle.
+- Raiders wear an olive balaclava with three holes, checked shirt with rolled sleeves and khaki vest. Wardens wear a black gas mask, helmet and dark kit. Keep the two outlines and tones far apart, since nothing else marks the teams.
+- A body has three detail levels, `bodies(team)`: near is the middle one with every triangle split and rounded in the browser. The tests cap triangles for each. Colours and folds are in the pictures, so change them in `tools/body/paint.py`, then rebuild. `shade` on each point is baked soft shadow.
+- Players asked for real human proportions and no bulk, so keep vests and sleeves thin. Bodies have wrist bones (`PALM`) and helper bones (`SPINE`, `NECK`, `COLLAR`, `UPPER`, `LOWER`, `TOE`) that share out bends and twists. `Body.rest` puts an empty hand in line with its forearm, and elbows swing to keep wrists straight, so never give a hand a fixed angle. A test checks every weapon and idle.
 - `new Body(...,true)` is the menu's close-up version: `display` in `guns.mjs` gives it the full weapon and hands instead of the light ones from `distant`.
-- Joints of the body are in `J`. The sleeve check in the shader follows the arm from `J.shoulder`, but its axes are written out, so update them if the arm's direction changes.
-- Don't use `Math.hypot` in `volume.mjs` or the body volumes. It is far slower than `Math.sqrt`, and they run millions of times.
+- Joints of the body are in `J`, and `tools/body/build.py` poses the source to match. Change both together.
+- Don't use `Math.hypot` in `volume.mjs`. It is far slower than `Math.sqrt`, and it runs millions of times.
 - Bullet marks are flat decals. `facing` in `world.mjs` finds the surface from the collision boxes.
 - The charge: `BOMB` and `shatter` in `match.mjs` decide the damage, on a bell curve like CS2. `World.detonate` starts the show. `Blast.tick` draws it once, unseen, on the first frame, so nothing is built mid-match. Its firelight is the `blaze` uniform in `sky.mjs`. Never add a real light mid-match, since that rebuilds every material.
+- Jets: `patrol` in `match.mjs` decides when they come and sends one `jets` event (`act`, `dir`, `x`, `lean`, `at`). Server and browser both work out the flight and every round from that with `sorties.mjs`, so keep it deterministic. A gun run must give at least four seconds of warning, hits both teams alike, and is stopped by cover. Bots leave the strip too (`scorched`).
+- `Jets.prime` draws every jet once, unseen, while the map loads, so nothing is built mid-match. Their sounds are the `jets` pack, fetched only for Stadium, and `LEAD` in `game.mjs` is where each flyby is loudest.
+- Stadium has no real team names or sponsors. Its crowd is one draw call, `roar` makes it cheer and puts news on the boards, and `boards` keeps the score. Nobody is drawn behind windows, since a shape there would look like an enemy.
 - Shot effects are pooled in `world.mjs`. Reuse them through `effect`, since new materials mid-fight cause stutter.
 - `map-*.jpg` are captures of each map, used by the menu and the crosshair preview. A new map needs one.
 - Weapon slots: 1 primary, 2 pistol, 3 knife, 4 Zeus, 5 the grenade in hand, 6 empty hands (`hands`, flag `empty`). Grenades you carry are counted in `p.nades`, and `p.bag[5]` exists only while one is held. `p.bag` is keyed by slot, and a player can only buy what is in `p.loadout[team]`.

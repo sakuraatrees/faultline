@@ -6,6 +6,7 @@ import {kick,recover,resetAim} from './public/recoil.mjs'
 import {chart,follow} from './public/paths.mjs'
 import {Cloud,SMOKE,flames,burning,FIRE} from './public/clouds.mjs'
 import {randomKit} from './public/skins.mjs'
+import {SORTIES,RUN,impacts,inLine,line,sortie} from './public/sorties.mjs'
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const names=['Flint','Cipher','Rook','Pulse','Sable','Lynx','Ghost','Vega','Orbit','Talon']
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),rnd=(a=1)=>(Math.random()*2-1)*a,F=v=>Math.round(v*1000)/1000+0
@@ -33,6 +34,8 @@ function trace(o,v,p){
 const PIN=.42,BLAST=8
 // The charge: damage at its centre, and how quickly that fades with distance in meters. Bare, 14 m kills. In armor, 11 m does.
 const BOMB={power:500,reach:8}
+// Seconds between visits from the jets at the Stadium: the shortest and longest wait.
+const LULL=[14,32]
 // Moving slower than this is silent. A walk with a knife in hand is just under it.
 const QUIET=3.85
 // Practice options, all on or off. Turning attack off leaves the bots standing where they are.
@@ -64,7 +67,7 @@ export class Match{
  }
  get map(){return MAPS[this.mapId]}
  reset(){
-  this.time=0;this.people=[];this.events=[];this.score=[0,0];this.number=0;this.phase='idle';this.until=0;this.bomb=null;this.smokes=[];this.fires=[];this.drops=[];this.nades=[];this.thrown=0;this.streak=[1,1];this.winner=-1;this.reason='';this.ended=false
+  this.time=0;this.people=[];this.events=[];this.score=[0,0];this.number=0;this.phase='idle';this.until=0;this.bomb=null;this.smokes=[];this.fires=[];this.drops=[];this.nades=[];this.jets=null;this.lull=null;this.thrown=0;this.streak=[1,1];this.winner=-1;this.reason='';this.ended=false
  }
  get humans(){return this.people.filter(p=>!p.bot)}
  info(){return {map:this.mapId,name:this.map.name,mix:this.mix,size:this.size,fill:this.fill,difficulty:this.difficulty,counts:[0,1].map(t=>this.humans.filter(p=>p.team===t).length),score:this.score,phase:this.phase}}
@@ -173,7 +176,7 @@ export class Match{
   }
   this.phase=!this.fill&&!this.info().counts.every(Boolean)?'wait':'buy'
   if(this.phase==='buy')this.number++
-  this.attackSide=pick([0,1]);this.until=this.time+12;this.bomb=null;this.smokes=[];this.fires=[];this.drops=[];this.nades=[];this.winner=-1;this.reason=''
+  this.attackSide=pick([0,1]);this.until=this.time+12;this.bomb=null;this.smokes=[];this.fires=[];this.drops=[];this.nades=[];this.jets=null;this.lull=null;this.winner=-1;this.reason=''
   this.mood=[0,1].map(t=>{
    const side=this.people.filter(p=>p.team===t),cash=side.reduce((n,p)=>n+p.cash+(p.alive&&p.bag[1]?2700:0),0)/(side.length||1)
    return this.number===1||cash>=3500||this.score[1-t]===4||Math.random()<.25?'full':'save'
@@ -383,6 +386,32 @@ export class Match{
    this.event('hit',{id:-1,gun:'frag',victim:q.id,damage:0,...(q.hp?{}:{kill:true,charge:true})})
   }
  }
+ // Jets over the Stadium. One visit at a time, and nothing flies when no round is on.
+ patrol(){
+  if(this.map.theme!=='stadium')return
+  const e=this.jets
+  // The first round of a match opens with a formation overhead.
+  if(this.phase==='buy'){if(!e&&this.number===1&&this.until-this.time<10.5){this.scramble({...sortie(Math.random,true),act:'show'});this.lull=this.until+8+Math.random()*10}else if(e&&this.time-e.at>SORTIES[e.act].time)this.jets=null;return}
+  if(!e){if(this.time>=(this.lull??=this.time+5+Math.random()*12))this.scramble();return}
+  const t=this.time-e.at
+  if(e.act==='guns'&&t>=RUN.first)while(e.hits.length&&e.hits[0].t<=t)this.strafe(e.hits.shift())
+  if(t>SORTIES[e.act].time){this.jets=null;this.lull=this.time+LULL[0]+Math.random()*(LULL[1]-LULL[0])}
+ }
+ // A gun run needs time to be seen coming and to finish before the round does.
+ scramble(o=sortie(Math.random,!this.free&&this.until-this.time<14)){
+  this.jets={...o,at:F(this.time)};this.event('jets',{...this.jets});if(o.act==='guns')this.jets.hits=impacts(this.jets,this.map)
+ }
+ // One cannon round landing. Nobody gets the kill, as with the charge.
+ strafe(h){
+  if(this.phase!=='live'&&this.phase!=='armed')return
+  for(const q of this.people){
+   if(!q.alive||this.free&&!this.free.damage&&!q.bot)continue
+   const d=Math.hypot(q.x-h.x,q.z-h.z,Math.max(0,h.y-q.y-1.7));if(d>RUN.near||!h.open&&h.y>q.y+2)continue
+   const force=RUN.harm*(1-.5*d/RUN.near),harm=Math.round(force*(q.armor>0?.62:1));if(q.armor>0){q.armor=Math.max(0,Math.round(q.armor-force*.2));if(!q.armor)q.helmet=false}
+   q.hp=Math.max(0,q.hp-harm);q.slow=Math.min(q.slow??1,.6);if(!q.hp)this.fall(q)
+   this.event('hit',{id:-1,gun:'frag',victim:q.id,damage:0,...(q.hp?{}:{kill:true,charge:true,jet:true})})
+  }
+ }
  // Harm from a grenade, which can also be your own.
  sear(by,q,amount,gun){
   const damage=this.hurt(by,q,amount,gun.fire?'leg':'body',gun);let kill=false
@@ -556,7 +585,7 @@ export class Match{
     let yaw=Math.atan2(g.x-p.x,p.z-g.z)
     input.yaw+=clamp(wrap(yaw-p.yaw),-.19,.19)
     const d=dist(p,g)||1,v=p.path.length>1?TOP:Math.min(TOP,d*5)
-    p.yaw=input.yaw;const hot=this.fires.length&&this.scorched(p,(g.x-p.x)/d,(g.z-p.z)/d);if(hot)this.steer(p,input,hot.x*TOP,hot.z*TOP);else this.steer(p,input,(g.x-p.x)/d*v,(g.z-p.z)/d*v)
+    p.yaw=input.yaw;const hot=(this.fires.length||this.jets?.hits)&&this.scorched(p,(g.x-p.x)/d,(g.z-p.z)/d);if(hot)this.steer(p,input,hot.x*TOP,hot.z*TOP);else this.steer(p,input,(g.x-p.x)/d*v,(g.z-p.z)/d*v)
     if(t>(p.stuckAt||0)){
      if(p.last&&dist(p,p.last)<.25)p.path=[]
      p.last={x:p.x,z:p.z};p.stuckAt=t+.65
@@ -575,8 +604,13 @@ export class Match{
   if(!at||!kind||Math.random()>.3||blockRay(this.map,{x:p.x,y:eye(p),z:p.z},direction(Math.atan2(at.x-p.x,p.z-at.z),0),6)<6)return
   p.lob={x:at.x,z:at.z,start:this.time};p.nextLob=this.time+7;this.hold(p,kind)
  }
- // Which way a bot should go because of fire: out of it, or nowhere until it dies down. Null when the way is clear.
+ // Which way a bot should go because of fire or a gun run: out of it, or nowhere until it is over. Null when the way is clear.
  scorched(p,dx,dz){
+  const e=this.jets,t=e&&this.time-e.at
+  if(e?.hits&&t>1.2&&t<RUN.first+RUN.shots*RUN.gap){
+   const side=Math.sign(p.x-line(e,p.z))||1;if(inLine(e,p,RUN.wide+.3))return {x:side,z:0}
+   if(inLine(e,{x:p.x+dx*1.2,z:p.z+dz*1.2},RUN.wide+.3))return {x:0,z:0}
+  }
   for(const f of this.fires){
    if(burning(f.cells,p,99)){const x=p.x-f.x,z=p.z-f.z,l=Math.hypot(x,z)||1;return {x:x/l,z:z/l}}
    if(burning(f.cells,{x:p.x+dx*1.3,y:p.y,z:p.z+dz*1.3},99))return {x:0,z:0}
@@ -672,6 +706,7 @@ export class Match{
    else if((p.down=(p.down||0)+STEP)>(p.bot?3:1.6)){this.spawn(p);p.down=0;this.event('back',{id:p.id})}
   }
   if(this.phase==='live'||this.phase==='armed'){this.fly();this.burn()}
+  this.patrol()
   if(this.phase==='armed'&&this.time>=this.until){const at=this.bomb;this.event('blast',{x:at.x,y:at.y||0,z:at.z});this.finish(0,'Charge detonated',true);this.shatter(at)}
   else if(this.phase==='live'&&this.time>=this.until)this.finish(1,'Time expired')
   else if(!this.free&&(this.phase==='armed'||this.phase==='live')){

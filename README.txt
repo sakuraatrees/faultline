@@ -52,6 +52,11 @@ GT FOREST   Treehouse clearing under the cliffs.
 Winterfest  Christmas market in the snow. Site A is Santa's yard, site B
             the bandstand. Everyone wears a Santa hat: red for Raiders,
             green for Wardens.
+Stadium     Game day on a football field in Buffalo, New York, in front of a
+            full house. Site A is the home sideline, site B the visitors'.
+            Jets fly over during rounds. Now and then one makes a gun run:
+            a red strip on the field and the radar shows where. You have
+            about four seconds to leave it or get behind tall cover.
 Rotation    Starts on a random map and changes after every match.
 The first person into an empty room picks the map.
 The time of day and the weather change with every match. There can be rain,
@@ -80,13 +85,14 @@ body. Only the helmet covers your head.
 
 Guns kick upwards, and shots land above the crosshair as they do. Pull the
 mouse down to keep them on target. Turn on Follows recoil on the Crosshair
-page to see where they go. Aiming down sights shows it all.
+page to see where they go.
 Running shots are wild, so stop first. Getting hit slows you down, and shakes
 your aim if you have no armor there. Hits to the stomach do a quarter more
 damage, and hits to the legs a quarter less.
-Bigger guns take longer to raise. Right click steps a sniper scope through
-two zooms, then puts it away. It needs a moment to settle. A spent Zeus
-charges again in 30 seconds.
+As in CS2, only guns with a scope can aim: the AUG, SG 553, SSG 08, AWP,
+G3SG1 and SCAR-20. Right click raises it, and the gun's own sight replaces
+your crosshair. Snipers have two zooms and need a moment to settle.
+Bigger guns take longer to raise. A spent Zeus charges again in 30 seconds.
 
 Bullets go through crates, containers, vans, trees and thin edges of walls,
 losing damage on the way. Rifles and snipers do it best. Solid buildings stop
@@ -218,7 +224,7 @@ and you start with $3500.
 
 CONTROLS
 W A S D    Move                  Mouse         Look
-Left       Fire                  Right         Aim, scope or stab
+Left       Fire                  Right         Scope or stab
 1 / 2      Primary / sidearm     3 / 4         Knife / Zeus
 Wheel      Switch weapon         Q             Last weapon
 F          Inspect weapon        5             Next grenade
@@ -229,7 +235,7 @@ B          Buy gear              Tab           Hold for scoreboard
 H / 9      Empty hands           N             Practice: bots on or off
 M          Mute effects          Esc           Match menu
 G          Drop weapon
-L          Release or lock mouse
+L          Release or lock mouse. Clicking the game locks it again too.
 These are the usual keys. Change any of them in Settings, Mouse and keys.
 Left click while spectating cycles living teammates.
 
@@ -287,7 +293,7 @@ unless your system is set to reduce motion.
 SETTINGS
 Open them with the gear on the menu, or from the match menu (Esc).
 Game            Field of view, weapon view, HUD and radar size, frame rate,
-                and whether crouch, walk and aim are held or toggled.
+                and whether crouch and walk are held or toggled.
 Mouse and keys  Sensitivity on the same scale as CS2, zoom sensitivity, raw
                 input, and two keys or buttons for every action. Click a box
                 and press a key, a mouse button or turn the wheel. Delete

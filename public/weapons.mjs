@@ -84,9 +84,10 @@ export const EXTRAS={
  kit:{name:'Defuse Kit',type:'Halves defuse time',price:400,team:1}
 }
 export const newGun=id=>({id,ammo:GUNS[id].ammo,res:GUNS[id].res})
-// Fraction of normal running speed. Zooming only slows weapons that can zoom.
+// Fraction of normal running speed.
 export const pace=id=>(GUNS[id]?.speed||250)/250
-export const canZoom=id=>GUNS[id]?.slot<3
+// Only guns with a scope can aim, as in CS2.
+export const canZoom=id=>!!GUNS[id]?.scope
 // Each side carries a starting pistol, four more pistols, five mid-tier weapons and five rifles.
 export const GROUPS={pistol:'Pistols',mid:'Mid-tier',rifle:'Rifles'}
 export const DEFAULTS=[

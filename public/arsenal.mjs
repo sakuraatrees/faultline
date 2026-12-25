@@ -228,7 +228,7 @@ function bullpup(aug){
   flash(r,43.8,0,D,1.15)
   r.on('mag').clip('poly',0x646a4f,{u:-13.1,v:-3.6,len:15.4,depth:5.9,w:2.5,lean:0,bend:.3,bands:[.2,.36,.52,.68,.84],rib:0x474c37,plate:.8});r.on('body')
   r.on('charge').pin('metal',K,18.4,1.7,.5,2.4,-2.2).sweep('metal',K,[[18.4,1.7,-3.1],[19.2,1.2,-3.9]],[.62,.75]).on('bolt').rect('steel',L,-16.2,-10.6,-.3,1.5,.14,{x:2.06}).on('body')
-  r.meta={grip:[.1,-7.4,.18],hold:[22,-6.2,'post',1.6],muzzle:[47.6,0],port:[-13,.7,2.2],sight:7,mag:{at:[-12,-14],out:[.14,-1,0]},rack:{part:'charge',at:[18.4,1.6,-3],travel:6},cycle:['bolt',3],kind:'mag'}
+  r.meta={grip:[.1,-7.4,.18],hold:[22,-6.2,'post',1.6],muzzle:[47.6,0],port:[-13,.7,2.2],sight:7,lens:[-2.62,2.05],mag:{at:[-12,-14],out:[.14,-1,0]},rack:{part:'charge',at:[18.4,1.6,-3],travel:6},cycle:['bolt',3],kind:'mag'}
  }else{
   r.poly('poly*',c,4.1,[-29.6,2.2,-28.6,3.4,-8,3.7,-3,2.7,9,2.3,30.4,1.8,31,1.3,31,-2.2,30.2,-2.7,14,-3.1,3.8,-3.2,-1.4,-3.2,-5,-4.3,-19,-5,-22.4,-7,-28.4,-8.8,-29.6,-8],{r:.8,b:.9,bt:1.5})
   // Carrying handle: a hollow bridge with the sights sunk into it.
@@ -253,7 +253,7 @@ function sg553(){
  r.poly('poly*',0x25292b,4.3,[18.4,-2.4,20,-2.9,31.6,-2.5,32.6,-1.6,32.6,1.8,31.8,2.3,18.4,2.4],{r:.7,b:.9,bt:1.5}).slots('metal',0x070809,20.4,31.4,.4,1.5,5,4.05,{fill:.6}).rows('poly',D,20.4,31,-1.9,-.3,3,4.33,{fill:.28});barrel(r,32,0,[36,1],[42,.86]);r.poly('metal',c,1.5,[33,-1,36.2,-1,36.2,3,35.4,3.8,33.6,3.8],{r:.4,b:.25}).tube('metal',c,32,35,2.2,.8);flash(r,42,0,D,1.15)
  r.rail(K,-3,17,2.4);scope(r,-3,16.5,6.4,{k:1.5,bell:2.15,eye:1.9,base:3})
  r.on('mag').clip('poly',0x5a5f5a,{u:13.3,v:-3.2,len:15.6,depth:6.1,w:2.45,lean:.02,bend:.32,bands:[.24,.5,.76],rib:0x3f4340,plate:.8});for(const s of [-1,1])for(const k of [-6.6,-14])r.pin('poly',0x4b4f4a,k<-9?14.7:13.6,k,.42,2.75);brass(r,2,11.6,-3.4);r.on('charge').rect('steel',L,6,13,.15,1.4,.13,{x:1.53}).sweep('metal',K,[[12,.9,1.6],[12,.95,3],[11.7,1.1,4]],[.44,.4,.6]).on('body')
- r.meta={grip:[.3,-7.6,.2],hold:[25.4,0,'cup',2.5],muzzle:[46,0],port:[9.6,.9,1.8],sight:6.4,mag:{at:[14,-13.6],out:[.1,-1,0]},rack:{part:'charge',at:[12,1,3.4],travel:6},cycle:['charge',5],kind:'mag'}
+ r.meta={grip:[.3,-7.6,.2],hold:[25.4,0,'cup',2.5],muzzle:[46,0],port:[9.6,.9,1.8],sight:6.4,lens:[-3,1.9],mag:{at:[14,-13.6],out:[.1,-1,0]},rack:{part:'charge',at:[12,1,3.4],travel:6},cycle:['charge',5],kind:'mag'}
  return r
 }
 // A turned-down bolt: body, shroud, and a handle ending in a ball.

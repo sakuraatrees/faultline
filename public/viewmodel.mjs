@@ -15,9 +15,11 @@ function track(t,keys){
 function around(o,pivot,axis,angle,offset){
  o.quaternion.setFromAxisAngle(axis,angle);o.position.copy(pivot).sub(pivot.clone().applyQuaternion(o.quaternion));if(offset)o.position.add(offset)
 }
+// How much of half the screen's height the glass of the AUG and SG 553 takes up while aiming.
+export const LENS=.62
 const X=V(1,0,0),Z=V(0,0,1),ZERO=V(0,0,0),SHELL=new T.CylinderGeometry(.0042,.0046,.026,8)
-// A Raider's shirt is rolled up to the elbow, a Warden wears a navy jacket.
-const sleeves=[0x978881,0x262c3a]
+// A Raider's shirt is rolled up to the elbow, a Warden wears a charcoal jacket.
+const sleeves=[0xc9b69c,0x2b2f34]
 // Inspecting lasts longer and gets showier with rarity, by skin tier.
 const SHOW=[3.6,4.3,5.3,6.6,7.8],GLOVES=[6.2,6.2,6.2,6.8,7.6]
 const TAU=Math.PI*2
@@ -91,7 +93,7 @@ export class Viewmodel{
    const palm=hands[n];arm.visible=t===team&&!!palm&&!!palm.userData.bare===bare;if(!arm.visible)return
    const wrap=h.meta.hold?.[2]==='wrap',cup=h.meta.hold?.[2]==='cup'
    const wrist=h.root.worldToLocal(palm.localToWorld(palm.userData.wrist.clone()))
-   const elbow=h.root.worldToLocal(!n&&palm===h.off?OFF.elbow.clone():n?V(wrap?.29:h.off?.34:.25,wrap?-.295:-.36,.1):V(wrap?-.275:cup?-.228:h.off?-.42:-.27,wrap?-.285:cup?-.338:-.4,.06))
+   const elbow=h.root.worldToLocal(!n&&palm===h.off?OFF.elbow.clone():n?V(wrap?.29:h.off?.34:.25,wrap?-.295:-.36,.1):V(wrap?-.275:cup?-.228:h.off?-.42:-.33,wrap?-.285:cup?-.338:-.34,.06))
    arm.position.copy(wrist);arm.quaternion.setFromUnitVectors(Z,elbow.sub(wrist).normalize())
   }))
  }
@@ -270,6 +272,20 @@ export class Viewmodel{
   this.burst.visible=q>0&&q<1;this.burst.scale.setScalar(.3+q*1.7);this.burstMat.opacity=(1-q)*.8
   this.light.color.set(color);this.light.intensity=.9*k;this.light.position.copy(g.position).add(V(0,.05,.2))
  }
+ // Opens the scope's glass while you aim. The first disc only marks depth, so whatever the scope hides stays the world drawn before it.
+ glass(h,on){
+  if(!on&&!h.lens)return
+  if(!h.lens){
+   const [u,k]=h.meta.lens,g=h.lens=new T.Group(),c=document.createElement('canvas'),q=c.getContext('2d');c.width=c.height=256
+   const a=q.createRadialGradient(128,128,84,128,128,128);a.addColorStop(0,'rgba(8,14,20,0)');a.addColorStop(.62,'rgba(5,8,12,.34)');a.addColorStop(1,'rgba(1,2,3,.97)');q.fillStyle='rgba(120,168,190,.045)';q.fillRect(0,0,256,256);q.fillStyle=a;q.fillRect(0,0,256,256)
+   const b=q.createLinearGradient(40,20,120,150);b.addColorStop(0,'rgba(170,205,255,.1)');b.addColorStop(1,'rgba(170,205,255,0)');q.fillStyle=b;q.beginPath();q.arc(128,128,112,Math.PI*.95,Math.PI*1.62);q.arc(150,156,118,Math.PI*1.6,Math.PI*.98,true);q.fill()
+   const disc=new T.CircleGeometry(k*.0088,96),hole=new T.Mesh(disc,new T.MeshBasicMaterial({colorWrite:false})),pane=new T.Mesh(disc,new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,toneMapped:false}))
+   // A rounder, ribbed rubber cup than the scope needs from further away.
+   const e=k/100,cup=new T.Mesh(new T.LatheGeometry([[.86,-.002],[.875,.0012],[.93,.002],[1.02,.0017],[1.07,.0004],[1.075,-.003],[1.05,-.0036],[1.075,-.0042],[1.075,-.008],[1.05,-.0086],[1.075,-.0092],[1.075,-.02]].map(([a,b])=>new T.Vector2(a*e,b)),96).rotateX(Math.PI/2),new T.MeshStandardMaterial({color:0x17181a,roughness:.78,side:T.DoubleSide}))
+   hole.renderOrder=-10;pane.renderOrder=9;pane.position.z=.0002;g.add(hole,pane,cup);g.position.copy(P(u-.1,h.meta.sight));h.a.root.add(g)
+  }
+  h.lens.visible=on
+ }
  // Weapons that are put away leave the scene, so they cost nothing.
  show(h){if(this.shown===h)return;this.shown?.root.removeFromParent();if(h)this.scene.add(h.root);this.shown=h}
  draw(me,dt,o){
@@ -287,8 +303,8 @@ export class Viewmodel{
   // The magazine only refills when the reload ends, so this holds throughout it.
   if(me.reload)this.empty=ammo===0
   this.pose+=((me.reload&&(g.shells||t<.86)?1:0)-this.pose)*(1-Math.exp(-13*dt))
-  const ads=me.zoom&&!me.reload&&slot<3&&!meta.twin;this.aim+=((ads?1:0)-this.aim)*(1-Math.exp(-22*dt))
-  this.kick*=Math.exp(-13*dt)
+  const ads=me.zoom&&!me.reload&&!!meta.lens;this.aim+=((ads?1:0)-this.aim)*(1-Math.exp(-22*dt))
+  this.kick*=Math.exp(-13*dt);if(meta.lens)this.glass(h,this.aim>.5)
   const k=this.kick,p=this.pose,aim=this.aim,hip=1-aim,long=slot===1,root=h.root,amp=o.amp*hip,use=me.use?.92:0,raise=1-smooth(this.age/Math.max(.3,g.draw*.92))
   // Where the weapon sits.
   const at=long?V(.085,-.111,-.285):V(.064,-.092,-.445)
@@ -297,10 +313,13 @@ export class Viewmodel{
   if(meta.twin)at.set(.1,-.098,-.36)
   if(nade)at.set(.12,-.12,-.36)
   if(g.speed<200)at.y-=.02
-  at.lerp(V(0,-(meta.sight||0)/100-.0015,long?-.24:-.42),aim)
+  // Short guns with a front grip sit further out, where both hands can be seen.
+  const stubby=long&&meta.hold&&!meta.hold[2];if(stubby)at.add(V(.012,-.004,-.075))
+  // Eye right behind the glass, so the scope fills the same share of any field of view.
+  if(meta.lens)at.lerp(V(0,-meta.sight/100,(meta.lens[0]-meta.lens[1]/(LENS*(o.half||.61)))/100),aim)
   at.x+=.006*amp*Math.cos(o.bob)-use*.04;at.y+=.005*amp*Math.sin(o.bob*2)+.0016*hip*Math.cos(o.clock*2.2)-use*.1-.24*raise
-  at.z+=k*(long?.03:.022);at.y+=k*hip*.004
-  const rot=V(k*(long?.035:.11)*(1-aim*.55)+use*.28-raise*.75+.015*hip,.055*hip+(knife?.15:0),-use*.78-.01*amp*Math.sin(o.bob)-raise*.25)
+  at.z+=k*(long?.03:.022)*(1-(meta.lens?.8:0)*aim);at.y+=k*hip*.004
+  const rot=V(k*(long?.035:.11)*(1-aim*.55)+use*.28-raise*.75+.015*hip,.055*hip+(knife?.15:0)+(stubby?.05*hip:0),-use*.78-.01*amp*Math.sin(o.bob)-raise*.25)
   at.add(V(long?-.035:-.03,long?.035:.045,long?0:.03).multiplyScalar(p));rot.x+=p*(long?.16:.3);rot.y+=p*(long?.2:.22);rot.z-=p*(long?.42:.3)
   const [sx,sy,drop]=this.weight(me,dt,hip);at.x-=sx*.0022;at.y+=drop*.45-sy*.0016;rot.y+=sx*.0065;rot.z+=sx*.006;rot.x-=sy*.0055+drop*.5
   // Shared hand anchors.

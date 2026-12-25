@@ -62,9 +62,10 @@ function plan(n,map,guide){
  }
  plans.set(key,a);return a
 }
-export function radar(c,players,me,r,map,guide=false){
+export function radar(c,players,me,r,map,guide=false,danger=null){
  let n=c.canvas.width,s=n/64
  c.clearRect(0,0,n,n);c.drawImage(plan(n,map,guide),0,0);c.save();c.translate(n/2,n/2);c.scale(s,s)
+ if(danger){c.strokeStyle='#ff3a24c0';c.lineWidth=4.4;c.beginPath();c.moveTo(danger[0],danger[1]);c.lineTo(danger[2],danger[3]);c.stroke()}
  for(const s of r.smokes||[]){c.fillStyle='#c3cbd0b0';c.beginPath();c.arc(s.x,s.z,3.6,0,Math.PI*2);c.fill()}
  for(const f of r.fires||[]){c.fillStyle='#ff7a22b0';c.beginPath();c.arc(f.x,f.z,2.7,0,Math.PI*2);c.fill()}
  for(let p of players){

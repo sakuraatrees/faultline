@@ -16,10 +16,12 @@ import {Loadout} from './loadout.mjs'
 import {cues} from './viewmodel.mjs'
 import {Crosshair,CROSS,cleanCross} from './crosshair.mjs'
 import {SKINS} from './skins.mjs'
-import {NADES} from './weapons.mjs'
+import {NADES,canZoom} from './weapons.mjs'
 import {Tunes} from './tunes.mjs'
+import {Mouse} from './mouse.mjs'
 import {Ambience} from './ambience.mjs'
 import {Unpacker,Playback,Trigger,footfall} from './net.mjs'
+import {SORTIES,RUN} from './sorties.mjs'
 initUI()
 const hud=new Hud($('hud')),keys=new Set(),modes={duel:'1v1',squad:'5v5',bots:'Bot match',practice:'Practice'}
 let mode=new URLSearchParams(location.search).get('mode')
@@ -35,7 +37,7 @@ if(!prefs.cross&&prefs.crosshair)prefs.cross={...CROSS,size:CROSS.size*prefs.cro
 prefs=cleanPrefs(prefs)
 prefs.practice={...Object.fromEntries(Object.keys(drills).map(k=>[k,true])),...prefs.practice}
 delete prefs.crosshair;prefs.cross=cleanCross(prefs.cross)
-let server=null,ws=null,ping=0,joining=false,myId=null,modeUrl='',world,me=null,r=null,players=[],seq=0,lastInput=[],yaw=0,pitch=0,zoom=false,shoot=false,press=false,showBoard=false,spec=0,locked=false,drag=false,dragged=false,loose=false,last=performance.now(),bank=0
+let server=null,ws=null,ping=0,joining=false,myId=null,modeUrl='',world,me=null,r=null,players=[],seq=0,lastInput=[],yaw=0,pitch=0,zoom=false,shoot=false,press=false,showBoard=false,spec=0,last=performance.now(),bank=0
 const reader=new Unpacker(),playback=new Playback(),trigger=new Trigger()
 let air=null,shopping='buy',active='',lastSlot=3,noticeTimer,lastBeep=0,lastMove=null,click=null,level=0,crackle=0,brass=0,due=0,rate=60
 // Keys switched on by a press, for people who prefer that to holding.
@@ -239,40 +241,27 @@ function clear(){
  keys.clear();latched.crouch=latched.walk=false;press=shoot=zoom=showBoard=false;level=0;click=null
 }
 function panel(id){
- active=id;clear();free(false)
+ active=id;clear()
  $('overlay').hidden=!id
  for(let b of $('overlay').children)b.hidden=b.id!==id
- if(id&&document.pointerLockElement)document.exitPointerLock()
+ if(id)mouse.give()
+ banner()
 }
 // The mouse can be let go without leaving the game. You keep moving, but can't look or shoot.
-function free(on){loose=on;$('freeMouse').hidden=!on}
-function release(){dragged=drag;drag=false;shoot=press=zoom=false;level=0;free(true);if(document.pointerLockElement)document.exitPointerLock()}
-// Raw input skips the pointer speed and acceleration Windows adds. Browsers without it lend the mouse the usual way.
-function grab(){const p=$('view').requestPointerLock(prefs.raw?{unadjustedMovement:true}:undefined);return prefs.raw&&p?.catch?p.catch(e=>{if(e.name==='NotSupportedError')return $('view').requestPointerLock();throw e}):p}
-function relock(){
- free(false)
- // Where the browser never lends out the mouse, go back to aiming by dragging.
- if(dragged){drag=true;shoot=press=false;return}
- // Browsers refuse for a moment after Esc. Stay released then, rather than switching to drag aiming.
- const no=()=>{if(myId!=null&&!active&&!document.pointerLockElement)free(true)}
- try{grab()?.catch(no)}catch{no()}
-}
-function capture(){
- if(document.pointerLockElement||drag)return
- try{
-  let promise=grab()
-  promise?.catch(fallback)
- }catch{fallback()}
-}
-function fallback(){
- if(loose||active||myId==null&& !joining)return
- drag=true
- toast('Mouse capture unavailable. Drag to aim or use arrow keys. Press Esc for menu.',4500)
-}
+const mouse=new Mouse($('view'),{
+ raw:()=>prefs.raw,
+ change(){
+  if(!mouse.aims){shoot=press=zoom=false;level=0}
+  banner()
+ },
+ lost(){if(!active&&myId!=null&&r?.phase!=='wait')panel('pause')},
+ hopeless(){toast('Mouse capture unavailable. Drag to aim or use arrow keys. Press Esc for menu.',4500)}
+})
+function banner(){$('freeMouse').hidden=!(me&&myId!=null&&!active&&r?.phase!=='wait'&&!mouse.aims&&(!mouse.busy||mouse.tries))}
 function resume(){
  panel('')
  if(r?.phase==='wait'){panel('waiting');return}
- capture()
+ mouse.take()
 }
 function returnBack(){
  if(myId!=null&&r?.phase==='wait')panel('waiting')
@@ -303,7 +292,7 @@ $('copy').onclick=async()=>{
 }
 function lobby(){
  joining=false;myId=null;me=null;r=null;modeUrl='';players=[];lastInput=[];clear()
- panel('');if(document.pointerLockElement)document.exitPointerLock()
+ panel('');mouse.give()
  air?.hush();$('menu').hidden=false;hud.reset();world?.reset();rooms();play();maker.shown(!$('maker').hidden)
 }
 $('leave').onclick=$('leaveWait').onclick=()=>{send({type:'leave'});lobby()}
@@ -319,7 +308,7 @@ function deploy(map=mapPick){
   if(!world){world=new World($('view'),prefs.aa);world.graphics(prefs);world.onbolt=s=>air?.thunder(s);world.finale.cover=$('cinema');world.finale.oncue=k=>air?.cue(k);world.finale.onblast=()=>air?.cue('blast')}
  }catch(e){console.error(e);toast('WebGL 2 unavailable. Enable graphics acceleration in Edge or Chrome.',5500);return}
  joining=true;rooms();document.activeElement?.blur()
- if(mode==='bots'||mode==='practice'||server.rooms[mode].counts.some(Boolean))capture()
+ if(mode==='bots'||mode==='practice'||server.rooms[mode].counts.some(Boolean))mouse.take()
  send({type:'join',mode,map,name,team:+$('team').value,level,practice:mode==='practice'?prefs.practice:undefined})
 }
 $('deploy').onclick=()=>{maker.scout?.rest();deploy()}
@@ -380,6 +369,20 @@ function impact(e,g,self){
  if(self||!e.hit||players.find(p=>p.id===e.id)?.team===me.team||e.victim===myId)return
  const p=passed(e.o,e.hit,{x:me.x,y:me.y+1.5,z:me.z});if(p&&p.d<2.4)sound('whiz:'+(Math.random()*2|0),.6*(1-p.d/2.6),{from:p.at,rate:.9+Math.random()*.2})
 }
+// The Stadium's crowd gets loud, and its boards show the news.
+let cheered=0
+function cheer(v,delay=0,news,time){
+ if(!world?.stage?.roar)return
+ world.stage.roar(v,news,performance.now()/1000,time);const t=performance.now();if(t-cheered<1500&&v<.9)return
+ cheered=t;mixer.play('cheer:'+(v>.8?Math.random()*2|0:2+(Math.random()*2|0)),.1+.2*v,{to:'air',delay,rate:.96+Math.random()*.08})
+}
+// Jets are heard from where they cross the field. Their sound trails behind them, and the cannon's arrives after its rounds.
+const LEAD=[3.6,3.9,2.2,3.5,3.8]
+function roar(e){
+ const s=SORTIES[e.act],at={x:e.x,y:s.low,z:0},go=(name,when,vol,o)=>mixer.play(name,vol,{from:at,to:'world',delay:Math.max(0,when),...o}),fly=(n,vol)=>go('jet:'+n,s.over+.25-LEAD[n],vol,{send:.2})
+ if(e.act==='guns'){go('alarm',.15,.5,{to:'ui',from:null});fly(0,.85);go('cannon',RUN.first+.22,1,{send:.35})}
+ else fly(e.act==='show'?3:[1,2,4][Math.random()*3|0],e.act==='show'?.55:.65)
+}
 // What you hear when your shot lands: metal for a helmet or head, a thud for a kill, and your headshot sound for both.
 function landed(e){
  if(e.kill&&e.head)sound('headshot',HEADSHOT,{to:'head'})
@@ -405,6 +408,9 @@ function event(e){
   world.detonate(e);const d=dist(me,e);mixer.play('blast',clamp(1.25-d/70,.6,1.15),{from:e,delay:d/340,tone:d>18?Math.max(2200,9000-d*150):0,send:.25});if(d>12)mixer.play('boom-far',.7,{from:e,delay:d/340+.12,send:.3})
   if(d<18)setTimeout(()=>{if(me?.alive&&r?.phase!=='buy')mixer.deafen(2.2-d*.08)},600)
  }
+ if(e.kind==='jets'){world.scramble(e,r.t);roar(e);cheer(.5,1.2)}
+ if(e.kind==='hit'&&e.kill||e.kind==='shot'&&e.kill)cheer(.55,.1)
+ if(e.kind==='plant')cheer(.9,.2,{top:'CHARGE DOWN',sub:'SITE '+e.site,bg:'#a3321c'});if(e.kind==='end')cheer(1,.15,{top:(e.team?'WARDENS':'RAIDERS')+' SCORE',sub:e.reason.toUpperCase(),bg:e.team?'#1c4f9f':'#b8571c'},6)
  if(e.kind==='toss'){world.toss(e,self);near('throw',.6,self?null:e)}
  if(e.kind==='clink')place('bounce',.8*e.v+.12,e,{rate:vary})
  if(e.kind==='boom'){world.blast(e,true);const d=dist(me,e),k=clamp((d-8)/22,0,1);place('boom',1.2*Math.sqrt(1-k),e,{send:.25});if(k)place('boom-far',1.5*Math.sqrt(k),e,{send:.25})}
@@ -454,12 +460,13 @@ function state(m){
    $('waitLabel').textContent=modes[mode]+'  /  '+MAPS[r.map].name;panel('waiting')
  }else if(prev==='wait'&&r.phase==='buy')shop()
  if(active==='shop'){
-  if(shopping==='buy'&&(!canBuy()||!me.alive))panel('pause')
+  // Time is up, so back to the game.
+  if(shopping==='buy'&&(!canBuy()||!me.alive))resume()
   else shopState()
  }
  if(active==='pause')drillState()
- if(!prev&&r.phase!=='wait'&&!document.pointerLockElement&&!active&&!drag&&!loose)setTimeout(()=>{if(myId!=null&&!active&&!document.pointerLockElement&&!drag&&!loose)panel('pause')},350)
- if(r.phase==='event'&&prev!=='event'){const kept=loose;panel('');if(kept)free(true);else if(prev)capture()}
+ if(!prev&&r.phase!=='wait'&&!active)mouse.take()
+ if(r.phase==='event'&&prev!=='event'){const had=mouse.want||active;panel('');if(had)mouse.take()}
  for(let e of m.events)event(e)
 }
 function connect(){
@@ -501,30 +508,24 @@ function connect(){
 }
 play();connect()
 setInterval(()=>send({type:'ping',t:performance.now(),ms:ping}),1800)
-document.addEventListener('pointerlockchange',()=>{
- locked=!!document.pointerLockElement
- if(locked){drag=false;free(false);if(active||myId==null&&!joining)document.exitPointerLock()}
- else if(!active&&!loose&&myId!=null&&r?.phase!=='wait')panel('pause')
-})
-document.addEventListener('pointerlockerror',fallback)
 addEventListener('blur',clear)
 addEventListener('contextmenu',e=>{if(myId!=null)e.preventDefault()})
 addEventListener('mousemove',e=>{
- if(myId==null||active||!locked&&!(drag&&e.buttons))return
- const s=prefs.sens*TURN*(zoom?(world?.scoped?GUNS[me?.gun]?.scope==='optic'?.5:level===2?.14:.38:.69)*prefs.zoomSens:1)
+ if(myId==null||active||!mouse.locked&&!(mouse.dragging&&e.buttons))return
+ const s=prefs.sens*TURN*(zoom&&world?.scoped?(GUNS[me?.gun]?.scope==='optic'?.5:level===2?.14:.38)*prefs.zoomSens:1)
  yaw+=e.movementX*s;pitch=clamp(pitch-e.movementY*s*(prefs.invert?-1:1),-1.5,1.5)
 })
 addEventListener('mousedown',e=>{
  if(myId==null||active||!me)return
  // This click only takes the mouse back. It never shoots, aims or switches who you watch.
- if(!locked&&!drag){relock();return}
+ if(!mouse.aims){mouse.take();return}
  // The side buttons would otherwise go back a page.
  if(e.button!==0)e.preventDefault()
  keys.add('Mouse'+e.button);pressed('Mouse'+e.button)
 })
 addEventListener('mouseup',e=>{if(myId!=null&&e.button>2)e.preventDefault();released('Mouse'+e.button)})
 addEventListener('wheel',e=>{
- if(!me||active||loose||!e.deltaY)return
+ if(!me||active||!mouse.aims||!e.deltaY)return
  // The wheel can't be held, so it counts as pressed until the next input is sent.
  const code=e.deltaY>0?'WheelDown':'WheelUp';keys.add(code);pressed(code)
 })
@@ -537,22 +538,22 @@ function pressed(code){
  if(hit('bots')&&r?.free)drill('bots')
  if(hit('shop')){if(canBuy()||inventory.dev)shop();else toast('Buy phase starts next round.',1500);return}
  if(!me)return
- if(!me.alive){if(hit('fire')&&!loose)spec++;return}
+ if(!me.alive){if(hit('fire')&&mouse.aims)spec++;return}
  if(hit('drop')&&!canBuy()){toast('You can only drop weapons in the buy phase.',1500);return}
  if(hit('inspect'))world?.view.inspect()
  for(const k of ['crouch','walk'])if(hit(k)&&prefs[k+'Toggle'])latched[k]=!latched[k]
  const gun=GUNS[me.gun]
- if(!loose&&hit('fire')){
+ if(mouse.aims&&hit('fire')){
   // The exact aim at the click goes along with it, since the next input can be up to a sixtieth of a second later.
   press=shoot=true;click=[+yaw.toFixed(5),+pitch.toFixed(5),+playback.view.toFixed(3)]
   if(gun.slot<3&&isLive()&&!me.reload&&me.bag[gun.slot]?.ammo===0)sound('dry',.5)
  }
- // Scopes stay up after a click. Snipers have two steps. Everything else aims while you hold, unless you chose to toggle.
- if(!loose&&hit('aim')){
+ // Scopes stay up after a click. Snipers have two steps. Guns without one can't aim. Knives stab and grenades are tossed low.
+ if(mouse.aims&&hit('aim')){
   if(gun.scope){if(!me.reload&&isLive()){level=(level+1)%(gun.scope==='sniper'?3:2);zoom=level>0;sound('tick',.45,{rate:.8})}}
-  else zoom=prefs.aimToggle&&gun.slot<3?!zoom:true
+  else if(gun.melee||gun.nade)zoom=true
  }
- if(!loose&&(hit('next')||hit('prev'))){
+ if(mouse.aims&&(hit('next')||hit('prev'))){
   const have=[1,2,3,4,5].filter(s=>me.bag[s]||s===5&&Object.values(me.nades).some(Boolean)),n=have.indexOf(gun.slot)
   send({type:'action',what:have[(n+(hit('next')?1:-1)+have.length)%have.length]})
  }
@@ -563,7 +564,7 @@ function released(code){
  keys.delete(code)
  if(bound('board',code)&&!holding('board'))showBoard=false
  if(bound('fire',code)&&!holding('fire'))shoot=false
- if(bound('aim',code)&&!holding('aim')&&!level&&!(prefs.aimToggle&&GUNS[me?.gun]?.slot<3))zoom=false
+ if(bound('aim',code)&&!holding('aim')&&!level)zoom=false
 }
 addEventListener('keydown',e=>{
  if(e.repeat){if(myId!=null&&!active&&e.code!=='F5'&&e.code!=='F12')e.preventDefault();return}
@@ -571,7 +572,7 @@ addEventListener('keydown',e=>{
  if(k==='Escape'){
   if(['options','link','aimBox'].includes(active))returnBack()
   else if(active==='shop'||active==='pause')resume()
-  else if(myId!=null&&!locked&&!active)panel('pause')
+  else if(myId!=null&&!mouse.locked&&!active)panel('pause')
   return
  }
  if(myId==null){
@@ -579,12 +580,12 @@ addEventListener('keydown',e=>{
   return
  }
  if(e.target.tagName==='INPUT'&&active)return
- if(bound('shop',k)&&active==='shop'){resume();return}
+ if(bound('shop',k)&&active==='shop'||bound('mouse',k)&&(active==='shop'||active==='pause')){resume();return}
  if(active==='shop'&&shopping==='buy'&&/^Digit[1-9]$/.test(k)){loadout.key(+k[5]);shopState();return}
  if(active)return
  // Keys the game uses shouldn't also scroll, search or open a browser menu.
  if(Object.values(prefs.binds).some(b=>b.includes(k)))e.preventDefault()
- if(bound('mouse',k)){if(loose)relock();else if(locked||drag)release();return}
+ if(bound('mouse',k)){mouse.toggle();return}
  keys.add(k);pressed(k)
 })
 addEventListener('keyup',e=>{if(/^Alt/.test(e.code)&&myId!=null&&!active)e.preventDefault();released(e.code)})
@@ -618,7 +619,7 @@ function frame(now){
  }
  if(frames.length){send({type:'input',frames});keys.delete('WheelUp');keys.delete('WheelDown')}
  mixer.hear(me,yaw);charge(now)
- me.yaw=yaw;me.pitch=pitch;me.zoom=zoom&&isLive()&&!me.reload;me.close=level===2
+ me.yaw=yaw;me.pitch=pitch;me.zoom=zoom&&isLive()&&!me.reload&&canZoom(me.gun);me.close=level===2
  // Your own recoil is worked out here, so it shows with the shot and not a round trip later.
  me.rx=trigger.aim.rx;me.ry=trigger.aim.ry
  const people=playback.show(players,myId)
