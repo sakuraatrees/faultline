@@ -433,10 +433,29 @@ test('Player models are clean, light at a distance and follow their skeleton',as
    assert.ok(Math.max(...g.index.array.slice(0,60000))<p.count)
    for(let i=0;i<p.count;i++){
     assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<.001,'weights at '+i)
-    assert.ok(b.getX(i)<13&&p.getY(i)>-.02&&p.getY(i)<1.86)
+    assert.ok(b.getX(i)<15&&p.getY(i)>-.02&&p.getY(i)<1.86)
    }
   }
  }
+})
+test('Hands stay on the arms and wrists never fold, with every weapon and menu idle',async()=>{
+ const pixels=new Uint8ClampedArray(1<<22),one=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:k==='data'?pixels:one,apply:()=>one,set:()=>true}),blank=()=>one,kept=[globalThis.document,globalThis.matchMedia]
+ globalThis.document={createElement:()=>({getContext:()=>blank()}),createElementNS:()=>({getContext:()=>blank()})};globalThis.matchMedia=()=>({matches:false})
+ try{
+  const {Body}=await import('./public/body.mjs'),{Hall,IDLES}=await import('./public/hall.mjs'),T=await import('./public/three.module.min.js'),scene=new T.Scene(),body=new Body(scene,0)
+  const base={id:0,team:0,skin:'',gloves:'',x:0,y:0,z:0,yaw:0,pitch:0,hp:100,ground:true,sit:0,bag:{}},check=(b,q,name,most)=>{
+   for(let i=0;i<12;i++)b.pose({...base,...q},.05,i*.05,!i,1)
+   const {info,hand}=b.gun,w=b.weapon,at=p=>p.applyQuaternion(w.quaternion).add(w.position)
+   for(const [s,fore,palm,wrist] of [['left',4,13,at(info.leftWrist.clone().applyQuaternion(hand.quaternion).add(hand.position))],['right',6,14,at(info.rightWrist.clone())]]){
+    const F=b.bones[fore].quaternion,P=b.bones[palm],angle=F.angleTo(P.quaternion)*180/Math.PI
+    assert.ok(angle<most,name+' bends the '+s+' wrist '+angle.toFixed());assert.ok(P.position.distanceTo(wrist)<.02,name+' '+s+' hand is '+(P.position.distanceTo(wrist)*100).toFixed(1)+' cm off the arm')
+   }
+  }
+  for(const gun of Object.keys(GUNS)){check(body,{gun},gun,56);check(body,{gun,sit:1},gun+' crouched',56);check(body,{gun,pitch:.8},gun+' up',56);check(body,{gun,pitch:-.9},gun+' down',75)}
+  for(const [kind,gun] of [['long','ak47'],['long','awp'],['pistol','deagle'],['knife','knife']])for(const [name,[long,can]] of Object.entries(IDLES))if(can(kind))for(let t=0;t<long;t+=.2){
+   const h={act:name,since:t,rest:9,done:'',who:{team:0}},idle=Hall.prototype.stance.call(h,kind,0,t);check(body,{gun,idle,pitch:(kind==='knife'?0:-.42)+idle.raise},name+' with '+gun+' at '+t.toFixed(1),75)
+  }
+ }finally{[globalThis.document,globalThis.matchMedia]=kept}
 })
 test('Gloves drop from cases, everyone starts with one legendary pair, and hands can be empty',()=>{
  const gloves=Object.values(SKINS).filter(s=>s.gun==='hands'),gift=gloves.filter(s=>s.gift),p=new Lockers().get('c'.repeat(32))

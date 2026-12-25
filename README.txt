@@ -279,6 +279,8 @@ The button at the bottom left of the main menu changes how the menu looks:
 Raider or Warden, what they hold, the map behind them, how blurred it is,
 and the Christmas decorations while they are up. Auto picks for you. Your
 choices are saved in your browser and change nothing in a match.
+The player there looks around, checks the weapon and fidgets while you wait,
+unless your system is set to reduce motion.
 
 SETTINGS
 Open them with the gear on the menu, or from the match menu (Esc).

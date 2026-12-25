@@ -141,10 +141,11 @@ export function dress(hand,id=''){
 }
 // The light version of a weapon for other players, with the right hand already on it.
 // The left hand is a mesh of its own, so it can leave to reload. Wrists tell the arms where to end.
-const far=new Map()
+const far=new Map(),ends=(r,l)=>({rightWrist:r.wrist,leftWrist:l.wrist,rightAxis:r.axis,leftAxis:l.axis,rightBack:r.back,leftBack:l.back,ends:[r,l]})
 function lightHand(make,at,tilt=0){
  const {o,side}=make,m=new T.Matrix4().makeRotationX(tilt).setPosition(0,at[1]/100,-at[0]/100)
- return {geos:hand(o,side,'low').map(e=>(e.geo.setAttribute('uv',e.paint.attributes.uv),e.geo.applyMatrix4(m))),wrist:wrist(o,side).applyMatrix4(m)}
+ const way=v=>new T.Vector3(v[2]*side,v[1],-v[0]).transformDirection(m)
+ return {make,m,geos:hand(o,side,'low').map(e=>(e.geo.setAttribute('uv',e.paint.attributes.uv),e.geo.applyMatrix4(m))),wrist:wrist(o,side).applyMatrix4(m),axis:way(o.f),back:way(o.b)}
 }
 export function distant(id,model=''){
  const key=id+model
@@ -159,14 +160,14 @@ export function distant(id,model=''){
    }
    g.setIndex(idx);return g
   }
-  if(id==='hands'){const [right,left]=[1,-1].map(s=>lightHand(shapes.rest(s),[0,0]));far.set(key,{meta:weapon(id).meta,back:0,rightWrist:right.wrist,leftWrist:left.wrist,right:join(right.geos),left:join(left.geos)})}
+  if(id==='hands'){const [right,left]=[1,-1].map(s=>lightHand(shapes.rest(s),[0,0]));far.set(key,{meta:weapon(id).meta,back:0,...ends(right,left),right:join(right.geos),left:join(left.geos)})}
   else{
   const parts=weapon(id,model,true).parts,{meta}=weapon(id,model),size=fit(id,model),grip=meta.grip,h=meta.hold,tilt=meta.kind==='knife'?0:grip[2]||0,box=new T.Box3()
   const all=Object.entries(parts).filter(([k])=>k!=='shell').flatMap(([,l])=>l)
   const feed=size.feed,clips=new Set(feed?parts.mag:[])
   for(const e of all){e.geo.computeBoundingBox();box.union(e.geo.boundingBox)}
   const right=lightHand(shapes.grasp(1,size.right),grip,tilt),cup=h?.[2]==='cup'
-  const left=meta.twin?lightHand(shapes.grasp(-1,size.right),grip,tilt):h?lightHand(cup?shapes.support(-1,size.left):shapes.grasp(-1,size.left),[h[0],cup?size.left.bottom:h[1]],h[2]==='wrap'?tilt:0):lightHand(shapes.grasp(-1,{F:1,B:1,W:.7}),[0,0])
+  const left=meta.twin?lightHand(shapes.grasp(-1,size.right),grip,tilt):h?lightHand(cup?shapes.support(-1,size.left):shapes.grasp(-1,size.left),[h[0],cup?size.left.bottom:h[1]],h[2]==='wrap'?tilt:0):lightHand(shapes.rest(-1,1.25),[0,0])
   if(meta.twin)for(const e of [...all]){const b={...e,geo:e.geo.clone().translate(-.2,0,0)};if(e.paint)b.paint=e.paint.clone().translate(-.2,0,0);if(clips.has(e))clips.add(b);all.push(b)}
   // Keep a single draw at rest. During the reload only, split the index
   // range for the magazine. All three ranges share the same GPU buffers.
@@ -187,7 +188,7 @@ export function distant(id,model=''){
    return geo
   }
   const carry=feed&&!meta.twin&&lightHand(shapes[feed.palm?'support':'grasp'](-1,feed.size),[0,0])
-  far.set(key,{meta,ranges,feed,carry:carry&&join(carry.geos),gripWrist:carry?.wrist,bare:meta.kind==='nade'&&join(all.map(e=>e.geo)),back:box.max.z,rightWrist:right.wrist,leftWrist:left.wrist,left:join(left.geos),mag:meta.mag?.at,right:join(right.geos),plain:part(false),stock:part(true),paint:part(true,true)})
+  far.set(key,{meta,ranges,feed,carry:carry&&join(carry.geos),gripWrist:carry?.wrist,bare:meta.kind==='nade'&&join(all.map(e=>e.geo)),back:box.max.z,...ends(right,left),left:join(left.geos),mag:meta.mag?.at,right:join(right.geos),plain:part(false),stock:part(true),paint:part(true,true)})
   }
  }
  const f=far.get(key),m=materials().far,root=new T.Group(),mesh=g=>{const o=new T.Mesh(g,m);o.castShadow=true;root.add(o);return o}
@@ -214,6 +215,13 @@ export function distant(id,model=''){
   }
  }
  return gun
+}
+// The same weapon and hands in full detail, for the player on the main menu. relax(k) opens the left hand's fingers.
+export function display(id,model=''){
+ const {info}=distant(id,model),root=new T.Group(),pairs=[],[right,left]=info.ends.map(({make:{o,side},m})=>{const pieces=hand(o,side),g=group(pieces);g.matrixAutoUpdate=false;g.matrix.copy(m);return {g,pieces,o,side}})
+ if(id!=='hands')for(const x of info.meta.twin?[0,-.2]:[0]){const a=assemble(id,model);a.root.position.x=x;root.add(a.root);pairs.push(...a.pairs)}
+ root.add(right.g);const hold=new T.Group();hold.add(left.g);let at=0,sway
+ return {id,root,hand:hold,right:right.g,info,pairs,skin:'',palm:left.g,relax(k){if(Math.abs(k-at)<.004)return;at=k;sway??=swayer(left.pieces,[left.o,{...left.o,q:relaxed(1.2)},left.o],left.side);sway([k,0])}}
 }
 function group(pieces){const g=new T.Group(),m=materials();for(const e of pieces){if(e.paint){e.geo.worn=e.paint;e.paint.plain=e.geo}g.add(new T.Mesh(e.geo,m[e.cls]))}return g}
 // One empty glove. Mirror it with scale.x for the left hand.
@@ -392,7 +400,7 @@ const shapes={
   return {o,side}
  },
  // Hanging loose, with nothing in it.
- rest:side=>({o:{...frame([1,0,0],[0,1,0]),at:[-6.1,0,0],q:relaxed()},side}),
+ rest:(side,k=1)=>({o:{...frame([1,0,0],[0,1,0]),at:[-6.1,0,0],q:relaxed(k)},side}),
  // An open palm facing up, for a weapon that is in the air above it.
  open:side=>({o:{...frame([1,.08,0],[0,0,1]),at:[-7,-2.6,0],q:[[.03,.16,.3,.16],[0,.2,.34,.18],[-.02,.26,.4,.2],[-.05,.34,.46,.24],[.1,.1,.1,.15]]},side}),
  // First finger out sideways, for spinning a ring on it. The origin is on the finger.

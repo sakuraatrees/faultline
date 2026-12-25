@@ -5,16 +5,16 @@
 import {T,V,as,shape,batch,rand,clamp,texture} from './kit.mjs'
 import {Rig} from './rig.mjs'
 import {GUNS} from './weapons.mjs'
-import {distant,modelOf,wear,dress,transfer} from './guns.mjs'
-import {cap,ell,block,blend,carve,both,surface} from './volume.mjs'
+import {distant,display,modelOf,wear,dress,transfer} from './guns.mjs'
+import {GLOVE} from './gloves.mjs'
+import {cap,ell,block,blend,carve,both,join,surface} from './volume.mjs'
 const smooth=k=>{k=clamp(k,0,1);return k*k*(3-2*k)},mix=(a,b,k)=>a+(b-a)*k,len=(a,b,c)=>Math.sqrt(a*a+b*b+c*c)
-const HIPS=0,CHEST=1,HEAD=2,ARM=s=>s<0?3:5,FORE=s=>s<0?4:6,THIGH=s=>s<0?7:10,SHIN=s=>s<0?8:11,FOOT=s=>s<0?9:12
+const HIPS=0,CHEST=1,HEAD=2,ARM=s=>s<0?3:5,FORE=s=>s<0?4:6,THIGH=s=>s<0?7:10,SHIN=s=>s<0?8:11,FOOT=s=>s<0?9:12,PALM=s=>s<0?13:14
 // Joints of the resting pose the clothes are modelled in.
-const J={hips:[0,.96,0],chest:[0,1.06,0],head:[0,1.5,.012],shoulder:[.202,1.418,.012],elbow:[.349,1.208,-.06],wrist:[.292,1.163,-.312],hip:[.101,.92,0],knee:[.119,.505,-.02],ankle:[.124,.095,.012]}
+const J={hips:[0,.96,0],chest:[0,1.06,0],head:[0,1.5,.012],shoulder:[.212,1.415,.012],elbow:[.342,1.172,-.046],wrist:[.276,1.208,-.306],hip:[.101,.92,0],knee:[.119,.505,-.02],ankle:[.124,.095,.012]}
 const at=(k,s=1)=>V(J[k][0]*s,J[k][1],J[k][2])
-// Cloth folds. Loose cloth bulges between sharp creases, and the creases wander and fork.
-const crease=(x,y,z,k)=>Math.sin(y*k+Math.sin(x*k*.6+z*k*.5)*1.6)*.5+Math.sin(y*k*1.9+x*k*1.2-z*k)*.3
-const rumple=(u,x,y,z,k)=>{const w=Math.sin(x*13+y*7)*.9+Math.sin(z*17-y*9+1.3)*.8,a=Math.abs(Math.sin(u*k+w+Math.sin((x-z)*21)*.55)),b=Math.abs(Math.sin(u*k*1.73-w*1.4+(x+z)*11+.7));return a*.68+b*.42-.66}
+// Cloth folds: narrow ridges with wide valleys between them. The ridges wander and fork.
+const ridge=a=>{const q=1-Math.sqrt(a*a+.02);return q*q},drape=(u,x,y,z,k)=>{const w=Math.sin(x*13+y*7)*.9+Math.sin(z*17-y*9+1.3)*.8;return ridge(Math.sin(u*k+w+Math.sin((x-z)*21)*.55))+ridge(Math.sin(u*k*1.73-w*1.4+(x+z)*11+.7))*.6-.35}
 const near=(y,at,w)=>Math.exp(-(((y-at)/w)**2))
 // The larger of two distances with the edge between them rounded off.
 const trim=(k,a,b)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.max(a,b)+h*h*k/4}
@@ -23,39 +23,41 @@ const LOOK=[
  {coat:0x1f2430,pants:0x1b1e26,boot:0x17181a,gear:0x413f36,strap:0x1b1c1b,mask:0x1d2026,skin:0xcf9d7b,pouch:0x4b483c,camo:[.5,.5]}
 ]
 export function volumes(team){
- const S=J.shoulder,E=J.elbow,W=J.wrist,torso=blend(.075,ell(0,.985,.01,.2,.118,.15),ell(0,1.11,.0,.196,.17,.149),ell(0,1.275,.004,.214,.185,.15),cap([-.156,1.408,.014],[.156,1.408,.014],.073),cap([0,1.42,.016],[0,1.5,.008],.083,.075),
-  // Chest, shoulder blades, the broad back muscles and the slope from neck to shoulder.
-  both(ell(.084,1.322,-.068,.1,.082,.072)),both(ell(.098,1.33,.07,.105,.12,.067)),both(ell(.142,1.24,.034,.08,.135,.088)),both(cap([.045,1.486,.02],[.176,1.43,.014],.054,.052)))
- const mid=[S[0]+(E[0]-S[0])*.45+.004,S[1]+(E[1]-S[1])*.45,S[2]+(E[2]-S[2])*.45-.013],belly=[E[0]+(W[0]-E[0])*.26,E[1]+(W[1]-E[1])*.26,E[2]+(W[2]-E[2])*.26]
- const arm=both(blend(.045,ell(.217,1.402,.012,.084,.092,.09),cap(S,E,.075,.061),ell(...mid,.073,.09,.077),ell(mid[0]+.004,mid[1]-.004,mid[2]+.03,.064,.085,.062),cap(E,W,.063,.043),ell(...belly,.067,.065,.086)))
+ const S=J.shoulder,E=J.elbow,W=J.wrist,on=(a,b,k,x=0,y=0,z=0)=>[a[0]+(b[0]-a[0])*k+x,a[1]+(b[1]-a[1])*k+y,a[2]+(b[2]-a[2])*k+z]
+ // The body under the clothes: a deep ribcage on a narrow waist, with the muscles that show through cloth.
+ const torso=blend(.06,ell(0,.972,.008,.17,.1,.122),ell(0,1.1,.004,.155,.15,.114),ell(0,1.275,.006,.188,.19,.13),cap([-.16,1.412,.014],[.16,1.412,.014],.062),cap([0,1.42,.02],[0,1.52,.01],.076,.068),
+  both(ell(.083,1.33,-.062,.097,.075,.058)),both(ell(.094,1.345,.072,.1,.11,.052)),both(ell(.136,1.25,.034,.068,.145,.076)),both(cap([.03,1.51,.022],[.178,1.436,.014],.05,.047)))
+ const limb=blend(.032,ell(.224,1.396,.012,.08,.094,.086),cap(on(S,E,.1),E,.061,.05),ell(...on(S,E,.52,-.004,.004,-.026),.058,.088,.052),ell(...on(S,E,.5,.012,0,.03),.056,.1,.054),cap(E,W,.051,.0315),ell(...on(E,W,.24,.012,.004),.05,.05,.084),ell(...on(E,W,.3,-.014,-.008),.045,.047,.09)),arm=both(limb)
  // How far along the forearm a point is. A Raider's sleeves stop just below the elbow.
- const F=[W[0]-E[0],W[1]-E[1],W[2]-E[2]],n=len(...F),past=(x,y,z)=>Math.min(((x-E[0])*F[0]+(y-E[1])*F[1]+(z-E[2])*F[2])/n,(len(x-E[0],y-E[1],z-E[2])<.3?1:-1)),U=[E[0]-S[0],E[1]-S[1],E[2]-S[2]],m=len(...U),along=(x,y,z)=>((x-E[0])*U[0]+(y-E[1])*U[1]+(z-E[2])*U[2])/m
+ const F=[W[0]-E[0],W[1]-E[1],W[2]-E[2]],n=len(...F),U=[E[0]-S[0],E[1]-S[1],E[2]-S[2]],m=len(...U),along=(x,y,z)=>((x-E[0])*U[0]+(y-E[1])*U[1]+(z-E[2])*U[2])/m,past=(x,y,z)=>((x-E[0])*F[0]+(y-E[1])*F[1]+(z-E[2])*F[2])/n-3*Math.max(0,-along(x,y,z)-.06)
  const coat=(x,y,z)=>{
   const a=arm(x,y,z),b=torso(x,y,z);if(Math.min(a,b)>.06)return Math.min(a,b)-.02
-  const h=Math.max(.05-Math.abs(a-b),0)/.05,ax=Math.abs(x),bend=Math.exp(-((len(ax-E[0],y-E[1],z-E[2])/.095)**2)),top=Math.exp(-((len(ax-S[0]-.01,y-S[1]+.075,z-S[2])/.075)**2))
-  const roll=team?-1:past(ax,y,z)-.072,q=past(ax,y,z),u=q>0?q:along(ax,y,z),hem=smooth((1.09-y)/.1)
-  // Sleeves stack up round the elbow and pull into the armpit. The hem blouses over the belt.
-  const folds=a<b?(.0042+.0078*bend+.0045*top)*rumple(u,ax,y,z,46):(.0022+.0062*hem)*rumple(hem>.2?Math.atan2(x,-z)*.17:y,x,y*.6,z,38)
-  return Math.max(roll,Math.min(a,b)-h*h*.0125-folds-(b<a?.015*hem:0)-.003+.04*smooth((1.018-y)/.034),.922+.006*Math.sin(x*21+z*9)-y)
+  const h=Math.max(.045-Math.abs(a-b),0)/.045,ax=Math.abs(x),q=past(ax,y,z),bend=Math.exp(-((len(ax-E[0],y-E[1],z-E[2])/.085)**2)),pit=Math.exp(-((len(ax-S[0]+.02,y-S[1]+.09,z-S[2])/.07)**2)),cuff=Math.exp(-(((q-.2)/.045)**2))
+  // Folds pull across the upper arm, stack inside the elbow and gather above the glove.
+  const u=q>0?q+.35*(y-E[1]):along(ax,y,z)+.45*(z-E[2]),hem=smooth((1.07-y)/.09)
+  const folds=a<b?(.0045+.0085*bend+.005*pit+.005*cuff*team)*drape(u,ax,y,z,40):(.003+.0065*hem)*drape(hem>.2?Math.atan2(x,-z)*.17:y+.3*ax,x,y*.6,z,34)
+  return Math.max(team?-1:q-.07,q-.222,Math.min(a,b)-h*h*.0112-folds-(a<b?.0055:.004+.01*hem)+.04*smooth((1.018-y)/.034),.93+.006*Math.sin(x*21+z*9)-y)
  }
- // Thigh, kneecap and calf, with cargo pockets and the hems gathered over the boots.
- const leg=both(blend(.05,cap([.113,.92,.002],[.127,.505,-.018],.118,.093),cap([.122,.84,-.03],[.127,.6,-.036],.097,.077),ell(.137,.73,.03,.092,.17,.09),cap([.127,.505,-.018],[.13,.095,.012],.088,.07),ell(.132,.375,.034,.083,.13,.088),ell(.133,.225,.012,.083,.052,.088)))
- const seat=blend(.05,ell(0,.95,.008,.196,.11,.148),both(ell(.09,.9,.05,.106,.12,.102))),pocket=both(blend(.01,block(.217,.632,.004,.026,.07,.064,.018),block(.223,.686,.004,.026,.022,.068,.01)))
- const trousers=blend(.05,leg,seat),cargo=blend(.012,trousers,pocket),pants=(x,y,z)=>{const d=cargo(x,y,z);if(d>.05)return d-.015
-  // Heavy cloth: it stacks above the boots, bunches behind the knees and pulls from the crotch.
-  const ax=Math.abs(x),knee=near(y,.5,.085)*(.45+.75*smooth((z+.05)/.09)),stack=near(y,.215,.075),pull=near(y,.85,.07)*smooth((.17-ax)/.1+.2),fold=(.0026+.0082*knee+.0105*stack+.0055*pull)*rumple(y+(.35*ax-.12*z)*(pull+.3),x,y,z,36+14*stack)
-  // The waist ends under the belt, so it never shows over the coat.
-  return Math.max(y-.992,d-(team?.002:.007+.006*near(y,.33,.13)+.003*near(y,.66,.1))-fold-.012*near(y,.2,.035)+.0025*near(z,.004,.004)*smooth((ax-.12)/.05))}
- const foot=blend(.028,cap([.127,.27,.02],[.125,.1,.014],.066,.06),ell(.125,.06,.03,.054,.064,.06),cap([.126,.094,-.014],[.13,.06,-.112],.054,.045),ell(.132,.052,-.142,.057,.047,.068))
- const boots=both((x,y,z)=>{
-  const d=foot(x,y,z)
-  return Math.max(d+.0022*Math.sin(y*150+Math.sin(x*60)*.6)*near(y,.15,.05)-.0025*near(z,-.118,.006)*smooth((.1-y)/.03),.02-y)
- })
+ // Quads, hamstrings and calves under loose cloth that is tucked into the boots.
+ const leg=both(blend(.04,cap([.104,.92,.004],[.122,.505,-.016],.1,.07),ell(.118,.735,-.03,.086,.17,.07),ell(.112,.72,.042,.08,.17,.062),ell(.122,.515,-.03,.066,.06,.06),cap([.122,.505,-.012],[.127,.13,.014],.068,.054),ell(.128,.36,.036,.065,.12,.062)))
+ const seat=blend(.05,ell(0,.95,.008,.172,.1,.125),both(ell(.082,.9,.05,.094,.108,.088))),bag=both(blend(.01,block(.203,.632,.006,.024,.078,.066,.016),block(.21,.692,.006,.022,.02,.07,.01)))
+ const trousers=blend(.045,leg,seat),cargo=blend(.01,trousers,bag),pants=(x,y,z)=>{const d=cargo(x,y,z);if(d>.05)return d-.018
+  const ax=Math.abs(x),knee=near(y,.5,.075)*(.35+.8*smooth((z+.04)/.08)),stack=near(y,.275,.07),pull=near(y,.84,.08)*smooth((.17-ax)/.1+.25),fold=(.004+.009*knee+.0095*stack+.007*pull)*drape(y+(.5*ax-.25*z)*(pull+.4),x,y,z,30+12*stack)
+  return Math.max(y-.992,.2+.004*Math.sin(x*70+z*50)-y,d-.0075-fold-.0125*near(y,.245,.034)+.0022*near(z,.004,.004)*smooth((ax-.12)/.05))}
+ const foot=blend(.024,cap([.127,.275,.02],[.126,.12,.016],.057,.053),ell(.126,.062,.036,.046,.062,.052),cap([.127,.115,-.012],[.131,.062,-.115],.05,.041),ell(.133,.05,-.142,.052,.044,.066))
+ const boots=both((x,y,z)=>Math.max(foot(x,y,z)+.002*Math.sin(y*150+Math.sin(x*60)*.6)*near(y,.15,.05)-.0025*near(z,-.118,.006)*smooth((.1-y)/.03)-.003*near(y,.262,.008),.02-y,y-.278))
  // The rubber sole follows the boot's outline, a little wider, with a raised heel.
  const sole=both((x,y,z)=>trim(.007,Math.min(foot(x,.05,z),foot(x,.036,z))-.0075,Math.max(y-.034,.011*near(z,-.018,.022)-y)))
- const skull=blend(.026,ell(0,1.662,.014,.076,.093,.096),ell(0,1.618,-.03,.057,.07,.06),both(cap([.046,1.592,-.012],[.017,1.56,-.066],.021,.019)),both(ell(.077,1.628,.014,.01,.028,.019)),cap([0,1.46,.018],[0,1.57,.018],.076,.068),both(cap([.03,1.47,-.02],[.058,1.59,.03],.03,.024)))
- const face=both(carve(.02,blend(.014,skull,cap([0,1.645,-.088],[0,1.606,-.104],.0085,.0135),cap([.012,1.664,-.084],[.045,1.66,-.074],.0095,.007),ell(.045,1.608,-.058,.022,.018,.02)),ell(.0315,1.6425,-.095,.0165,.011,.013)))
- return {seat,past,along,torso,arm,coat,pants,boots,sole,trousers,skull,face}
+ // Brow, cheekbones, jaw and a thick neck.
+ const skull=blend(.022,ell(0,1.665,.012,.077,.092,.097),ell(0,1.622,-.026,.061,.07,.063),both(cap([.055,1.598,-.004],[.016,1.556,-.068],.02,.02)),both(ell(.047,1.625,-.06,.02,.016,.019)),both(cap([.012,1.665,-.079],[.05,1.664,-.062],.0135,.011)),both(ell(.077,1.63,.014,.01,.028,.019)),cap([0,1.46,.02],[0,1.57,.02],.074,.066),both(cap([.03,1.47,-.02],[.058,1.59,.03],.03,.024)))
+ const face=both(carve(.016,blend(.012,skull,cap([0,1.65,-.09],[0,1.607,-.107],.0085,.013),cap([.012,1.663,-.087],[.045,1.66,-.074],.0085,.007),cap([.008,1.585,-.094],[.02,1.584,-.086],.0075,.005)),ell(.0315,1.6425,-.096,.0165,.0105,.0125)))
+ // Plate carriers: flat curved plates front and back, a waistband and shoulder straps, all laid over the chest.
+ const slab=(z0,k,thick,wide)=>(x,y,z)=>{const ax=Math.abs(x);return trim(.012,Math.abs(z-z0-k*x*x)-thick,Math.max(ax-wide+.75*Math.max(0,y-1.365),y-1.425,(team?1.085:1.1)-y))}
+ const front=slab(-.146,1.35,.021,.148),back=slab(.15,-1.25,.02,.15),lay=team?.024:.02
+ const carrier=(x,y,z)=>{const ax=Math.abs(x),t=torso(x,y,z);if(t>.09)return t-.05
+  const vest=trim(.012,t-lay,Math.max(ax-.178+.62*Math.max(0,y-1.33),1.09-y,y-1.425)),band=trim(.01,t-lay-.007,Math.abs(y-1.15)-.066),strap=trim(.012,t-lay+.003,Math.max(Math.abs(ax-.116)-.031,1.36-y))
+  return Math.min(join(join(vest,front(x,y,z),.014),back(x,y,z),.014),band,strap)-.0008*drape(y,x,y,z,44)}
+ return {seat,past,along,torso,limb,arm,coat,pants,boots,sole,trousers,skull,face,carrier}
 }
 let cloth
 function fabric(){
@@ -96,8 +98,8 @@ function material(){
    float woven=smoothstep(.2,.4,vSurf.z);
    diffuseColor.rgb*=mix(1.,mix(.82,1.16,wide.r)*mix(.88,1.07,thread),woven);
    // A woven check for shirts, and ribbed knitting for the balaclava.
-   if(abs(vSurf.z-.45)<.02){vec3 P=vec3(abs(vAt.x)-.202,vAt.y-1.418,vAt.z-.012);float sleeve=step(.45,vSurf.z),turn=atan(dot(P,vec3(.806,.563,-.186)),dot(P,vec3(-.119,.462,.879)));
-    vec2 q=mix(vec2(atan(vAt.x,-vAt.z)*.1738,vAt.y),vec2(turn*.0735,dot(P,vec3(.560,-.800,-.274))),sleeve)/.042;diffuseColor.rgb*=1.-.4*smoothstep(.003,.0,abs(vSurf.z-.45));vec2 a=smoothstep(.3,.36,abs(fract(q)-.5)),b=smoothstep(.42,.46,abs(fract(q*2.+.25)-.5));diffuseColor.rgb*=mix(vec3(1.12,1.08,1.06),vec3(.62,.5,.5),.5*(a.x+a.y))*(1.-.18*(b.x+b.y));}
+   if(abs(vSurf.z-.45)<.02){vec3 P=vec3(abs(vAt.x)-${J.shoulder[0]},vAt.y-${J.shoulder[1]},vAt.z-${J.shoulder[2]});float sleeve=step(.45,vSurf.z),turn=atan(dot(P,vec3(.882,.471,0.)),dot(P,vec3(.093,-.174,.980)));
+    vec2 q=mix(vec2(atan(vAt.x,-vAt.z)*mix(.1738,.09,smoothstep(1.4,1.47,vAt.y)),vAt.y),vec2(turn*.0735,dot(P,vec3(.462,-.864,-.206))),sleeve)/.042;diffuseColor.rgb*=1.-.4*smoothstep(.003,.0,abs(vSurf.z-.45));vec2 a=smoothstep(.3,.36,abs(fract(q)-.5)),b=smoothstep(.42,.46,abs(fract(q*2.+.25)-.5));diffuseColor.rgb*=mix(vec3(1.12,1.08,1.06),vec3(.62,.5,.5),.5*(a.x+a.y))*(1.-.18*(b.x+b.y));}
    float knit=step(abs(vSurf.z-.52),.01),wale=atan(vAt.x,-vAt.z+.02)*40.,soft=knit*(1.-smoothstep(.5,1.5,fwidth(wale)))*smoothstep(1.77,1.72,vAt.y);
    if(knit>.5)diffuseColor.rgb*=mix(.98,(.72+.42*abs(sin(wale)))*(.86+.18*abs(sin(vAt.y*560.+abs(sin(wale))*1.5))),soft);
    if(vSurf.z>.03&&vSurf.z<.1){diffuseColor.rgb*=mix(vec3(1.06,.94,.9),vec3(.94,1.,1.),wide.r)*mix(.9,1.06,thread);}
@@ -105,7 +107,7 @@ function material(){
    float low=smoothstep(.62,.02,vAt.y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.165,.12),low*low*smoothstep(.35,.8,wide.r)*.42*step(vSurf.x,.1));
    vec3 fz=texture2D(folds,vAt.zy*2.6).rgb,fy=texture2D(folds,vAt.xz*2.6).rgb,fx=texture2D(folds,vAt.xy*2.6).rgb;
    // Cloth gathers at the joints and lies flatter between them.
-   vec4 joint=vec4(vAt.y-.49,vAt.y-.22,vAt.y-.86,length(vec3(abs(vAt.x)-.335,vAt.y-1.21,vAt.z+.07)))/vec4(.11,.07,.08,.12);joint=exp(-joint*joint);vec3 cz=texture2D(folds,vAt.zy*8.3+.37).rgb,cy=texture2D(folds,vAt.xz*8.3+.37).rgb,cx=texture2D(folds,vAt.xy*8.3+.37).rgb;float bunch=.55+.6*max(max(joint.x,joint.y),max(joint.z,joint.w));
+   vec4 joint=vec4(vAt.y-.49,vAt.y-.22,vAt.y-.86,length(vec3(abs(vAt.x)-.342,vAt.y-1.172,vAt.z+.046)))/vec4(.11,.07,.08,.12);joint=exp(-joint*joint);vec3 cz=texture2D(folds,vAt.zy*8.3+.37).rgb,cy=texture2D(folds,vAt.xz*8.3+.37).rgb,cx=texture2D(folds,vAt.xy*8.3+.37).rgb;float bunch=.55+.6*max(max(joint.x,joint.y),max(joint.z,joint.w));
    float deep=fz.b*side.x+fy.b*side.y+fx.b*side.z;
    diffuseColor.rgb*=mix(1.,mix(1.-.16*bunch,1.07,deep),woven);
    // Rows of webbing sewn onto vests and rigs.
@@ -129,134 +131,130 @@ function material(){
 }
 // Builds one team's geometry. coarse makes the light version used at a distance.
 function build(team,coarse){
- const c=LOOK[team],{seat,past,torso,arm,coat,pants,boots,sole,trousers,skull,face}=volumes(team),k=coarse?1.62:.84,out={p:[],n:[],c:[],s:[],b:[],w:[],i:[]},C=new T.Color()
+ const c=LOOK[team],{seat,past,torso,limb,arm,coat,pants,boots,sole,trousers,skull,face,carrier}=volumes(team),k=coarse?1.75:.8,fine=(a,b)=>coarse?b:a,out={p:[],n:[],c:[],s:[],b:[],w:[],i:[]},C=new T.Color()
  const all=(x,y,z)=>Math.min(coat(x,y,z),pants(x,y,z),boots(x,y,z),skull(x,y,z)-.01)
  // Creases and undersides darken by how close other surfaces are.
  const add=(m,color,surf,bones,ao=true)=>{
   const base=out.p.length/3
   for(let i=0;i<m.p.length;i+=3){
    const [x,y,z]=[m.p[i],m.p[i+1],m.p[i+2]],[a,b,d]=[m.n[i],m.n[i+1],m.n[i+2]],list=typeof bones==='function'?bones(x,y,z):[[bones,1]]
-   C.set(typeof color==='function'?color(x,y,z):color);let q=1;if(ao)q=.45+.55*clamp((all(x+a*.055,y+b*.055,z+d*.055)+.012)/.055,0,1)
+   C.set(typeof color==='function'?color(x,y,z):color);let q=1;if(ao)q=.4+.6*clamp((all(x+a*.055,y+b*.055,z+d*.055)+.012)/.055,0,1)
    out.p.push(x,y,z);out.n.push(a,b,d);out.c.push(C.r*q,C.g*q,C.b*q);out.s.push(...typeof surf==='function'?surf(x,y,z):surf)
    for(let j=0;j<4;j++){out.b.push(list[j]?.[0]||0);out.w.push(list[j]?.[1]||0)}
   }
   for(const i of m.idx)out.i.push(base+i)
  }
  // Drops the part of the shirt nobody can see under a vest.
- const under=(end,f)=>{const seen=[],P=out.p,far=i=>f(P[i*3],P[i*3+1],P[i*3+2])<-.014;for(let i=0;i<end;i+=3)if(!far(out.i[i])||!far(out.i[i+1])||!far(out.i[i+2]))seen.push(out.i[i],out.i[i+1],out.i[i+2]);out.i=seen.concat(out.i.slice(end))}
+ const under=(end,f)=>{const seen=[],P=out.p,far=i=>Math.abs(P[i*3])<.15&&f(P[i*3],P[i*3+1],P[i*3+2])<-.012;for(let i=0;i<end;i+=3)if(!far(out.i[i])||!far(out.i[i+1])||!far(out.i[i+2]))seen.push(out.i[i],out.i[i+1],out.i[i+2]);out.i=seen.concat(out.i.slice(end))}
  const upper=(x,y,z)=>{const h=smooth((y-.99)/.14);return [[HIPS,1-h],[CHEST,h]]}
  const lower=(x,y)=>{const s=smooth((x+.022)/.044),t=1-smooth((y-.83)/.13),f=1-smooth((y-.45)/.11);return [[HIPS,1-t],[THIGH(-1),t*(1-s)*(1-f)],[THIGH(1),t*s*(1-f)],...(f>.001?[[SHIN(x<0?-1:1),t*f]]:[])]}
- const S=J.shoulder,E=J.elbow,W=J.wrist,one=cap(S,E,.075,.058),two=cap(E,W,.06,.043)
- add(surface(coat,[-.46,.46,.9,1.54,-.38,.22],.0198*k),c.coat,team?[0,.95,c.camo[0]]:(x,y,z)=>[0,.95,arm(x,y,z)<torso(x,y,z)?.46:.44],(x,y,z)=>{
+ const S=J.shoulder,E=J.elbow,W=J.wrist,one=cap(S,E,.07,.052),two=cap(E,W,.054,.034),fore=x=>[[FORE(x<0?-1:1),1]]
+ add(surface(coat,[-.45,.45,.91,1.54,-.36,.22],.0198*k),c.coat,team?[0,.95,c.camo[0]]:(x,y,z)=>[0,.95,arm(x,y,z)<torso(x,y,z)?.46:.44],(x,y,z)=>{
   const s=x<0?-1:1,ax=Math.abs(x),w=smooth((torso(x,y,z)-arm(x,y,z))/.075+.42),f=smooth((one(ax,y,z)-two(ax,y,z))/.06+.5),[h,q]=upper(x,y,z)
   if(y<.965&&ax<.25){const k=.42*smooth((.965-y)/.045),t=smooth((x+.05)/.1);return [[HIPS,1-k],[THIGH(-1),k*(1-t)],[THIGH(1),k*t]]}
   return w<.01?[h,q]:[[CHEST,1-w],[ARM(s),w*(1-f)],[FORE(s),w*f]]
  })
  const shirt=out.i.length
- add(surface(pants,[-.3,.3,.13,1.05,-.22,.24],.0205*k),c.pants,[0,.95,c.camo[1]],lower)
+ add(surface(pants,[-.27,.27,.17,1.05,-.2,.21],.0198*k),c.pants,[0,.95,c.camo[1]],lower)
  const tread=(x,y)=>{const s=x<0?-1:1,f=1-smooth((y-.085)/.06);return [[SHIN(s),1-f],[FOOT(s),f]]}
  // Leather with a darker toe cap and ankle panel.
- add(surface(boots,[-.24,.24,-.01,.3,-.25,.14],coarse?.028:.0138),(x,y,z)=>new T.Color(c.boot).multiplyScalar(z<-.12||y<.05&&z>.02?.62:y>.1&&z>-.012?.82:1),[0,.58,.12],tread)
- add(surface(sole,[-.24,.24,-.012,.05,-.25,.14],coarse?.021:.0102),0x141516,[0,.92,0],tread)
+ add(surface(boots,[-.22,.22,-.01,.3,-.25,.13],fine(.0128,.028)),(x,y,z)=>C.set(c.boot).multiplyScalar(z<-.12||y<.05&&z>.02?.62:y>.1&&z>-.012?.82:1).getHex(),[0,.58,.12],tread)
+ add(surface(sole,[-.22,.22,-.012,.05,-.25,.13],fine(.0102,.021)),0x141516,[0,.92,0],tread)
  // Knee pads wrap the leg, with a hard cap and two straps.
- const cup=(a,b,d,grow)=>both((x,y,z)=>{const e=trousers(x,y,z)-grow,f=block(.127,.507,-.118,a,b,d,a*.55)(x,y,z)+.05*Math.max(0,Math.abs(x-.127)-a*.6),h=Math.max(.012-Math.abs(e-f),0)/.012;return Math.max(e,f)+h*h*.003}),band=both((x,y,z)=>trim(.008,Math.min(trousers(x,y,z)-.013,pants(x,y,z)-.004),Math.min(Math.abs(y-.555),Math.abs(y-.458))-.015))
- const knee=x=>SHIN(x<0?-1:1)
- if(team){add(surface(cup(.08,.098,.095,.027),[-.26,.26,.38,.63,-.26,.05],.0165*(coarse?k:1)),0x3a382e,[0,.86,.3],x=>[[knee(x),1]]);add(surface((x,y,z)=>cup(.058,.07,.088,.038)(x,y,z)+.004*near(Math.abs(y-.507),.024,.005),[-.23,.23,.42,.6,-.26,.0],.0135*(coarse?k:1)),0x5d594b,[0,.62,0],x=>[[knee(x),1]])}
- if(team&&!coarse)add(surface(band,[-.26,.26,.42,.6,-.17,.15],.0108),c.strap,[0,.85,.3],lower)
+ const knee=x=>[[SHIN(x<0?-1:1),1]],cup=(a,b,d,grow)=>both((x,y,z)=>trim(.012,trousers(x,y,z)-grow,block(.123,.51,-.1,a,b,d,a*.55)(x,y,z)+.12*Math.max(0,Math.abs(x-.123)-a*.55)))
+ if(team){
+  add(surface(cup(.066,.092,.085,.026),[-.22,.22,.39,.63,-.22,.02],fine(.0135,.027)),0x2f3032,[0,.86,.3],knee)
+  add(surface((x,y,z)=>cup(.047,.064,.08,.037)(x,y,z)+.0045*near(Math.abs(y-.51),.022,.005),[-.2,.2,.42,.6,-.23,-.02],fine(.0112,.023)),0x55544a,[0,.6,0],knee)
+  if(!coarse)add(surface(both((x,y,z)=>trim(.008,Math.min(trousers(x,y,z)-.015,pants(x,y,z)-.003),Math.min(Math.abs(y-.568),Math.abs(y-.452))-.0125)),[-.22,.22,.42,.6,-.14,.13],.0108),c.strap,[0,.85,.3],lower)
+ }
  // Head: skin shows only where the mask leaves the eyes free.
- const slot=team?()=>1:both(blend(.004,ell(.032,1.6435,-.09,.0225,.0135,.08),ell(.012,1.584,-.1,.02,.0085,.06))),mask=team
+ const slot=both(blend(.004,ell(.032,1.643,-.09,.023,.0122,.08),ell(.008,1.585,-.1,.019,.0068,.06))),mask=team
   // A Warden's cloth hood, open at the front for the gas mask and gathered at the neck.
-  ?carve(.012,(()=>{const d=blend(.04,ell(0,1.666,.02,.094,.107,.113),ell(0,1.6,.022,.086,.08,.096),cap([0,1.45,.016],[0,1.56,.02],.097,.086));return (x,y,z)=>d(x,y,z)-(.0022+.006*near(y,1.52,.05))*rumple(y+.25*z,x,y,z,52)+.0022*near(x,0,.0035)*smooth((y-1.6)/.05)})(),ell(0,1.622,-.09,.071,.086,.092))
-  :carve(.004,(x,y,z)=>Math.min(skull(x,y,z),face(x,y,z))-.0088-.0008*crease(x,y,z,60)-.0055*near(y,1.505,.045)*(.6+Math.abs(Math.sin(y*95+Math.sin(x*22+z*16)*.8))),slot)
+  ?carve(.012,(()=>{const d=blend(.04,ell(0,1.668,.02,.092,.106,.112),ell(0,1.6,.022,.084,.08,.094),cap([0,1.45,.02],[0,1.56,.022],.094,.083));return (x,y,z)=>d(x,y,z)-(.0024+.008*near(y,1.515,.05))*drape(y+.3*z,x,y,z,44)+.0022*near(x,0,.0035)*smooth((y-1.6)/.05)})(),ell(0,1.622,-.09,.071,.086,.092))
+  :carve(.004,(x,y,z)=>Math.min(skull(x,y,z),face(x,y,z))-.0078-.0075*near(y,1.5,.045)*(.4+drape(y,x,y,z,60)),slot)
  const neck=(x,y)=>{const h=smooth((y-1.47)/.07);return [[CHEST,1-h],[HEAD,h]]}
- if(!team)add(surface(face,[-.082,.082,1.565,1.678,-.14,.0],coarse?.012:.006),(x,y)=>y<1.596?0x7d5447:c.skin,[0,.52,.06],HEAD,false)
- add(surface(mask,[-.125,.125,1.42,1.8,-.15,.155],coarse?.021:.0104),c.mask,team?[0,.94,.4]:[0,.96,.52],neck)
- // Gear shares the torso's shape, so it always lies on the jacket.
+ if(!team)add(surface(face,[-.082,.082,1.565,1.678,-.14,.0],fine(.0052,.012)),(x,y,z)=>y<1.597?0x70483d:C.set(c.skin).multiplyScalar(y<1.634||y>1.652?.86:1).getHex(),[0,.5,.06],HEAD,false)
+ add(surface(mask,[-.125,.125,1.42,1.8,-.15,.155],fine(.0098,.021)),c.mask,team?[0,.94,.4]:[0,.96,.52],neck)
+ // Vest and pouches.
+ add(surface(carrier,[-.28,.28,1.05,1.56,-.2,.2],fine(.0125,.0275)),(x,y,z)=>C.set(c.gear).multiplyScalar(!team&&Math.abs(Math.abs(x)-.118)<.004&&y<1.36?.7:1).getHex(),(x,y,z)=>team&&y<1.36&&Math.abs(x)<.15?[0,.88,.62]:[0,.9,.34],CHEST);under(shirt,carrier)
  const r=new Rig(),low=coarse;r.low=low;Rig.low=low
- const on=b=>{r.on(String(b));return r}
- const front=(x,y,f=torso,dir=-1)=>{let z=.3*dir;for(let i=0;i<40;i++){const d=f(x,y,z);if(d<.001)break;z-=dir*d}return z}
- const side=(y,z,f)=>{let x=.32;for(let i=0;i<40;i++){const d=f(x,y,z);if(d<.001)break;x-=d}return x*100}
- const pouch=(x,y,w,h,d,color,lift,f=torso,dir=-1)=>{const z=front(x/100,y/100,f,dir)*100+dir*lift,u=-z,o={x,r:1.1,b:.75},a=dir<0?u:u-d,b=dir<0?u+d:u;r.poly('cloth',color,w,[a,y-h/2,b-.3,y-h/2,b,y-h/2+.6,b,y+h/2-2.4,b-.2,y+h/2-2,a,y+h/2],o);r.rect('poly',c.strap,dir<0?b-.5:a-.12,dir<0?b+.12:a+.5,y+h/2-3.4,y+h/2-1.1,w+.25,{x,r:.2});if(!low)r.rect('metal',0x0d0f10,dir<0?b-.2:a-.3,dir<0?b+.3:a+.2,y+h/2-3.6,y+h/2-3,1.6,{x,r:.1,b:.05})}
+ const on=b=>{r.on(String(b));return r},shade=(h,k)=>new T.Color(h).multiplyScalar(k).getHex()
+ // Where a line towards the body meets a surface, in cm.
+ const face1=(x,y,f=carrier,dir=-1)=>{let z=.3*dir;for(let i=0;i<40;i++){const d=f(x/100,y/100,z);if(d<.0008)break;z-=dir*d*.9}return -z*100},side=(y,z,f)=>{let x=.32;for(let i=0;i<40;i++){const d=f(x,y,z);if(d<.0008)break;x-=d*.9}return x*100}
+ // A sewn pouch with a flap, a pull tab and binding down its edges.
+ const pouch=(x,y,w,h,d,color,{dir=-1,flap=.34,lift=0}={})=>{
+  const u=face1(x,y,carrier,dir)-dir*0+(dir<0?lift:-lift),g=dir<0?1:-1,q=(a,b)=>[u+g*a,y+b],pts=l=>l.flat(),o={x,r:.9,b:.6}
+  r.poly('cloth',color,w,pts([q(-.8,-h/2),q(d-.4,-h/2),q(d,-h/2+.7),q(d*.92,h/2-.5),q(d*.7,h/2),q(-.8,h/2)]),o)
+  if(flap){r.poly('cloth',shade(color,1.12),w+.35,pts([q(-.6,h/2+.35),q(d*.75,h/2+.35),q(d+.3,h/2-.5),q(d+.45,h/2-h*flap),q(d-.2,h/2-h*flap),q(d-.4,h/2-.9),q(-.6,h/2-.5)]),{x,r:.35,b:.2})
+   if(!low)r.rect('poly',c.strap,Math.min(u+g*(d+.1),u+g*(d+.7)),Math.max(u+g*(d+.1),u+g*(d+.7)),y+h/2-h*flap-1.5,y+h/2-h*flap+1.6,1.9,{x,r:.2,b:.12})}
+ }
  try{
+  on(CHEST)
   if(team){
-   // Assault vest with thick plates, a cummerbund and shoulder straps.
-   const plates=(x,y,z)=>{const d=torso(x,y,z)-.05,cut=Math.max(Math.abs(x)-.188+.55*Math.max(0,y-1.33),1.05-y,y-1.432,.024-Math.abs(z-.004)),h=Math.max(.018-Math.abs(d-cut),0)/.018;return Math.max(d,cut)+h*h*.0045}
-   const belt=(x,y,z)=>trim(.012,torso(x,y,z)-.036,Math.abs(y-1.135)-.074),straps=both((x,y,z)=>trim(.014,torso(x,y,z)-.036,Math.max(Math.abs(x-.113)-.041,1.36-y)))
-   add(surface((x,y,z)=>Math.min(plates(x,y,z),belt(x,y,z),straps(x,y,z)),[-.31,.31,1.02,1.6,-.28,.28],coarse?.029:.0142),c.gear,[0,.88,.62],CHEST);under(shirt,(x,y,z)=>Math.min(plates(x,y,z),belt(x,y,z),straps(x,y,z)))
-   const collar=(x,y,z)=>{const n=cap([0,1.4,.018],[0,1.5,.014],.106,.1)(x,y,z)-.004*Math.sin(y*110+x*9);return trim(.008,Math.max(n,-n-.013),Math.max(y-1.5-.18*z,1.43-y))};add(surface(collar,[-.14,.14,1.42,1.55,-.14,.15],coarse?.022:.011),c.coat,[0,.95,.3],CHEST)
-   const vest=(x,y,z)=>torso(x,y,z)-.05
-   on(CHEST);for(const x of [-10,0,10])pouch(x,112.5,9,15,5,c.pouch,.1,vest);pouch(8.4,131,8.6,10,3.8,c.pouch,.1,vest);pouch(0,122,23,27,5.6,c.pouch,.1,vest,1);if(!low){pouch(0,115,17,11,2.4,c.pouch,5.5,vest,1);
-    // Pouches on the flanks.
-    for(const s of [-1,1]){const x=side(1.135,.02,belt);r.poly('cloth',c.pouch,3.6,[-7,106,-7,119,4,119,4,106],{x:s*(x+1.6),r:1.2,b:.8}).rect('poly',c.strap,-2.6,-.4,105.6,119.3,3.9,{x:s*(x+1.6),r:.2})}}
-   // A radio in its holder, a coiled lead and a tan sling hook.
-   const z=-front(-.082,1.325,vest)*100;r.rect('rubber',0x3a3a30,z-.2,z+3,125,133.5,6.4,{x:-8.4,r:.6,b:.4}).rect('rubber',0x0d0e10,z+.4,z+2.4,133,138,4.2,{x:-8.4,r:.4}).limb('rubber',0x0a0b0c,[z+1.2,137,-9.8],[z-.2,151,-10.8],.35).sweep('rubber',0x0b0c0e,[[z+1,136,-7],[z-.4,143,-7.8],[z-6.6,150,-8.6]],[.5,.5,.45],{n:6})
-   const m=-front(.012,1.28,vest)*100;r.rect('rubber',0xa07c42,m-.3,m+.6,121,136.5,2.6,{x:.6,r:.3}).rect('metal',0x6b6f72,m+.4,m+.95,126,128.6,3.2,{x:.6,r:.3})
+   for(const x of [-9,0,9])pouch(x,114.5,8.2,14.5,3.6,c.pouch)
+   pouch(8.2,131.5,7.6,9,2.4,c.pouch);pouch(0,121,22,25,4.6,c.pouch,{dir:1,flap:.2});if(!low)pouch(0,116.5,16,10,2,c.pouch,{dir:1,lift:4.4,flap:.3})
+   // Flank pouches, a radio with its aerial and lead, and a name tape.
+   if(!low)for(const s of [-1,1]){const x=side(1.14,.02,carrier);r.poly('cloth',c.pouch,3,[-5.6,107.5,-5.6,120,3.6,120,3.6,107.5],{x:s*(x+1.2),r:1,b:.7}).poly('cloth',shade(c.pouch,1.12),.8,[-5.9,115.6,-5.9,120.6,3.9,120.6,3.9,115.6],{x:s*(x+2.7),r:.4,b:.25})}
+   const z=face1(-8.4,131);r.poly('cloth',c.pouch,6.6,[z-.8,125.5,z+2.7,125.5,z+2.9,131.5,z-.8,132.5],{x:-8.4,r:.6,b:.4}).rect('rubber',0x15171a,z-.1,z+2.3,128,137,5.2,{x:-8.4,r:.5,b:.35}).limb('rubber',0x0a0b0c,[z+1,136.5,-10.2],[z-.4,151,-11],.42,.3)
+   if(!low){r.tube('rubber',0x24272a,z+.3,z+1.6,137.6,.8,{x:-7.2,n:10}).sweep('rubber',0x0b0c0e,[[z+1.2,136.4,-7],[z-.6,142.5,-7.4],[z-6,149,-8.4]],[.36,.36,.32],{n:6});const u=face1(0,137);r.rect('cloth',0x2b3038,u-.2,u+.28,134.6,137.4,8.6,{r:.2,b:.1}).rect('cloth',0x9aa3aa,u+.2,u+.36,135.5,136.5,6,{r:.1,b:.05})}
    // The gas mask: a rubber face, two round windows, a voice port and a filter to one side.
-   const facepiece=(x,y,z)=>{const d=Math.min(skull(x,y,z),face(x,y,z))-.018-.004*near(Math.abs(x),.05,.02)*near(y,1.6,.03),n=ell(0,1.622,-.05,.082,.094,.115)(x,y,z),h=Math.max(.012-Math.abs(d-n),0)/.012;return Math.max(d,n)+h*h*.003}
-   add(surface(facepiece,[-.11,.11,1.51,1.74,-.18,.03],coarse?.02:.0094),(x,y,z)=>z>-.034?0x0e1012:0x23272a,[0,.5,0],HEAD)
+   const facepiece=(x,y,z)=>trim(.012,Math.min(skull(x,y,z),face(x,y,z))-.017-.004*near(Math.abs(x),.05,.02)*near(y,1.6,.03)-.0025*near(len(x,y-1.625,0),.074,.006),ell(0,1.622,-.05,.082,.094,.115)(x,y,z))
+   add(surface(facepiece,[-.11,.11,1.51,1.74,-.18,.03],fine(.0082,.02)),(x,y,z)=>z>-.034?0x0c0e10:0x1d2023,[0,.46,0],HEAD)
    on(HEAD)
    for(const s of [-1,1]){
-    r.tube('rubber',0x17191b,8.2,10.9,165,3.05,{x:s*3.7,n:22,r2:2.9}).tube('metal',0x3d4246,10.7,11.3,165,2.75,{x:s*3.7,n:22}).ball('glass',0x2b3a42,10.75,165,s*3.7,1.05,2.35,2.35)
-    // Straps run back over the hood.
-    if(!low)for(const [y0,y1,y2] of [[1.672,1.7,1.712],[1.604,1.612,1.63]]){const wrap=(a,y)=>{let d=.2;for(let i=0;i<30;i++)d-=mask(Math.sin(a)*d,y,.02-Math.cos(a)*d)*.8;d+=.001;return [Math.cos(a)*d*100-2,y*100,s*Math.sin(a)*d*100]};r.sweep('rubber',0x2a2d30,[wrap(.85,y0),wrap(1.3,(y0+y1)/2),wrap(1.8,y1),wrap(2.4,(y1+y2)/2),wrap(3.1,y2)],[.5,.62,.62,.62,.62],{n:6})}
+    r.tube('rubber',0x131517,8.2,10.7,165,3.1,{x:s*3.75,n:fine(26,12),r2:2.95}).tube('metal',0x3a3f43,10.5,11.15,165,2.8,{x:s*3.75,n:fine(26,12)}).ball('glass',0x33454f,10.7,165,s*3.75,.85,2.38,2.38)
+    // Straps run back over the hood, with a buckle on each.
+    if(!low)for(const [y0,y1,y2] of [[1.672,1.7,1.712],[1.604,1.612,1.63]]){const wrap=(a,y)=>{let d=.2;for(let i=0;i<30;i++)d-=mask(Math.sin(a)*d,y,.02-Math.cos(a)*d)*.8;d+=.001;return [Math.cos(a)*d*100-2,y*100,s*Math.sin(a)*d*100]};const m=wrap(1.3,(y0+y1)/2);r.sweep('rubber',0x25282b,[wrap(.85,y0),m,wrap(1.8,y1),wrap(2.4,(y1+y2)/2),wrap(3.1,y2)],[.5,.58,.58,.58,.58],{n:6}).ball('metal',0x585d61,...m,1,.85,.45)}
    }
-   r.tube('rubber',0x1b1d1f,9.4,14.4,157.8,3.5,{n:22,r2:2.9}).tube('metal',0x32363a,14.2,15.4,157.8,2.75,{n:22}).tube('metal',0x0c0d0e,15.3,15.5,157.8,2,{n:18})
-   if(!low)for(let i=0;i<5;i++)r.rect('metal',0x4a4f53,15.4,15.62,156.35+i*.65,156.6+i*.65,3.4-Math.abs(i-2)*.7,{b:0})
-   r.limb('rubber',0x17191b,[9.6,157.6,-3],[12,155.6,-7],2.2,2.5).limb('metal',0x34382f,[11.4,155.9,-6.4],[13.6,154,-9.8],3.6,3.6)
+   r.tube('rubber',0x17191b,9.4,13.6,157.6,3.3,{n:fine(24,12),r2:2.9}).tube('metal',0x32363a,13.4,14.5,157.6,2.75,{n:fine(24,12)}).tube('metal',0x0c0d0e,14.4,14.6,157.6,2.05,{n:18})
+   if(!low)for(let i=0;i<5;i++)r.rect('metal',0x4a4f53,14.5,14.72,156.15+i*.65,156.4+i*.65,3.4-Math.abs(i-2)*.7,{b:0})
+   // A screw-on canister, ribbed round the rim.
+   r.limb('rubber',0x17191b,[9,157,-3.4],[9.8,155.4,-6.6],2.1,2.5).tube('rubber',0x17191b,8.6,10,155.2,2.9,{x:-7.4,n:18}).tube('metal',0x3b4034,9.6,14,155.2,3.75,{x:-7.4,n:fine(28,14)}).tube('metal',0x191b17,13.9,14.15,155.2,2.9,{x:-7.4,n:20})
+   if(!low)for(const u of [10.4,11.3,12.2])r.tube('metal',0x23271f,u,u+.3,155.2,3.86,{x:-7.4,n:28})
   }else{
-   // Smooth plate vest with a wide waistband and shoulder straps.
-   const plates=(x,y,z)=>{const d=torso(x,y,z)-.042,cut=Math.max(Math.abs(x)-.186+.66*Math.max(0,y-1.32),1.08-y,y-1.41+.25*Math.max(0,.07-Math.abs(x)),.022-Math.abs(z-.004)),h=Math.max(.02-Math.abs(d-cut),0)/.02;return Math.max(d,cut)+h*h*.005+.0022*near(Math.abs(x),.115,.004)*smooth((1.36-y)/.04)-.0018*rumple(y*.7+x*.3,x,y,z,26)},belt=(x,y,z)=>trim(.012,torso(x,y,z)-.033,Math.abs(y-1.165)-.072)-.0015*rumple(y,x,y,z,40),straps=both((x,y,z)=>trim(.014,torso(x,y,z)-.033,Math.max(Math.abs(x-.117)-.041,1.34-y)))
-   const sewn=y=>Math.abs(y-1.242)<.0065||Math.abs(y-1.098)<.007
-   add(surface((x,y,z)=>Math.min(plates(x,y,z),belt(x,y,z),straps(x,y,z)),[-.3,.3,1.06,1.6,-.27,.27],coarse?.0275:.0138),(x,y)=>new T.Color(c.gear).multiplyScalar(sewn(y)?.6:y<1.235?.9:1),[0,.92,.34],CHEST);under(shirt,(x,y,z)=>Math.min(plates(x,y,z),belt(x,y,z),straps(x,y,z)))
+   // Open pouches with rifle magazines standing in them, held by elastic.
+   for(const x of [-9,0,9]){const z=face1(x,114);for(const e of low?[0]:[-1.55,1.55])r.poly('poly',0x1a1b1c,low?5:2.6,[z+.2,110,z+.1,123.4,z+2.7,124.4,z+3,110],{x:x+e,r:.5,b:.3});pouch(x,113,7.8,11.5,3.5,c.pouch,{flap:0});if(!low)r.rect('poly',c.strap,z+3.2,z+3.68,107.8,118.4,1.7,{x,r:.1}).rect('cloth',shade(c.pouch,.7),z+3.1,z+3.55,116.6,117.8,7.9,{x,r:.2,b:.1})}
+   pouch(-7.6,130.5,7,8.5,1.8,c.pouch);pouch(0,121,20,24,2.8,c.pouch,{dir:1,flap:.2})
+   if(!low){pouch(0,116,14,9,1.5,c.pouch,{dir:1,lift:2.7});const u=face1(6.6,133);r.rect('cloth',0x4c4835,u-.2,u+.3,131.2,135,7.4,{x:6.6,r:.3,b:.12}).sweep('rubber',0x191a1b,[[face1(9,128)+.6,128,9.2],[face1(10.4,138)+.4,138,10.6]],[.45,.45],{n:7})}
    // The shirt's collar stands open over a dark undershirt.
-   const collar=(x,y,z)=>{const n=cap([0,1.41,.018],[0,1.5,.014],.106,.097)(x,y,z)-.012*smooth((1.475-y)/.05);return trim(.008,Math.max(n,-n-.013),Math.max(y-1.5+.36*Math.max(0,-z-.02),1.42-y,z<-.03?.024-Math.abs(x):-1))};add(surface(collar,[-.15,.15,1.4,1.53,-.15,.16],coarse?.022:.0095),c.coat,[0,.95,.44],CHEST)
-   const vest=(x,y,z)=>torso(x,y,z)-.042
-   // Three open pouches with rifle magazines standing in them.
-   on(CHEST);for(const x of [-9.4,0,9.4]){const z=-front(x/100,1.15,vest)*100;for(const e of low?[0]:[-1.65,1.65])r.poly('poly',0x1c1d1e,low?5:2.7,[z+.6,112,z+.5,122.4,z+3.2,123.4,z+3.5,112],{x:x+e,r:.5,b:.3});r.poly('cloth',c.pouch,8.2,[z-.4,108.4,z+3,108.4,z+4,109.4,z+3.9,118.4,z-.2,119.4],{x,r:1,b:.7}).rect('poly',c.strap,z+3.7,z+4.12,109,119.4,1.8,{x,r:.1})}
-   pouch(-8.8,131,6.6,8,2.2,c.pouch,.1,vest);if(!low){pouch(0,122,20,24,2.6,c.pouch,.1,vest,1);pouch(0,117,15,9,1.4,c.pouch,2.5,vest,1);const u=-front(.05,1.33,vest)*100;r.rect('rubber',0x5f5842,u-.2,u+.45,131.8,134.6,7.6,{x:6,r:.3})}
-   // Bare forearms below the rolled cuffs.
-   const inner=both((x,y,z)=>Math.max(arm(x,y,z)+.0055+.0012*Math.sin(past(x,y,z)*40),.045-past(x,y,z),past(x,y,z)-.218))
-   add(surface(inner,[-.45,.45,1.06,1.31,-.38,.04],coarse?.026:.0125),c.skin,[0,.52,.06],(x,y,z)=>[[FORE(x<0?-1:1),1]])
-   const cuff=both((x,y,z)=>{const t=past(x,y,z);return Math.max(Math.abs(arm(x,y,z)-.006)-.0105,Math.abs(t-.064)-.026)+.0034*Math.sin(t*200+Math.sin(x*40+z*30))});add(surface(cuff,[-.48,.48,1.07,1.33,-.26,.08],coarse?.022:.0105),c.coat,[0,.95,.46],x=>[[FORE(x<0?-1:1),1]])
-  }
-  // Eyes, brows and lids.
-  if(!team)for(const s of [-1,1]){on(HEAD)
-   r.ball('glass',0xd9d5cc,7.62,164.2,s*3.15,1.2,1.2,1.25).ball('glass',team?0x3f6a86:0x5b3b22,8.72,164.2,s*3.1,.24,.5,.5).ball('glass',0x050505,8.92,164.2,s*3.1,.1,.28,.28)
-   if(!low)r.sweep('glove',team?0x4a3323:0x1d1511,[[8.75,165.95,s*1.5],[8.9,166.25,s*3],[7.6,165.8,s*4.9]],[.2,.26,.14],{n:6}).sweep('glove',team?0xa97c60:0x96684c,[[8,164.55,s*1.75],[8.75,164.92,s*3.1],[7.6,164.45,s*4.5]],[.42,.52,.38],{n:7}).sweep('glove',team?0xb98a6d:0xa67657,[[8.05,163.75,s*1.9],[8.5,163.45,s*3.1],[7.6,163.7,s*4.4]],[.3,.36,.26],{n:6})
-  }
-  // Belt, holster and thigh pocket, each strapped round the leg.
-  if(!low&&team)add(surface((x,y,z)=>Math.max(.01-x,trim(.008,Math.min(trousers(x,y,z)-.013,pants(x,y,z)-.004),Math.min(Math.abs(y-.765),Math.abs(y-.69))-.0145)),[-.01,.28,.655,.81,-.2,.2],.0108),c.strap,[0,.85,.3],lower)
-  // A green climbing harness: a loop round each thigh, held up from the belt.
-  if(team&&!coarse)add(surface(both((x,y,z)=>trim(.008,Math.min(trousers(x,y,z)-.0135,pants(x,y,z)-.005),Math.min(Math.abs(y-.815-.6*(x-.1))-.0195,Math.max(Math.abs(x-.095-.1*(.98-y))-.017,.8-y,y-.99)))),[-.28,.28,.69,1,-.22,.24],.0125),0x3a4529,[0,.9,.34],lower)
-  const waist=(x,y,z)=>torso(x,y,z)-.016
-  // The belt hugs the jacket hem.
-  const hem=(x,y,z)=>Math.min(torso(x,y,z)-.013,seat(x,y,z)-.016)-.006,belted=(x,y,z)=>trim(.01,hem(x,y,z),Math.abs(y-.985)-.024)
-  add(surface(belted,[-.29,.29,.94,1.03,-.23,.24],coarse?.024:.0118),c.strap,[0,.8,.3],HIPS)
-  on(HIPS);const buckle=-front(0,.985,hem)*100;r.rect('metal',0x6b6f72,buckle-1.3,buckle+.25,96.6,100.4,5,{r:.3})
-  const hip=side(.75,0,trousers);
-  for(const s of [-1,1]){on(THIGH(s));if(s>0&&team){
-    // A holster with a pistol in it, hung from the belt.
-    r.poly('poly',0x33342b,3.4,[-4.6,82,-3.4,68,1.6,67,4.4,71,5.4,82,3,83.4],{x:hip+2.2,r:.9,b:.7}).poly('rubber',c.strap,2.2,[-2.4,81,-2,97,1.6,97,2.4,81],{x:hip+1.4,r:.5,b:.2}).poly('poly',0x101214,2.5,[-4.2,82,-7.6,90.4,-4,91.6,-.6,85.6,3.6,85.2,3.6,82],{x:hip+2.4,r:.6,b:.5})
-    if(!low)r.rect('metal',0x3a3e41,-1,1.2,76,78,.5,{x:hip+4.1,r:.3})
-   }else{
-    // A pocket with a buttoned flap.
-    const q=team?c.pouch:0x37382a,h=team?0:-13.5,x=s*(team?hip+1.2:side(.59,0,pants)+.7);r.poly('cloth',q,team?4:3.2,[-5.6,66.5+h,-6,79.5+h,6,79.5+h,5.6,66.5+h,4,65.4+h,-4,65.4+h],{x,r:.9,b:.9}).poly('cloth',q,.9,[-6.3,75.6+h,-6.4,80.4+h,6.4,80.4+h,6.3,75.6+h,0,74.4+h],{x:x+s*(team?2.2:1.8),r:.5,b:.3})
-    if(!low)r.ball('metal',0x15171a,0,75.8+h,x+s*(team?2.9:2.4),.55,.55,.25)
+   const collar=(x,y,z)=>{const n=cap([0,1.41,.022],[0,1.5,.018],.102,.094)(x,y,z)-.012*smooth((1.475-y)/.05);return trim(.008,Math.max(n,-n-.012),Math.max(y-1.5+.36*Math.max(0,-z-.02),1.42-y,z<-.03?.024-Math.abs(x):-1))};add(surface(collar,[-.15,.15,1.4,1.53,-.15,.16],fine(.0092,.022)),shade(c.coat,.8),[0,.95,.5],CHEST)
+   // Bare forearms below the rolled cuffs, with the long muscles and tendons showing.
+   const inner=both((x,y,z)=>{const t=past(x,y,z);return Math.max(limb(x,y,z)+.001,.04-t,t-.225)})
+   add(surface(inner,[-.43,.43,1.09,1.29,-.34,.03],fine(.0112,.026)),c.skin,[0,.5,.06],fore)
+   // Two turns of rolled cloth.
+   const cuff=both((x,y,z)=>{const t=past(x,y,z),a=limb(x,y,z),roll=(at,w,lift)=>trim(.008,Math.abs(a-lift)-.0055,Math.abs(t-at)-w);return Math.min(roll(.062,.021,.0115),roll(.076,.017,.0085))-.0018*drape(t+.3*y,x,y,z,48)});add(surface(cuff,[-.45,.45,1.07,1.31,-.2,.06],fine(.0098,.022)),c.coat,[0,.95,.46],fore)
+   on(HEAD);for(const s of [-1,1]){
+    r.ball('glass',0xc9c4ba,7.72,164.2,s*3.15,1.2,1.2,1.25).ball('glass',0x5b3b22,8.8,164.2,s*3.05,.24,.6,.6).ball('glass',0x050505,9,164.2,s*3.1,.1,.29,.29)
+    if(!low)r.sweep('glove',0x1d1511,[[9,165.75,s*1.5],[9.1,166,s*3],[7.9,165.5,s*4.9]],[.18,.24,.12],{n:6}).sweep('glove',0x8c6047,[[8.1,164.5,s*1.75],[8.85,164.82,s*3.1],[7.7,164.4,s*4.5]],[.42,.5,.36],{n:7}).sweep('glove',0x9c6f54,[[8.15,163.75,s*1.9],[8.6,163.5,s*3.1],[7.7,163.7,s*4.4]],[.3,.34,.26],{n:6})
    }
-   // Crossed laces up the front of each boot, and a pull tab at the back.
-   if(!low){const lace=v=>-front(s*.1265,v/100,boots)*100+.16
-    for(let i=0;i<7;i++){const a=8.6+i*1.55,b=a+1.35;on(a>10.5?SHIN(s):FOOT(s));for(const d of [-1,1])r.sweep('rubber',0x0b0c0d,[[lace(a)-.25,a,s*12.55+d*1.75],[lace(b)-.25,b,s*12.55-d*1.75]],[.26,.26],{n:5})}
-   }}
-  // A pale patch on a Warden's shoulders.
-  const down=(x,y,z)=>((x-S[0])*(E[0]-S[0])+(y-S[1])*(E[1]-S[1])+(z-S[2])*(E[2]-S[2]))/L.arm
-  if(team){
-   const patchAt=(ax,y,z)=>Math.max(Math.abs(down(ax,y,z)-.115)-.031,Math.abs(z+.012)-.034)
-   add(surface((x,y,z)=>{const ax=Math.abs(x);return Math.max(both(arm)(x,y,z)-.0085,patchAt(ax,y,z),.262-ax+(1.335-y)*.5)},[-.42,.42,1.22,1.45,-.12,.11],coarse?.021:.0092),(x,y,z)=>patchAt(Math.abs(x),y,z)>-.007?0x747f88:0x22334a,[0,.9,.3],x=>[[ARM(x<0?-1:1),1]])
   }
-  // Elbow pads for Wardens.
-  if(team)for(const s of [-1,1])on(FORE(s)).ball('rubber',0x15181b,-E[2]*100-5.2,E[1]*100-2.4,s*(E[0]*100+2.6),3.6,5.4,4.6)
-  // Cuffs where the sleeves meet the gloves.
-  for(const s of [-1,1]){const w=J.wrist,e=J.elbow,q=k=>[-(w[2]+(e[2]-w[2])*k)*100,(w[1]+(e[1]-w[1])*k)*100,s*(w[0]+(e[0]-w[0])*k)*100];on(FORE(s)).sweep('cloth',team?new T.Color(c.coat).multiplyScalar(.8).getHex():0x24272a,[q(.02),q(team?.14:.3)],[team?4.9:4.25,5.3],{n:18})}
+  if(team){
+   // Hard elbow caps on the outside of the bend, and a flash on each shoulder.
+   const m=[0,1,2].map(i=>E[i]-(S[i]+W[i])/2),l=len(...m),o=m.map((n,i)=>E[i]+n/l*.034)
+   add(surface(both((x,y,z)=>trim(.01,limb(x,y,z)-.0175,ell(...o,.046,.055,.055)(x,y,z))),[-.46,.46,1.05,1.29,-.15,.09],fine(.0112,.024)),0x17191b,[0,.7,0],fore)
+   const down=(x,y,z)=>((x-S[0])*(E[0]-S[0])+(y-S[1])*(E[1]-S[1])+(z-S[2])*(E[2]-S[2]))/L.arm,patchAt=(ax,y,z)=>Math.max(Math.abs(down(ax,y,z)-.105)-.03,Math.abs(z+.012)-.036)
+   add(surface((x,y,z)=>{const ax=Math.abs(x);return Math.max(arm(x,y,z)-.0125,patchAt(ax,y,z),.262-ax+(1.335-y)*.5)},[-.42,.42,1.22,1.45,-.12,.11],fine(.0092,.021)),(x,y,z)=>{const e=patchAt(Math.abs(x),y,z);return e>-.006?0x5d6770:Math.abs(down(Math.abs(x),y,z)-.105)<.007?0x8d979e:0x1d2a3a},[0,.9,.3],x=>[[ARM(x<0?-1:1),1]])
+  }
+  // Glove gauntlets carry on up the arm, bending with the wrist.
+  const gauntlet=both((x,y,z)=>{const t=past(x,y,z);return trim(.007,Math.min(limb(x,y,z)-.0055,cap(E,W,.046,.034)(x,y,z)-.004)-.0035*near(t,.212,.007)-.002*near(t,.244,.006),.203-t)});add(surface(gauntlet,[-.37,.37,1.12,1.31,-.37,-.19],fine(.0082,.018)),(x,y,z)=>{const t=past(Math.abs(x),y,z);return Math.abs(t-.244)<.008?0x111315:t<.222?0x1b1e20:GLOVE},[0,.74,.3],(x,y,z)=>{const s=x<0?-1:1,f=smooth((past(Math.abs(x),y,z)-L.fore+.036)/.045);return [[FORE(s),1-f],[PALM(s),f]]})
+  // Thigh straps, and a Warden's climbing harness.
+  if(!low&&team)add(surface((x,y,z)=>Math.max(.01-x,trim(.008,Math.min(trousers(x,y,z)-.013,pants(x,y,z)-.004),Math.min(Math.abs(y-.765),Math.abs(y-.69))-.0145)),[-.01,.26,.655,.81,-.18,.18],.0108),c.strap,[0,.85,.3],lower)
+  if(team&&!coarse)add(surface(both((x,y,z)=>trim(.008,Math.min(trousers(x,y,z)-.014,pants(x,y,z)-.005),Math.min(Math.abs(y-.825-.55*(x-.1))-.0165,Math.max(Math.abs(x-.095-.1*(.98-y))-.0145,.81-y,y-.99)))),[-.26,.26,.7,1,-.2,.22],.0118),0x303a26,[0,.9,.34],lower)
+  // The belt hugs the jacket hem.
+  const hem=(x,y,z)=>Math.min(torso(x,y,z)-.017,seat(x,y,z)-.018)-.006
+  add(surface((x,y,z)=>trim(.008,hem(x,y,z),Math.abs(y-.985)-.023),[-.25,.25,.94,1.03,-.2,.2],fine(.0112,.024)),c.strap,[0,.8,.3],HIPS)
+  on(HIPS);const buckle=face1(0,98.5,hem);r.rect('metal',0x55595c,buckle-1.3,buckle+.35,96.7,100.3,5,{r:.4}).rect('metal',0x222527,buckle+.2,buckle+.5,97.6,99.4,3,{r:.2})
+  const hip=side(.75,0,trousers)
+  for(const s of [-1,1]){on(THIGH(s));if(team&&s>0){
+    // A holster with a pistol in it, hung from the belt.
+    r.poly('poly',0x26282a,3.2,[-4.6,82,-3.4,68,1.6,67,4.4,71,5.4,82,3,83.4],{x:hip+2.4,r:.9,b:.7}).poly('rubber',c.strap,1.4,[-2.2,81,-1.8,95,1.6,95,2.2,81],{x:hip+1.7,r:.5,b:.2}).poly('poly',0x101214,2.5,[-4.2,82,-7.6,90.4,-4,91.6,-.6,85.6,3.6,85.2,3.6,82],{x:hip+2.6,r:.6,b:.5})
+    if(!low)r.rect('metal',0x3a3e41,-1,1.2,76,78,.5,{x:hip+4.2,r:.3})
+   }else if(team){const x=s*(hip+1.4);r.poly('cloth',c.pouch,3.6,[-5.2,66.5,-5.6,79.5,5.6,79.5,5.2,66.5],{x,r:.9,b:.9}).poly('cloth',shade(c.pouch,1.12),.9,[-5.9,75.4,-6,80.4,6,80.4,5.9,75.4],{x:x+s*1.9,r:.5,b:.3})}
+   else if(!low)r.ball('metal',0x15171a,-.6,68.4,s*(side(.684,.006,pants)+.05),.55,.55,.25)
+   // Crossed laces up the front of each boot.
+   if(!low){const lace=v=>face1(s*12.65,v,boots)+.1
+    for(let i=0;i<7;i++){const a=8.6+i*1.55,b=a+1.35;on(a>10.5?SHIN(s):FOOT(s));for(const d of [-1,1])r.sweep('rubber',0x0b0c0d,[[lace(a)-.2,a,s*12.65+d*1.7],[lace(b)-.2,b,s*12.65-d*1.7]],[.24,.24],{n:5})}
+   }}
  }finally{Rig.low=false}
  for(const [b,list] of Object.entries(r.build().parts))for(const {geo} of list){
   const g=geo.attributes,base=out.p.length/3;for(const [k,a] of [['p',g.position],['n',g.normal],['c',g.color]])for(const v of a.array)out[k].push(v)
@@ -268,9 +266,11 @@ function build(team,coarse){
 }
 const shapes={}
 export const bodies=team=>shapes[team]??=[build(team,false),build(team,true)]
-const REST=[at('hips'),at('chest'),at('head'),...[-1,1].flatMap(s=>[at('shoulder',s),at('elbow',s)]),...[-1,1].flatMap(s=>[at('hip',s),at('knee',s),at('ankle',s)])]
+const REST=[at('hips'),at('chest'),at('head'),...[-1,1].flatMap(s=>[at('shoulder',s),at('elbow',s)]),...[-1,1].flatMap(s=>[at('hip',s),at('knee',s),at('ankle',s)]),at('wrist',-1),at('wrist',1)]
 const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1),ZERO=V(0,0,0),TAU=Math.PI*2,run=(a,b,s)=>at(b,s).sub(at(a,s)),L={arm:run('shoulder','elbow',1).length(),fore:run('elbow','wrist',1).length(),thigh:run('hip','knee',1).length(),shin:run('knee','ankle',1).length()}
 const q1=new T.Quaternion(),q2=new T.Quaternion(),turned=(...a)=>{const q=new T.Quaternion();for(let i=0;i<a.length;i+=2)q.multiply(q1.setFromAxisAngle(a[i],a[i+1]));return q},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+// The turn that points a hand (axis along the fingers, back out of its back) along dir with its back facing want.
+const basis=(a,b)=>{const y=b.clone().addScaledVector(a,-b.dot(a)).normalize();return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(a,y,a.clone().cross(y)))},align=(axis,back,dir,want)=>basis(dir.clone().normalize(),want).multiply(basis(axis,back).invert())
 const track=(t,keys)=>{for(let i=1;i<keys.length;i++)if(t<keys[i][0])return keys[i-1][1].clone().lerp(keys[i][1],smooth((t-keys[i-1][0])/(keys[i][0]-keys[i-1][0])));return keys.at(-1)[1].clone()}
 // Santa hats: red for Raiders, green for Wardens. The tip flops to one side.
 const hats=[]
@@ -284,8 +284,9 @@ function hat(team){
  return hats[team]=batch(g)
 }
 export class Body{
- constructor(scene,team,blob){
-  this.team=team;this.root=new T.Group();scene.add(this.root)
+ // fine is for close-ups in the menu: the full weapon and hands instead of the light ones.
+ constructor(scene,team,blob,fine=false){
+  this.team=team;this.fine=fine;this.root=new T.Group();scene.add(this.root)
   const [near]=bodies(team);this.bones=REST.map(p=>{const b=new T.Bone();b.position.copy(p);return b})
   const mesh=this.mesh=new T.SkinnedMesh(near,material());mesh.boundingSphere=new T.Sphere(V(0,.9,0),1.6);for(const b of this.bones)mesh.add(b)
   this.root.add(mesh);this.root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(this.bones,REST.map(p=>new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z))),new T.Matrix4());mesh.bindMode='attached'
@@ -301,11 +302,11 @@ export class Body{
  take(q){
   const key=q.gun+modelOf(q.skin);if(this.held===key)return
   for(const g of Object.values(this.guns)){g.root.removeFromParent();g.hand.removeFromParent()}
-  const g=this.gun=this.guns[key]??=distant(q.gun,modelOf(q.skin));this.held=key;this.weapon.add(g.root,g.hand);this.busy=0;this.drawn=0
+  const g=this.gun=this.guns[key]??=(this.fine?display:distant)(q.gun,modelOf(q.skin));this.held=key;this.weapon.add(g.root,g.hand);this.busy=0;this.drawn=0
   const {meta,back}=g.info,gun=GUNS[q.gun],long=gun.slot===1
   this.kind=long?'long':['knife','nade','empty'].includes(meta.kind)?meta.kind:'pistol'
   // Stocks sit in the shoulder. Short weapons are held out, so the elbow always has room to bend.
-  this.at=long?V(.108,.078,Math.min(-.012-back,-.23+meta.grip[0]/100)):this.kind==='pistol'?V(meta.twin?.1:.03,.085,-.41):this.kind==='knife'?V(.17,-.13,-.34):V(.19,-.08,-.3)
+  this.at=long?V(.108,.078,Math.min(-.012-back,-.23+meta.grip[0]/100)):this.kind==='pistol'?V(meta.twin?.1:.03,.08,-.47):this.kind==='knife'?V(.17,-.3,-.3):V(.19,-.14,-.3)
  }
  // Two-part limb from a to b, bending towards pole. Returns the middle joint.
  reach(a,b,l1,l2,pole){
@@ -318,6 +319,14 @@ export class Body{
   A.position.copy(a);A.quaternion.setFromUnitVectors(rest1.clone().applyQuaternion(q).normalize(),m.clone().sub(a).normalize()).multiply(q)
   B.position.copy(m);B.quaternion.setFromUnitVectors(rest2.clone().applyQuaternion(A.quaternion).normalize(),b.clone().sub(m).normalize()).multiply(A.quaternion)
  }
+ // Turns the wrist to follow the hand, so the glove bends instead of breaking away from the arm.
+ wrist(s,at,axis){const B=this.bones[PALM(s)],F=this.bones[FORE(s)];B.position.copy(at);B.quaternion.setFromUnitVectors(run('elbow','wrist',s).applyQuaternion(F.quaternion).normalize(),axis).multiply(F.quaternion)}
+ // Puts an empty hand at the end of an arm, in line with it.
+ rest(s,elbow,at,want,k=1){
+  const {info}=this.gun,w=this.weapon,left=s<0,axis=left?info.leftAxis:info.rightAxis,q=align(axis,left?info.leftBack:info.rightBack,at.clone().sub(elbow),want)
+  if(left){const h=this.gun.hand,i=q2.copy(w.quaternion).invert();h.quaternion.slerp(q.premultiply(i),k);h.position.copy(at).sub(w.position).applyQuaternion(i).sub(info.leftWrist.clone().applyQuaternion(h.quaternion))}
+  else{w.quaternion.copy(q);w.position.copy(at).sub(info.rightWrist.clone().applyQuaternion(q))}
+ }
  // Sets the spine and returns a function that carries points of the resting torso along with it.
  trunk(hip,qh,qc,ql){
   const B=this.bones,rest=REST[HIPS],spine=at('chest').sub(rest).applyQuaternion(qh).add(hip),place=p=>p.clone().sub(REST[CHEST]).applyQuaternion(qc).add(spine)
@@ -326,10 +335,10 @@ export class Body{
  leg(s,a,foot,pole,qh,qf){
   const [K,F]=this.reach(a,foot,L.thigh,L.shin,pole);this.limb(THIGH(s),a,K,F,run('hip','knee',s),run('knee','ankle',s),qh);const toe=this.bones[FOOT(s)];toe.position.copy(F);toe.quaternion.copy(qf)
  }
- sight(q,range){this.take(q);wear(this.gun,q.skin);if(this.gun.dress!==(q.gloves||'')){this.gun.dress=q.gloves||'';dress(this.gun.right,q.gloves);dress(this.gun.hand,q.gloves)}this.mesh.geometry=bodies(this.team)[range>8?1:0]}
+ sight(q,range){this.take(q);wear(this.gun,q.skin);if(this.gun.dress!==(q.gloves||'')){this.gun.dress=q.gloves||'';dress(this.gun.right,q.gloves);dress(this.gun.palm||this.gun.hand,q.gloves)}this.mesh.geometry=bodies(this.team)[range>8?1:0]}
  pose(q,dt,clock,fresh,range){
   this.sight(q,range)
-  const ease=(k,to,rate)=>this[k]+=(to-this[k])*(fresh?1:1-Math.exp(-rate*dt)),root=this.root,kind=this.kind,long=kind==='long',bare=kind==='empty',{meta,rightWrist,leftWrist,mag,feed,gripWrist}=this.gun.info
+  const ease=(k,to,rate)=>this[k]+=(to-this[k])*(fresh?1:1-Math.exp(-rate*dt)),root=this.root,kind=this.kind,long=kind==='long',bare=kind==='empty',{meta,rightWrist,leftWrist,rightAxis,leftAxis,mag,feed,gripWrist}=this.gun.info,show=q.idle
   // Movement, seen from the player's own facing.
   const to=V(q.x,q.y,q.z),old=root.position.clone(),jump=fresh||to.distanceTo(old)>2;root.position.copy(to)
   const spun=fresh?0:wrap(q.yaw+root.rotation.y);root.rotation.y=-q.yaw
@@ -351,24 +360,24 @@ export class Body{
   const beat=TAU*this.step,dip=this.land<.42?Math.sin(this.land/.42*Math.PI)*(1-this.land)*.13:0,bob=mix(.012,-.026,fast)*Math.cos(2*beat-TAU*plant)*on*(1-c*.6)
   // Hips and spine. A long weapon turns the body side-on so both arms reach it.
   const turn=long?-.64:kind==='pistol'?-.12:bare?0:-.3,lean=mix((bare?.03:.1)+.15*fast*(back?-.2:1),.46,c)-aim*(bare?.12:.3)+dip*1.2-.1*this.flinch-.05*this.kick
-  const hip=V(.012*Math.sin(clock*.6+(q.id||0))*(1-on),mix(bare?.945:.928,.45,c)-.03*fast+bob+.03*air-dip-.012*Math.abs(this.lag),mix(.015,.15,c)+Math.max(0,lean)*.09)
+  const hip=V(.012*Math.sin(clock*.6+(q.id||0))*(1-on),mix(bare?.945:.928,.45,c)-.03*fast+bob+.03*air-dip-.012*Math.abs(this.lag),mix(.015,.15,c)+Math.max(0,lean)*.09);if(show)hip.x+=show.shift
   const qh=turned(Y,turn*.35-this.lag*.8+.13*Math.cos(beat+Math.PI)*on*(back?-1:1)*(1-c*.6),Z,.045*Math.sin(beat-TAU*plant*.5)*on*(1-c),X,-lean*.35)
-  const qc=turned(Y,turn-(bare?.12*Math.cos(beat+Math.PI)*on:0)-this.lag*.12,Z,-this.move.x*.011-.05*this.flinch,X,-lean-.006*breath)
-  const place=this.trunk(hip,qh,qc,turned(Y,long?-.05:0,X,aim*.8-(long?.13:kind==='pistol'?.06:0)*(1-this.busy)-.14*this.flinch-.3*dip,Z,long?-.2*(1-this.busy*.6):0))
+  const qc=turned(Y,turn-(bare?.12*Math.cos(beat+Math.PI)*on:0)-this.lag*.12,Z,-this.move.x*.011-.05*this.flinch,X,-lean-.006*breath,...(show?[Y,show.turn,X,show.bow,Z,show.tip]:[]))
+  const place=this.trunk(hip,qh,qc,turned(Y,long?-.05:0,X,aim*.8-(long?.13:kind==='pistol'?.06:0)*(1-this.busy)-.14*this.flinch-.3*dip,Z,long?-.2*(1-this.busy*.6):0));if(show)this.bones[HEAD].quaternion.copy(turned(Y,show.look[0],X,show.look[1],Z,show.look[2]))
   // Weapon, held relative to the shoulders and always pointing where the player looks.
-  const w=this.weapon,hand=this.gun.hand,rise=V(0,.0045*breath,0),SL=place(at('shoulder',-1)).add(rise),SR=place(at('shoulder',1)).add(rise);let left,right
+  const w=this.weapon,hand=this.gun.hand,rise=V(0,.0045*breath+(show?.shrug||0),0),SL=place(at('shoulder',-1)).add(rise),SR=place(at('shoulder',1)).add(rise);let left,right
   hand.position.set(0,0,0);hand.quaternion.identity()
   if(bare){
    // Arms hang and swing against the legs, bending as the pace picks up.
    const arms=[-1,1].map(s=>{const f=Math.cos(beat+(s>0?0:Math.PI))*on*(back?-.6:1);return V(s*(.095+.02*fast),-.485+.15*fast+.05*c+.05*Math.max(0,f)*(1+fast),-.05-.14*fast-f*(.1+.15*fast)-.12*c).applyAxisAngle(Y,-this.lag*.3).add(s<0?SL:SR)})
-   w.quaternion.copy(turned(X,-1.32+.62*fast+.2*c));right=arms[1];left=arms[0];w.position.copy(right).sub(rightWrist.clone().applyQuaternion(w.quaternion));hand.position.copy(left.clone().sub(w.position).applyQuaternion(q2.copy(w.quaternion).invert()).sub(leftWrist))
+   right=arms[1];left=arms[0]
   }else{
    const qa=turned(X,aim),spot=this.at.clone(),tilt=new T.Quaternion(),t=q.reload?1-q.reload/GUNS[q.gun].reload:0,b=this.busy
-   spot.y+=.0055*breath+bob*.35-dip*.3;spot.x+=.006*Math.sin(beat)*on;spot.z+=.035*this.kick
+   if(show)spot.add(show.spot);spot.y+=.0055*breath+bob*.35-dip*.3;spot.x+=.006*Math.sin(beat)*on;spot.z+=.035*this.kick
    tilt.setFromEuler(new T.Euler(.32*b+.05*this.kick,.22*b,-.42*b));spot.add(V(-.02,-.05,.02).multiplyScalar(b))
    // A weapon just taken out comes up from the hip.
    const low=1-smooth(this.drawn/.32);if(low){spot.add(V(.02,-.2,.07).multiplyScalar(low));tilt.multiply(q1.setFromAxisAngle(X,-.6*low))}
-   if(kind==='knife'){const s=this.swing<.4?Math.sin(this.swing/.4*Math.PI):0;spot.add(V(-.16*s,.12*s,-.16*s));tilt.setFromEuler(new T.Euler(-.75-.5*s,.3*s,.35+.9*s))}
+   if(kind==='knife'){const s=this.swing<.4?Math.sin(this.swing/.4*Math.PI):0;spot.add(V(-.16*s,.12*s,-.16*s));tilt.setFromEuler(new T.Euler(-.42-.5*s,.12+.3*s,.12+.9*s))}
    if(kind==='nade'){
     // Pull the pin at the chest, wind up beside the head, then follow through.
     const up=smooth((this.pull-.2)/.25),go=this.hurl<.5?this.hurl/.5:1
@@ -376,6 +385,7 @@ export class Body{
     else if(this.pull)spot.lerp(q.low?V(.24,-.34,-.1):V(.24,.2,.02),up).add(V(-.1,0,.02).multiplyScalar(smooth(this.pull/.14)*(1-up)))
     tilt.setFromEuler(new T.Euler(q.low?-.4*up:.5*up,0,.1));this.gun.root.children[0].visible=q.bag?.[5]?.ammo!==0
    }
+   if(show)tilt.premultiply(q1.setFromEuler(show.tilt))
    w.position.copy(place(V(0,1.43,0))).add(spot.applyQuaternion(qa))
    // Looking down brings the stock into the vest, so the weapon moves out to clear it.
    if(long){const down=Math.max(0,-aim);w.position.add(V(.01,.04*down,-.02-.12*down))}
@@ -387,8 +397,9 @@ export class Body{
    const carrying=move&&!meta.twin&&move.k>.5
    if(meta.twin)hand.position.x=-.2
    else if(!meta.hold){
-    const free=kind==='nade'&&this.pull&&this.pull<.5?track(this.pull,[[0,V(-.02,.02,-.02)],[.12,V(0,.05,0)],[.2,V(0,.05,0)],[.5,V(-.3,-.05,-.05)]]):V(-.27,-.02,.02).add(kind==='nade'&&(this.pull>.4)?V(-.02,.2,-.14):ZERO)
-    hand.position.copy(free.applyQuaternion(q2.copy(tilt).invert()))
+    // The empty hand is held up in front, palm in. It pulls a grenade's pin, then points where the throw goes.
+    const pin=kind==='nade'&&this.pull?smooth(this.pull/.12)*(1-smooth((this.pull-.2)/.3)):0,wind=kind==='nade'&&this.pull?smooth((this.pull-.3)/.3):0
+    left=place(V(0,1.43,0)).add(V(kind==='nade'?-.17:-.15,-.2+.12*wind,-.31-.12*wind).add(rise)).lerp(world(leftWrist.clone().add(V(0,.05,0))),pin)
    }else if(move){
     hand.position.copy(move.hand)
     if(carrying)hand.quaternion.copy(move.rotation)
@@ -397,13 +408,20 @@ export class Body{
     const m=mag?V((mag[2]||0)/100-.02,mag[1]/100+.02,-mag[0]/100):V(-.02,-.1,-.05),h=V(meta.hold[2]==='wrap'?-.02:0,meta.hold[1]/100,-meta.hold[0]/100),belt=V(-.14,-.34,.02)
     hand.position.copy(track(t,[[0,ZERO],[.15,m.clone().sub(h)],[.22,m.clone().sub(h).add(V(-.02,-.09,0))],[.38,belt],[.46,belt],[.6,m.clone().sub(h)],[.78,ZERO]]))
    }
-   left=world((carrying?gripWrist.clone().applyQuaternion(hand.quaternion):leftWrist.clone()).add(hand.position))
+   if(meta.hold||meta.twin)left=world((carrying?gripWrist.clone().applyQuaternion(hand.quaternion):leftWrist.clone()).add(hand.position))
    // Slide a far support hand back along the weapon if the arm would come up short.
-   const span=SL.distanceTo.bind(SL),full=L.arm+L.fore;for(let i=0;!carrying&&i<14&&span(left)>(long&&i<7?full*.93:full-.006);i++){hand.position.z+=.012;left=world(leftWrist.clone().add(hand.position))}
+   const span=SL.distanceTo.bind(SL),full=L.arm+L.fore;for(let i=0;(meta.hold||meta.twin)&&!carrying&&i<14&&span(left)>(long&&i<7?full*.93:full-.006);i++){hand.position.z+=.012;left=world(leftWrist.clone().add(hand.position))}
+   // On the menu the free hand can let go to do something else.
+   if(show?.off>0){const k=show.off;left.lerp(place(show.hand.clone()),k).add(V(-.05,-.05,-.05).multiplyScalar(Math.sin(k*Math.PI)))}
   }
+  this.gun.relax?.(show&&meta.hold?show.off:0)
   for(const [s,S,W,i] of [[-1,SL,left,ARM(-1)],[1,SR,right,ARM(1)]]){
-   const pole=bare?V(s*.35,-.25,1):s<0?V(-.4,-.95,.12):V(kind==='nade'&&this.pull>.3&&!q.low?.9:.46,-.9,.26),[E,H]=this.reach(S,W,L.arm,L.fore,pole)
-   this.limb(i,S,E,H,run('shoulder','elbow',s),run('elbow','wrist',s),qc)
+   // Elbows swing to where the wrist stays straight, as long as that is somewhere an elbow can go.
+   const free=bare||s<0&&!meta.hold&&!meta.twin,off=s<0?show?.off||0:0,axis=()=>s>0?rightAxis.clone().applyQuaternion(w.quaternion):leftAxis.clone().applyQuaternion(hand.quaternion).applyQuaternion(w.quaternion)
+   const pole=bare?V(s*.35,-.25,1):s<0?V(-.4,-.95,.12):V(kind==='nade'&&this.pull>.3&&!q.low?.9:.46,-.9,.26);if(!free)pole.addScaledVector(axis(),-1.5*(1-off))
+   const [E,H]=this.reach(S,W,L.arm,L.fore,pole);this.limb(i,S,E,H,run('shoulder','elbow',s),run('elbow','wrist',s),qc)
+   if(free)this.rest(s,E,H,bare?V(s,.05,-.3):off?V(-.7,.35,-.6).lerp(show.palm,off):V(-.7,.35,-.6));else if(off)this.rest(s,E,H,show.palm,off)
+   this.wrist(s,H,axis())
   }
   const twist=turned(Y,-this.lag),heading=back?-1:1
   for(const s of [-1,1]){
@@ -433,12 +451,13 @@ export class Body{
    const i=s>0?1:0,a=REST[THIGH(s)].clone().sub(REST[HIPS]).applyQuaternion(qh).add(hip),end=V(s*(.16+.05*s),d>0?.075:.1,-d*(s>0?.4:.3)).applyQuaternion(face)
    const foot=this.start[i].clone().setY(mix(this.start[i].y,.095,k)).lerp(end,n);this.leg(s,a,foot,V(s*(.25+.7*n),d>0?.9*n:-.2*n,-1).applyQuaternion(face),qh,turned(Y,this.twist*n-s*(.2+.35*n),X,d>0?.75*n:-1.35*n))
   }
-  const S=[-1,1].map(s=>place(at('shoulder',s))),hang=s=>V(s*.16,-.42,-.16),ends=[-1,1].map((s,i)=>{const o=V(s*(s>0?.4:.33),0,d*(s>0?.16:-.2)).applyQuaternion(face).add(S[i]);o.y=.05;return hang(s).add(S[i]).lerp(o,n)}),{rightWrist,leftWrist}=this.gun.info,w=this.weapon,hand=this.gun.hand
+  const S=[-1,1].map(s=>place(at('shoulder',s))),hang=s=>V(s*.16,-.42,-.16),ends=[-1,1].map((s,i)=>{const o=V(s*(s>0?.4:.33),0,d*(s>0?.16:-.2)).applyQuaternion(face).add(S[i]);o.y=.05;return hang(s).add(S[i]).lerp(o,n)}),{rightWrist,rightAxis,leftAxis}=this.gun.info,w=this.weapon
   ends.forEach(e=>{e.y=Math.max(.045,e.y)})
   const [EL,HL]=this.reach(S[0],ends[0],L.arm,L.fore,V(-.6,.2*n,.5)),[ER,HR]=this.reach(S[1],ends[1],L.arm,L.fore,V(.6,.2*n,.5))
-  this.limb(ARM(-1),S[0],EL,HL,run('shoulder','elbow',-1),run('elbow','wrist',-1),qc);this.limb(ARM(1),S[1],ER,HR,run('shoulder','elbow',1),run('elbow','wrist',1),qc)
-  // The weapon ends up on its side, still in the open hand.
-  w.quaternion.copy(turned(Y,-.7*n+this.twist*n,X,-.9*k*(1-n),Z,-1.45*n));w.position.copy(HR).sub(rightWrist.clone().applyQuaternion(w.quaternion));if(n>.5)w.position.y=Math.max(w.position.y,mix(w.position.y,.045,(n-.5)*2))
-  hand.position.copy(HL.clone().sub(w.position).applyQuaternion(q2.copy(w.quaternion).invert()).sub(leftWrist))
+  this.limb(ARM(-1),S[0],EL,HL,run('shoulder','elbow',-1),run('elbow','wrist',-1),qc);this.limb(ARM(1),S[1],ER,HR,run('shoulder','elbow',1),run('elbow','wrist',1),qc);const bare=this.kind==='empty'
+  // The weapon ends up on its side, still in the open hand. Empty hands lie in line with the arms.
+  if(bare)this.rest(1,ER,HR,V(.3,1,0));else{w.quaternion.copy(turned(Y,-.7*n+this.twist*n,X,-.9*k*(1-n),Z,-1.45*n));w.position.copy(HR).sub(rightWrist.clone().applyQuaternion(w.quaternion));if(n>.5)w.position.y=Math.max(w.position.y,mix(w.position.y,.045,(n-.5)*2))}
+  this.rest(-1,EL,HL,V(-.3,1,0));this.wrist(1,HR,rightAxis.clone().applyQuaternion(w.quaternion));this.wrist(-1,HL,leftAxis.clone().applyQuaternion(this.gun.hand.quaternion).applyQuaternion(w.quaternion))
  }
 }
+

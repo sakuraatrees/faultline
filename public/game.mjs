@@ -183,7 +183,7 @@ function ownList(){
  for(const m of maker.list){const b=document.createElement('button'),n=document.createElement('b'),s=document.createElement('small');b.className='mapCard face';b.dataset.map=m.id;n.textContent=m.name;s.textContent='By '+m.by;b.append(maker.card(m.id),n,s);b.setAttribute('aria-pressed',m.id===mapPick);b.onclick=()=>{mapPick=m.id;save('map',m.id);rooms();ownList();ui('tick')};g.append(b)}
 }
 const known=id=>id==='mix'||mapPick!==id||MAPS[id]&&!MAPS[id].own||maker.list.some(m=>m.id===id)
-maker.watchers.add(()=>{if(!known(mapPick)&&maker.told)mapPick='mix';maker.told=true;rooms();if(!$('ownMaps').hidden)ownList()})
+maker.watchers.add(()=>{if(!known(mapPick))mapPick='mix';rooms();if(!$('ownMaps').hidden)ownList()})
 // What the menu says about a map, whether or not this browser has it yet.
 const about=id=>{const m=maker.list.find(q=>q.id===id)||MAPS[id];return m&&(m.own||m.theme!==m.id)?{name:m.name,note:'By '+(m.by||'a player')+', '+THEMES[m.theme].name+' theme',scene:m.theme}:{name:MAPS[id]?.name||'Player map',note:MAPS[id]?.blurb||'Made by a player',scene:MAPS[id]?id:'relay'}}
 for(let [id,name] of [...Object.values(MAPS).map(m=>[m.id,m.name]),['mix','Rotation']]){

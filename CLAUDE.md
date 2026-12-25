@@ -68,7 +68,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `public/arsenal.mjs`: every weapon and knife model, with the `meta` that places hands and drives animation. `public/rig.mjs`: its drawing kit.
 - `public/guns.mjs`: weapon materials, skins on models, hands, and `Studio`, which renders weapons for the menus.
 - `public/loadout.mjs`: the Loadout page (tab id `armory`) and the buy menu.
-- `public/hall.mjs`: the player standing on the main menu. It shares the menus' `Studio` renderer and sleeps while nobody can see it.
+- `public/hall.mjs`: the player standing on the main menu. `IDLES` holds what they do while waiting, and `stance` picks one. It shares the menus' `Studio` renderer and sleeps while nobody can see it.
 - `public/inventory.mjs`: inventory page, case reel, skin inspection, and the host's DEV page.
 - `public/crosshair.mjs`: crosshair settings, drawing (also used by the HUD), share codes and the Crosshair page. Saved in the browser as `prefs.cross`.
 - `public/hud.mjs`: 2D canvas HUD, scoreboard, kill feed. `public/ui.mjs`: icons, radar and guide page.
@@ -140,7 +140,10 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `weight` in `viewmodel.mjs` is the sway and landing dip. It fades out while aiming, so sights stay true.
 - First-person light strength is `hand` in `TIME` in `sky.mjs`. It also scales the reflections, so guns stay dark at night.
 - Raiders wear an olive balaclava, checked shirt with rolled sleeves and khaki vest. Wardens wear a black gas mask and dark kit. Keep the two outlines and tones far apart, since nothing else marks the teams.
-- In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model. `rumple` makes the folds, `trim` rounds a cut edge (a bare `Math.max` comes out ragged), and `under` drops shirt hidden by the vest. `vSurf.z` picks the cloth in the shader: .06 skin, .3 gear, .44 checked shirt body, .46 its sleeves, .5 plain, .52 knitted, .62 webbing.
+- In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model. `drape` makes the folds, `trim` rounds a cut edge (a bare `Math.max` comes out ragged), and `under` drops shirt hidden by the vest. `vSurf.z` picks the cloth in the shader: .06 skin, .3 gear, .44 checked shirt body, .46 its sleeves, .5 plain, .52 knitted, .62 webbing.
+- Bodies have wrist bones (`PALM`). `Body.rest` puts an empty hand in line with its forearm, and elbows swing to keep wrists straight, so never give a hand a fixed angle. A test checks every weapon and idle.
+- `new Body(...,true)` is the menu's close-up version: `display` in `guns.mjs` gives it the full weapon and hands instead of the light ones from `distant`.
+- Joints of the body are in `J`. The sleeve check in the shader follows the arm from `J.shoulder`, but its axes are written out, so update them if the arm's direction changes.
 - Don't use `Math.hypot` in `volume.mjs` or the body volumes. It is far slower than `Math.sqrt`, and they run millions of times.
 - Bullet marks are flat decals. `facing` in `world.mjs` finds the surface from the collision boxes.
 - Shot effects are pooled in `world.mjs`. Reuse them through `effect`, since new materials mid-fight cause stutter.
