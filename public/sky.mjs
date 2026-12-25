@@ -19,7 +19,7 @@ const SKY={
  fog:{cover:1,over:1,dim:.4,fill:1,thick:2.6,wind:.1}
 }
 // Shared by every material on a map: rain darkens and shines it, snow settles on top, and burst breaks it up.
-export const ground={wet:{value:0},snow:{value:0},burst:{value:0},shine:{value:hex(0x8fa3b8)},shade:{value:null},bounce:{value:null},strength:{value:1}}
+export const ground={wet:{value:0},snow:{value:0},burst:{value:0},shine:{value:hex(0x8fa3b8)},shade:{value:null},bounce:{value:null},strength:{value:1},blaze:{value:new T.Vector4()}}
 // How closed in each spot on a map is, seen from above: red is how much stands near it, green how tall that is.
 // Made from the collision boxes, so every map gets soft corners without extra lights.
 const shades={}
@@ -62,7 +62,7 @@ export function weathered(root){
   const before=m.onBeforeCompile,plain=before===T.Material.prototype.onBeforeCompile,lit=!m.isMeshBasicMaterial
   m.onBeforeCompile=(s,r)=>{
    if(!plain)before.call(m,s,r)
-   Object.assign(s.uniforms,{wet:ground.wet,snow:ground.snow,burst:ground.burst,shine:ground.shine,shade:ground.shade,bounce:ground.bounce,strength:ground.strength})
+   Object.assign(s.uniforms,{wet:ground.wet,snow:ground.snow,burst:ground.burst,shine:ground.shine,shade:ground.shade,bounce:ground.bounce,strength:ground.strength,blaze:ground.blaze})
    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 cell;uniform float burst;varying vec3 vSpot;vec3 toss(vec3 p){return fract(sin(vec3(dot(p,vec3(12.1,31.7,7.3)),dot(p,vec3(26.9,18.3,41.1)),dot(p,vec3(5.7,61.3,17.9))))*4375.85)*2.-1.;}')
     .replace('#include <begin_vertex>',`#include <begin_vertex>
     if(burst>0.&&dot(cell,cell)>0.){
@@ -71,7 +71,7 @@ export function weathered(root){
      transformed=cell+w+(normalize(cell-vec3(0.,-26.,0.))*(1.+.8*h.x)+h*.35)*burst;
     }
     vSpot=(modelMatrix*vec4(transformed,1.)).xyz;`)
-   if(lit)s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float wet,snow,strength;uniform vec3 shine;uniform sampler2D shade,bounce;varying vec3 vSpot;\nfloat grit(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}')
+   if(lit)s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float wet,snow,strength;uniform vec3 shine;uniform vec4 blaze;uniform sampler2D shade,bounce;varying vec3 vSpot;\nfloat grit(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}')
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     float up=dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz);
     vec3 facing=normalize((vec4(normal,0.)*viewMatrix).xyz);
@@ -90,7 +90,11 @@ export function weathered(root){
     float film=wet*smoothstep(.52,.93,up)*smoothstep(.21,.76,stain);
     diffuseColor.rgb*=1.-wet*.115-film*.27;
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.83,.9)*(.82+.3*diffuseColor.g),snow*smoothstep(.35,.85,up)*.86);`)
-    .replace('#include <opaque_fragment>',`#ifndef USE_ALPHATEST
+    .replace('#include <opaque_fragment>',`if(blaze.w>.001){
+     // Firelight from the charge going off.
+     vec3 away=blaze.xyz-vSpot;outgoingLight+=(diffuseColor.rgb+.02)*vec3(1.,.56,.24)*blaze.w*(.22+.78*max(0.,dot(facing,normalize(away))))/(1.+dot(away,away)*.045);
+    }
+    #ifndef USE_ALPHATEST
     vec3 pool=texture2D(bounce,floorUV).rgb*inside*strength;
     outgoingLight+=pool*(.042+diffuseColor.rgb*.53)*(1.-smoothstep(1.3,4.6,vSpot.y));
     if(wet>0.){

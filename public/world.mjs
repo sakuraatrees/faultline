@@ -2,6 +2,7 @@ import {T,V,cube,dark,gold,rand,group,box,batch,texture} from './kit.mjs'
 import {eye,dist,clamp,GUNS,launch,glide,spent} from './sim.mjs'
 import {VIEW} from './recoil.mjs'
 import {Haze} from './haze.mjs'
+import {Blast} from './blast.mjs'
 import {MAPS} from './maps.mjs'
 import {buildStage,lights} from './stages.mjs'
 import {sharpen} from './materials.mjs'
@@ -68,7 +69,7 @@ export class World{
   b.add(red);red.position.y=.35;this.red=red
   const blob=new T.MeshBasicMaterial({color:0x11191d,transparent:true,opacity:.35,depthWrite:false,map:shadowTex})
   for(let i=0;i<10;i++){this.models[i]=new Body(s,i>4?1:0,blob);this.models[i].root.visible=false}
-  this.puff_=cloud;this.finale=new Finale(this);this.factor=1;this.resize()
+  this.puff_=cloud;this.bang=new Blast(s);this.quake=0;this.finale=new Finale(this);this.factor=1;this.resize()
  }
  // A grenade without the hand that held it.
  loose(kind){return distant(kind).info.bare}
@@ -108,7 +109,7 @@ export class World{
  drop(f){f.obj.removeFromParent();this.pool[f.kind].push(f.obj)}
  // Builds weapons ahead of time, one now and then, so buying or drawing one doesn't stutter.
  warm(list){this.queue=list.slice()}
- reset(){this.finale.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=0;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
+ reset(){this.finale.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=this.quake=0;this.bang.stop();this.gone=false;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
  // Guns, grenades and kits on the ground. They tumble out to where they come to rest.
  floor(drops,now){
   const seen=new Set()
@@ -141,6 +142,12 @@ export class World{
    if(e.y<.6){const r=.55,at=V(e.x,Math.max(.01,e.y-.06),e.z);this.mark(at,V(0,1,0),r*2.6)}
    if(this.last)this.shake=Math.max(this.shake,clamp(1.3-dist(this.last,e)/16,0,1))
   }
+ }
+ // The charge. It happens around you while you keep playing.
+ detonate(e){
+  const at=V(e.x,(e.y||0)+.2,e.z),d=this.cam.position.distanceTo(at);this.gone=true;this.bang.start(at);this.haze.blow({x:e.x,y:e.y||0,z:e.z});this.sky.flash=Math.max(this.sky.flash,.75)
+  for(const [size,ttl,color] of [[34,.3,0xffb35c],[13,.16,0xffffff]]){const o=this.effect('flash',ttl,()=>this.spark());o.material.color.set(color);o.position.copy(at).setY(at.y+1.5);o.scale.setScalar(size)}
+  this.jar={wait:d/340,k:clamp(1.5-d/38,.3,1.35)}
  }
  spark(){return new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))}
  // shown means the flash and kick were already played, before the server answered.
@@ -226,7 +233,10 @@ export class World{
   }
   for(const [n,o] of this.nades)if(!seen.has(n))this.putAway(n,o)
   this.floor(r.drops,r.t)
-  this.charge.visible=!!r.bomb
+  if(r.phase==='armed')this.gone=false
+  this.charge.visible=!!r.bomb&&!this.gone;this.bang.tick(dt,this.sky.smoke||[1,1,1],{low:.35,medium:.65,high:1}[opts.detail]??1)
+  // The ground shakes when the wave reaches you.
+  if(this.jar&&(this.jar.wait-=dt)<=0){this.quake=Math.max(this.quake,this.jar.k);this.jar=null}
   if(r.bomb){
    this.charge.position.set(r.bomb.x,r.bomb.y||0,r.bomb.z);this.red.scale.setScalar(.4+Math.sin(clock*13)*.3)
   }
@@ -247,7 +257,8 @@ export class World{
   // From the hip your view shows part of the climb, and shots land above the crosshair by the rest. gap is that rest.
   this.follow+=((me.zoom?1:VIEW)-this.follow)*(1-Math.exp(-15*dt));const kx=me.rx||0,ky=me.ry||0;this.gap=[kx*(1-this.follow),ky*(1-this.follow)]
   cam.rotation.set(clamp(me.pitch+ky*this.follow+(me.jolt||0),-1.54,1.54),-me.yaw-kx*this.follow,0)
-  this.shake*=Math.exp(-5*dt);if(this.shake>.01&&opts.shake!==false){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z=Math.sin(clock*53+2)*k*.8}
+  this.quake*=Math.exp(-2.1*dt);if(this.quake>.01&&opts.shake!==false){const k=this.quake*.034;cam.rotation.x+=(Math.sin(clock*37)+.6*Math.sin(clock*71+2))*k;cam.rotation.y+=(Math.sin(clock*31+1)+.5*Math.sin(clock*59))*k;cam.rotation.z+=Math.sin(clock*27+2)*k*.9}
+  this.shake*=Math.exp(-5*dt);if(this.shake>.01&&opts.shake!==false){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z+=Math.sin(clock*53+2)*k*.8}
   // Bolt-action scopes drop while the bolt is worked, as in CS2.
   const gun=GUNS[me.gun],scoped=this.scoped=!!(me.alive&&me.zoom&&gun.scope&&!me.reload&&!(gun.bolt&&this.view.now?.a.id===me.gun&&this.view.since<1.05))
   let fov=scoped?(gun.scope==='optic'?38:me.close?10:27):me.zoom&&gun.slot<3&&!gun.scope?opts.fov*.78:opts.fov

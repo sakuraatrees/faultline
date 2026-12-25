@@ -203,7 +203,9 @@ can plant. Stand inside the yellow boundary and hold E still for 3 seconds.
 Wardens win by surviving 100 seconds without a plant or by eliminating all
 Raiders before a plant. Once armed, hold E next to the charge for 10 seconds
 to defuse it before its 40-second timer runs out. A defuse kit ($400) cuts
-that to 5. Get clear in the last seconds: the blast kills anyone close.
+that to 5. Get clear in the last seconds: the blast kills within about 14
+meters (11 in armor), goes through walls, and hurts less the further away you
+are. Past about 28 meters it does nothing.
 
 MONEY
 Everyone starts a match with $800, so the first round is fought with pistols.

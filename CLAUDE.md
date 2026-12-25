@@ -62,6 +62,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - `public/viewmodel.mjs`: first-person weapon, hands, firing, reload, knife and inspect animation, plus reload sound `cues`.
 - `public/body.mjs`: player models. Clothes are distance volumes turned into one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
 - `public/forest.mjs`: art for GT FOREST.
+- `public/blast.mjs`: the charge going off. One draw call the graphics card animates by itself, and a shock wave.
 - `public/noel.mjs`: art for Winterfest, the Christmas market.
 - `public/festive.mjs`: snow and lights on the main menu, shown while `festive` in `climate.mjs` says it is Christmas.
 - `public/stages.mjs`: art, sky and lighting for each map. `public/kit.mjs`: mesh helpers, including `batch`.
@@ -141,11 +142,12 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - First-person light strength is `hand` in `TIME` in `sky.mjs`. It also scales the reflections, so guns stay dark at night.
 - Raiders wear an olive balaclava, checked shirt with rolled sleeves and khaki vest. Wardens wear a black gas mask and dark kit. Keep the two outlines and tones far apart, since nothing else marks the teams.
 - In `body.mjs`, `camo` is `[coat, trousers]`: 1 is camouflage, .5 plain woven cloth with folds, 0 has no cloth detail at all. The tests cap triangles per model. `drape` makes the folds, `trim` rounds a cut edge (a bare `Math.max` comes out ragged), and `under` drops shirt hidden by the vest. `vSurf.z` picks the cloth in the shader: .06 skin, .3 gear, .44 checked shirt body, .46 its sleeves, .5 plain, .52 knitted, .62 webbing.
-- Bodies have wrist bones (`PALM`). `Body.rest` puts an empty hand in line with its forearm, and elbows swing to keep wrists straight, so never give a hand a fixed angle. A test checks every weapon and idle.
+- Bodies have real human measurements: about 50 cm across the shoulders in clothes. Players asked for no bulk, so keep vests and sleeves thin. Bodies have wrist bones (`PALM`). `Body.rest` puts an empty hand in line with its forearm, and elbows swing to keep wrists straight, so never give a hand a fixed angle. A test checks every weapon and idle.
 - `new Body(...,true)` is the menu's close-up version: `display` in `guns.mjs` gives it the full weapon and hands instead of the light ones from `distant`.
 - Joints of the body are in `J`. The sleeve check in the shader follows the arm from `J.shoulder`, but its axes are written out, so update them if the arm's direction changes.
 - Don't use `Math.hypot` in `volume.mjs` or the body volumes. It is far slower than `Math.sqrt`, and they run millions of times.
 - Bullet marks are flat decals. `facing` in `world.mjs` finds the surface from the collision boxes.
+- The charge: `BOMB` and `shatter` in `match.mjs` decide the damage, on a bell curve like CS2. `World.detonate` starts the show. `Blast.tick` draws it once, unseen, on the first frame, so nothing is built mid-match. Its firelight is the `blaze` uniform in `sky.mjs`. Never add a real light mid-match, since that rebuilds every material.
 - Shot effects are pooled in `world.mjs`. Reuse them through `effect`, since new materials mid-fight cause stutter.
 - `map-*.jpg` are captures of each map, used by the menu and the crosshair preview. A new map needs one.
 - Weapon slots: 1 primary, 2 pistol, 3 knife, 4 Zeus, 5 the grenade in hand, 6 empty hands (`hands`, flag `empty`). Grenades you carry are counted in `p.nades`, and `p.bag[5]` exists only while one is held. `p.bag` is keyed by slot, and a player can only buy what is in `p.loadout[team]`.

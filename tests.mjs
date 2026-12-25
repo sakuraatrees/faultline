@@ -138,6 +138,14 @@ test('Plant progress cancels on release and Wardens can defuse after a plant',()
  b.x=-16;b.z=-8;a.alive=false
  ticks(m,590,b,{use:true});assert.equal(m.phase,'armed','ten seconds without a kit');ticks(m,14,b,{use:true});assert.equal(m.reason,'Charge defused');assert.equal(m.winner,1)
 })
+test('The charge kills anyone close, hurts those further out and spares the far side of the map',()=>{
+ const harm=(d,armor=0)=>{const {m,a}=pair();ticks(m,725);Object.assign(a,{x:d,z:0,hp:100,armor});m.shatter({x:0,y:0,z:0});return 100-a.hp}
+ for(const d of [0,5,10,14])assert.equal(harm(d),100,d+' m')
+ assert.equal(harm(10,100),100);assert.ok(harm(14,100)<100,'armor saves you at 14 m')
+ let last=100;for(const d of [15,17,20,23]){const h=harm(d);assert.ok(h>0&&h<last,d+' m does '+h);last=h}
+ assert.equal(harm(30),0)
+ const {m,a}=pair();ticks(m,725);Object.assign(a,{x:0,z:0});m.free={damage:false};m.shatter({x:0,y:0,z:0});assert.equal(a.hp,100)
+})
 test('B detonation and unplanted timeout award opposite teams',()=>{
  let {m,a}=pair();ticks(m,725);a.x=17;a.z=-8
  ticks(m,183,a,{use:true});assert.equal(m.bomb.site,'B')

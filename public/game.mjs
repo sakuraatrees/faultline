@@ -400,7 +400,11 @@ function event(e){
   if(e.victim===myId&&!self)sound(e.head?'dink':'hit',.7,{to:'ui',rate:.8})
   const v=e.kill&&e.victim!==myId&&players.find(p=>p.id===e.victim);if(v)place('fall',.7,v,{delay:.35,rate:vary})
  }
- if(e.kind==='blast')sound('blast',.8,{send:.2})
+ if(e.kind==='blast'){
+  // Heard everywhere, a moment later and duller from far away.
+  world.detonate(e);const d=dist(me,e);mixer.play('blast',clamp(1.25-d/70,.6,1.15),{from:e,delay:d/340,tone:d>18?Math.max(2200,9000-d*150):0,send:.25});if(d>12)mixer.play('boom-far',.7,{from:e,delay:d/340+.12,send:.3})
+  if(d<18)setTimeout(()=>{if(me?.alive&&r?.phase!=='buy')mixer.deafen(2.2-d*.08)},600)
+ }
  if(e.kind==='toss'){world.toss(e,self);near('throw',.6,self?null:e)}
  if(e.kind==='clink')place('bounce',.8*e.v+.12,e,{rate:vary})
  if(e.kind==='boom'){world.blast(e,true);const d=dist(me,e),k=clamp((d-8)/22,0,1);place('boom',1.2*Math.sqrt(1-k),e,{send:.25});if(k)place('boom-far',1.5*Math.sqrt(k),e,{send:.25})}

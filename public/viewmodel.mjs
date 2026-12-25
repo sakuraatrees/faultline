@@ -25,7 +25,9 @@ const TAU=Math.PI*2
 // back of the hand. A karambit is held the other way round, ring at the thumb and blade past the little finger.
 const lying=(f,b)=>{f=V(...f).normalize();const r=V(...b).cross(f).normalize(),n=f.clone().cross(r);return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(n,r,f.negate()))}
 const HOLD={blade:{at:V(.1,-.1,-.36),q:lying([.3,.28,-.9],[.12,.8,.6])},karambit:{at:V(.12,-.125,-.36),q:lying([-.42,.5,-.78],[.02,.75,.62])}}
-const RING=P(1.2,-10.9),TURNED=-5.5,OFF={at:V(-.105,-.135,-.38),q:new T.Quaternion().setFromEuler(new T.Euler(.12,-.78,-1.3,'YXZ'))}
+const RING=P(1.2,-10.9),TURNED=-5.5
+// The free hand is raised and open, in line with its forearm. f is where the fingers point and b out of its back.
+const OFF={at:V(-.193,-.112,-.375),elbow:V(-.345,-.38,-.1),q:(()=>{const f=V(.3,.55,-.78).normalize(),r=f.clone().cross(V(-.7,.55,.3)).normalize();return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(f.clone().cross(r),r,f.clone().negate()))})()}
 // When each reload sound lands. Shared with game.mjs. empty adds the rack.
 export function cues(id,empty){
  const g=GUNS[id]
@@ -68,7 +70,7 @@ export class Viewmodel{
    const cup=meta.hold[2]==='cup';h.left=cup?support(-1,size.left):grasp(-1,size.left);h.leftGrab=h.feed?loader(meta,size):meta.kind==='shell'?pose('pinch',-1):grasp(-1,size.mag);root.add(h.left,h.leftGrab)
    h.home=P(meta.hold[0],cup?size.left.bottom:meta.hold[1])
   }
-  if(meta.kind==='knife'){const rest=poseOf('rest');h.off=drifting([rest,{...rest,q:relaxed(1.45)},{...rest,q:relaxed().map((n,f)=>n.map((a,j)=>a+(j?.12*Math.sin(f*1.7+.6):0)))}],-1);root.add(h.off)}
+  if(meta.kind==='knife'){const rest={...poseOf('rest'),q:relaxed(.72)};[-.1,-.03,.05,.14].forEach((n,i)=>{rest.q[i][0]=n});h.off=drifting([rest,{...rest,q:relaxed(1.2)},{...rest,q:relaxed().map((n,f)=>n.map((a,j)=>a+(j?.12*Math.sin(f*1.7+.6):0)))}],-1);root.add(h.off)}
   if(meta.kind==='nade'){h.left=h.leftGrab=grasp(-1,{F:.9,B:.9,W:.5});root.add(h.left)}
   h.flash=group(root,...P(...(meta.muzzle||[0,0])).toArray())
   const flare=new T.Sprite(new T.SpriteMaterial({color:0xff9525,map:this.glow,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));flare.scale.setScalar(.34);h.flash.add(flare)
@@ -89,7 +91,7 @@ export class Viewmodel{
    const palm=hands[n];arm.visible=t===team&&!!palm&&!!palm.userData.bare===bare;if(!arm.visible)return
    const wrap=h.meta.hold?.[2]==='wrap',cup=h.meta.hold?.[2]==='cup'
    const wrist=h.root.worldToLocal(palm.localToWorld(palm.userData.wrist.clone()))
-   const elbow=h.root.worldToLocal(n?V(wrap?.29:h.off?.34:.25,wrap?-.295:-.36,.1):V(wrap?-.275:cup?-.228:h.off?-.42:-.27,wrap?-.285:cup?-.338:-.4,.06))
+   const elbow=h.root.worldToLocal(!n&&palm===h.off?OFF.elbow.clone():n?V(wrap?.29:h.off?.34:.25,wrap?-.295:-.36,.1):V(wrap?-.275:cup?-.228:h.off?-.42:-.27,wrap?-.285:cup?-.338:-.4,.06))
    arm.position.copy(wrist);arm.quaternion.setFromUnitVectors(Z,elbow.sub(wrist).normalize())
   }))
  }
@@ -331,17 +333,17 @@ export class Viewmodel{
   }
   // Inspecting. See flourish. Drawing a karambit or butterfly knife gets a quick spin too.
   const skin=SKINS[me.skin],tier=skin&&!skin.plain?skin.tier:0,dur=this.span=SHOW[tier],i=this.look<dur&&!nade?this.look:0
-  let show=null
+  let show=null,roll=0
   if(i){show=this.flourish(h,tier,i,dur,at,rot,long);if(show.hide)left.lerp(pouch,show.hide)
    up=bump(i,0,.4,dur-.5,dur)
    if(hook){
     if(tier>2){const a=h.a.root,q=a.quaternion.clone(),p=a.position.clone();this.regrip(h,bump(i,.12,.95,dur-1,dur-.25));a.position.applyQuaternion(q).add(p);a.quaternion.premultiply(q)}
     // Spun on the first finger into the other grip, and back again at the end.
-    else{const s=bump(i,.05,.5,dur-.6,dur-.12),p=this.regrip(h,s,s);if(s>0&&s<1)show.right=[this.spare(h,'point',1),p,[0,0,0]]}
+    else{const s=bump(i,.05,.5,dur-.6,dur-.12),p=this.regrip(h,s,s);roll=s;if(s>0&&s<1)show.right=[this.spare(h,'point',1),p,[0,0,0]]}
    }
   }
   else if(hook){
-   const s=tier>2?1-ease(this.age,.12,.66):0,p=this.regrip(h,s,s);up=s;if(s>0)show={right:[this.spare(h,'point',1),p,[0,0,0]]}
+   const s=tier>2?1-ease(this.age,.12,.66):0,p=this.regrip(h,s,s);up=roll=s;if(s>0)show={right:[this.spare(h,'point',1),p,[0,0,0]]}
   }else if(knife&&this.age<.8){
    up=meta.model==='butterfly'?1-ease(this.age,.5,.78):0
    if(meta.model==='butterfly'&&this.age<.76)show={right:this.balisong(h,.5+.5*clamp((this.age-.12)/.6,0,1),at,rot,1)}
@@ -451,6 +453,8 @@ export class Viewmodel{
   if(knife){
    // From the resting hold to the upright one that inspecting uses.
    const q=new T.Quaternion().setFromEuler(new T.Euler(low.x,low.y,low.z)).multiply(hold.q);root.quaternion.copy(q.slerp(root.quaternion.clone(),up));root.position.lerpVectors(low.at,at,up)
+   // Rolled over while it spins on the finger, so the wrist stays straight above the forearm.
+   if(roll)root.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(Z,-1.5*roll))
    // The free hand hovers open on the left, and drops out of the way for inspecting.
    const hit=this.since<.4?Math.sin(Math.PI*this.since/.4):0,sway=Math.sin(o.bob+Math.PI)*amp,back=root.quaternion.clone().invert()
    h.off.userData.sway([.35*amp+.5*hit+.06*Math.sin(o.clock*.9),.8*Math.sin(o.clock*.7)])

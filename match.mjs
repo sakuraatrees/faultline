@@ -31,6 +31,8 @@ function trace(o,v,p){
 }
 // Seconds to pull the pin, and blast radius.
 const PIN=.42,BLAST=8
+// The charge: damage at its centre, and how quickly that fades with distance in meters. Bare, 14 m kills. In armor, 11 m does.
+const BOMB={power:500,reach:8}
 // Moving slower than this is silent. A walk with a knife in hand is just under it.
 const QUIET=3.85
 // Practice options, all on or off. Turning attack off leaves the bots standing where they are.
@@ -370,11 +372,14 @@ export class Match{
    }
   }
  }
- // The charge going off kills anyone close and hurts anyone near, whichever side they are on.
+ // Damage follows a bell curve as in CS2, and goes through walls: deadly close by, a scratch far away. Armor halves it.
  shatter(at){
+  for(const s of this.smokes)s.cloud.blow({x:at.x,y:(at.y||0)+.4,z:at.z},this.time)
   for(const q of this.people){
-   const d=dist(q,at);if(!q.alive||d>16)continue
-   q.hp=Math.max(0,q.hp-Math.round(260*(1-d/16)*(q.armor?.8:1)));if(!q.hp)this.fall(q)
+   if(!q.alive||this.free&&!this.free.damage&&!q.bot)continue
+   const d=dist(q,at),force=BOMB.power*Math.exp(-d*d/(2*BOMB.reach**2)),harm=Math.round(force*(q.armor>0?.5:1));if(harm<1)continue
+   if(q.armor>0){q.armor=Math.max(0,Math.round(q.armor-force*.25));if(!q.armor)q.helmet=false}
+   q.hp=Math.max(0,q.hp-harm);q.slow=Math.min(q.slow??1,.5);if(!q.hp)this.fall(q)
    this.event('hit',{id:-1,gun:'frag',victim:q.id,damage:0,...(q.hp?{}:{kill:true,charge:true})})
   }
  }
@@ -667,7 +672,7 @@ export class Match{
    else if((p.down=(p.down||0)+STEP)>(p.bot?3:1.6)){this.spawn(p);p.down=0;this.event('back',{id:p.id})}
   }
   if(this.phase==='live'||this.phase==='armed'){this.fly();this.burn()}
-  if(this.phase==='armed'&&this.time>=this.until){const at=this.bomb;this.event('blast',at);this.finish(0,'Charge detonated',true);this.shatter(at)}
+  if(this.phase==='armed'&&this.time>=this.until){const at=this.bomb;this.event('blast',{x:at.x,y:at.y||0,z:at.z});this.finish(0,'Charge detonated',true);this.shatter(at)}
   else if(this.phase==='live'&&this.time>=this.until)this.finish(1,'Time expired')
   else if(!this.free&&(this.phase==='armed'||this.phase==='live')){
    if(!this.people.some(p=>p.alive&&p.team===1))this.finish(0,'Wardens eliminated')
