@@ -18,6 +18,15 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - To undo work, prefer `git revert`, or `git restore` on named files. Don't rewrite history, use `reset --hard` or `clean`, or add another remote unless the user asks.
 - If `git` isn't on the PATH, use `C:\Program Files\Git\cmd\git.exe`.
 
+## Working with Codex
+
+The user wants Codex used alongside Claude, to save usage and raise quality. `AGENTS.md` holds its rules.
+
+- Give Codex work that is large, self-contained and easy to check: a new module with tests, a mechanical change, or a second opinion on a risky diff. Do small edits yourself, since writing the brief costs more than the edit.
+- Run it in a git worktree outside the project (`git worktree add`), never in this folder. `music.json` and `data/` aren't in a worktree, and two agents can't overwrite each other there. Remove the worktree afterwards.
+- Name the files it may touch, what done looks like and which tests prove it. Never let both work on the same file.
+- Read its diff and run the tests yourself before committing. Its report is not proof.
+
 ## Commands
 
 - Tests: `node --test tests.mjs`
