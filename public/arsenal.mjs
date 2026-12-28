@@ -3,6 +3,7 @@
 // mag.out is the way it leaves [u,v,x], rack is the handle worked after an empty reload, port is where brass exits.
 import {Rig} from './rig.mjs'
 import {hand,frame,relaxed} from './gloves.mjs'
+import {GUNS} from './weapons.mjs'
 // K parkerized steel, F polymer furniture, B barrel steel, L bare moving parts.
 const K=0x2a2d31,F=0x212325,B=0x33363a,L=0x74797d,D=0x0c0d0f,GR=0x3a3c3e,S=0x8d9296,TAN=0x9a8260,W=0x5a3017,BR=0xb98a3e
 // A trigger guard bent from one strip of metal, or moulded thicker in polymer.
@@ -14,13 +15,13 @@ function argrip(r,cls='poly*',c=F,w=3){
  r.poly(cls,c,w,[-2.2,-2.8,3.9,-2.8,3.5,-4.6,2.7,-5.3,2.5,-6.9,2.95,-7.6,2.35,-8.4,1.75,-11.9,1.15,-12.6,-3,-12.9,-3.4,-12.2,-2.8,-8.6,-2.5,-5.6,-3.1,-4],{r:.6,b:.65,bt:1.1})
  return r.poly('grip',0x1d1f21,w+.1,[-1.8,-5.6,1.7,-5.8,1.9,-7.4,1.2,-11.6,-2.6,-11.8,-2,-8.4],{r:.45,b:.05}).rect('poly',D,-2.5,1,-13.05,-12.75,1.9)
 }
-function flash(r,u,v=0,c=D,k=1.08){
+function flash(r,u,v=0,c=D,k=1.28){
  r.tube('metal',B,u-1.3,u-.5,v,k*.92,{n:6}).tube('metal',c,u-.5,u+3.6,v,k)
  for(let i=0;i<6;i++){const a=i*Math.PI/3;r.rect('metal',0x040405,u+.6,u+3.1,v+Math.sin(a)*k*.93-.12,v+Math.sin(a)*k*.93+.12,.24,{x:Math.cos(a)*k*.93,b:0})}
  r.ring('metal',c,u+3.55,v,k*.86,.14);bore(r,u+3.6,v,.5)
 }
 // A stepped barrel: [end, radius] for each length of it.
-function barrel(r,u,v,...steps){for(const [e,k,c=B] of steps){r.tube('steel',c,u,e,v,k,{n:18}).tube('steel',c,e-.25,e+.25,v,k,{r2:k*.86,n:18});u=e}return r}
+function barrel(r,u,v,...steps){for(const [e,n,c=B] of steps){const k=n*1.24;r.tube('steel',c,u,e,v,k,{n:18}).tube('steel',c,e-.25,e+.25,v,k,{r2:k*.86,n:18});u=e}return r}
 const rear=(r,u,v,h,c=K)=>{r.poly('metal',c,2,[u-1.2,v,u+1.3,v,u+1.1,v+.6,u-1,v+.75],{r:.12});for(const x of [-.66,.66])r.poly('metal',c,.3,[u-.6,v+.5,u+.8,v+.5,u+.4,v+h,u-.35,v+h],{x,r:.2});r.rect('metal',c,u-.35,u+.35,v+.5,v+h-1,1.1);r.pin('metal',c,u-.7,v+1.1,.42,1,1.1);return r}
 function scope(r,u0,u1,v,o={}){
  const {k=1.55,bell=2.7,eye=2.15,c=K}=o,m=(u0+u1)/2
@@ -444,7 +445,31 @@ function revolver(){
  return r
 }
 const twin=r=>{r.meta.twin=true;return r}
+// The charge, lying flat with its keypad up and its screen away from you: three wrapped blocks, tape, and the electronics.
+function charge(){
+ const r=new Rig()
+ r.rect('poly',0x3f4236,-8.6,8.6,0,1,14.2,{r:.7,b:.25})
+ for(const x of [-4.4,0,4.4]){r.rect('poly',0xb3a071,-8.1,8.1,.7,3.6,4.1,{x,r:.5,b:.42}).rect('poly',0x6b5c37,-3,3,1.5,2.7,4.14,{x,r:.1,b:0});for(const u of [-8.05,8.05])r.rect('poly',0x8d7c52,u-.12,u+.12,1.2,3.1,3,{x,r:.2,b:.05})}
+ for(const u of [-6.5,6.5])r.rect('poly',0x17191a,u-.95,u+.95,-.08,3.82,14.4,{r:.35,b:.2})
+ r.rect('poly',0x2f3336,-4.9,4.9,3.4,5.2,8.6,{r:.4,b:.32}).rect('metal',0x565b5f,1.75,4.2,5.12,5.38,7.2,{r:.2,b:.1}).rect('glow',0x0a160c,2.1,3.75,5.3,5.42,5.7,{r:.1,b:0})
+ for(let c=0;c<3;c++)for(let k=0;k<4;k++)r.rect('poly',c===2&&k===3?0x9c2f24:0xc9c4b3,.62-k*1.12-.4,.62-k*1.12+.4,5.1,5.62,1.55,{x:(c-1)*1.95,r:.14,b:.12})
+ r.ball('glow',0xff3a24,3,5.32,3.95,.24).ball('metal',0x565b5f,3,5.2,3.95,.36,.1,.36)
+ for(const [x,u] of [[-3.7,4.3],[3.7,4.3],[-3.7,-4.3],[3.7,-4.3]])r.post('steel',0x7d8286,u,5.1,5.3,.3,{x})
+ for(const [c,x,u] of [[0xa82a20,-5.2,2.2],[0xc7a32c,-5.6,0],[0x2f5c9a,-5.1,-2.2],[0xa82a20,5.4,1],[0x2c7a45,5.1,-1.4]])r.sweep('poly',c,[[u,4.5,x*.8],[u+.5,5,x*.98],[u+1.2,4.6,x*1.13],[u+1.7,3.5,x*1.14]],[.17,.17,.17,.17],{n:7})
+ r.post('rubber',0x17191a,-3.9,5.1,5.9,.42,{x:-3}).sweep('rubber',0x17191a,[[-3.9,5.8,-3],[-6,7.2,-3.4],[-8.6,7.6,-4]],[.2,.16,.12],{n:7})
+ r.meta={grip:[0,0],kind:'tool'};return r
+}
+// Side cutters, seen from above: jaws forward, two sprung handles towards you.
+function pliers(){
+ const r=new Rig()
+ for(const [name,s] of [['left',-1],['right',1]]){
+  r.on(name).sweep('steel',0x8d9296,[[4.6,0,s*.12],[3.4,0,s*.55],[1.4,0,s*.8],[0,0,s*.2]],[.16,.5,.62,.6]).sweep('poly',0xa5281f,[[-.4,0,-s*.5],[-2.6,0,-s*1.15],[-7,0,-s*1.35],[-12.5,0,-s*.8]],[.5,.66,.72,.6],{n:12})
+ }
+ r.on('body').post('steel',0x5b6064,0,-.75,.75,.62,{n:18}).post('metal',0x17191a,0,.74,.8,.24)
+ r.meta={grip:[0,0],kind:'tool'};return r
+}
 const builders={
+ charge,pliers,
  glock,
  usp,
  p2000:()=>pistol({L:16.2,top:1.8,c:0x3c4145,cf:0x282b2d,serr:8,rail:true,rake:1.7,flare:.2,slant:.35,hump:.28,deep:.75,round:.42}),
@@ -498,19 +523,22 @@ function mitts(model){
  const kind=Rig.low?'low':'glove',lie=(u,v,x)=>({...frame([1,0,0],[0,1,0]),at:[u-6.1,v,x],q:relaxed(.8)}),parts=model?{body:hand(lie(0,0,0),1,kind)}:{body:hand(lie(6,2.5,2.4),-1,kind),other:hand(lie(-6,-2.5,2.4),1,kind)}
  return {build:()=>({parts,meta:{grip:[0,0],kind:'empty',model},box:[-12,12,-6,6],sheet:{front:12.24,span:24.48,top:6.12}})}
 }
-const cache={}
+const cache={},WIDE=1.13
 // model is a knife shape for skins that change it. low is the light version, sharing the full one's skin sheet.
 export function weapon(id,model='',low=false){
  const key=id+model+(low?'~':'')
  if(cache[key])return cache[key]
- const box=low&&weapon(id,model).box
+ const box=low&&weapon(id,model).box,slim=['hands','knife','charge','pliers'].includes(id)||GUNS[id].nade
  let r
- Rig.low=low
+ Rig.low=low;Rig.wide=slim?1:WIDE;Rig.lift=slim?0:1.9
  try{
   if(id==='hands')r=mitts(model)
   else if(id==='knife'){r=new Rig();knives[model||'classic'](r);r.meta={grip:[0,-5,0],kind:'knife',model:model||'classic'}}
-  else r=builders[id]()
- }finally{Rig.low=false}
+  else{
+   r=builders[id]();const {rack,port}=r.meta
+   if(!slim)for(const p of [rack?.at,port])if(p)p[2]*=WIDE
+  }
+ }finally{Rig.low=false;Rig.wide=1;Rig.lift=0}
  if(box)r.box=box
  return cache[key]=r.build()
 }

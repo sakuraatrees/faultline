@@ -18,7 +18,7 @@ import {Atlas} from './atlas.mjs'
 import {LIMIT} from './public/mapfile.mjs'
 import {STEP,clamp} from './public/sim.mjs'
 import {changes} from './public/net.mjs'
-import {gzipSync} from 'node:zlib'
+import {gzip} from 'node:zlib'
 
 const root=fileURLToPath(new URL('public/',import.meta.url))
 const files=new Set(await readdir(root))
@@ -94,6 +94,7 @@ function lobby(){
  telling??=setTimeout(()=>{telling=null;const packet=JSON.stringify(status());for(let s of sockets.clients)if(!s.player)send(s,packet)},50)
 }
 function release(s){
+ s.waiting=null
  if(s.player){s.room.leave(s.player);solo.delete(s.room);s.player=null;s.room=null;s.missed=null;s.synced=null}
  lobby()
 }
@@ -104,8 +105,8 @@ sockets.on('connection',(s,req)=>{
  s.on('error',()=>s.terminate())
  s.on('close',()=>release(s))
  s.on('pong',()=>{s.lastPong=Date.now()})
- const hear=raw=>{
-  if(++s.limit>350)return
+ const hear=(raw,resumed)=>{
+  if(!resumed&&++s.limit>350)return
   let m
   try{m=JSON.parse(raw)}catch{return}
   if(!m||typeof m!=='object')return
@@ -160,9 +161,19 @@ sockets.on('connection',(s,req)=>{
   if(m.type==='join'&&!p&&!s.waiting&&typeof m.mode==='string'&&(m.mode==='practice'||OPEN.includes(m.mode))){
    // A player map may need its bot routes first. That happens off to the side, then the join carries on.
    const want=typeof m.map==='string'?m.map:''
-   if(atlas.has(want)&&!atlas.charted.has(want)&&!s.again){s.waiting=true;atlas.ready(want).finally(()=>{s.waiting=false;s.again=true;if(s.readyState===1)s.emit('message',raw)});return}
-   s.again=false
-   if(!ration('join',s.at,60,60000))return send(s,{type:'error',message:'One moment, then try again.'})
+   if(s.bufferedAmount>=160000)return s.terminate()
+   if(!resumed&&!ration('join',s.at,60,60000))return send(s,{type:'error',message:'One moment, then try again.'})
+   if(atlas.has(want)&&!atlas.charted.has(want)){
+    const job=s.waiting=atlas.ready(want)
+    const resume=()=>{
+     if(s.waiting!==job||s.readyState!==1)return
+     s.waiting=null
+     if(!atlas.charted.has(want))return send(s,{type:'error',message:'Could not prepare this map. Try again in a moment.'})
+     receive(raw,true)
+    }
+    job.then(resume,resume)
+    return
+   }
    if(m.mode==='practice'){
     if(solo.size>=SOLO)return send(s,{type:'error',message:'Too many people are practising. Try again soon.'})
     r=new Match('practice');r.adjust(m.practice);solo.add(r)
@@ -188,7 +199,7 @@ sockets.on('connection',(s,req)=>{
    if(!p)return send(s,{type:'error',message:r.humans.length===r.size*2?'Match full. Choose another mode.':'Team full. Try Auto assign.'})
    s.player=p;s.room=r;s.missed=null;s.synced=null
    if(r.map.own)s.send(atlas.packet(r.mapId))
-   send(s,{type:'joined',id:p.id,mode,code:r.code||'',url:status().url})
+   s.send(JSON.stringify({type:'joined',id:p.id,mode,code:r.code||'',url:status().url}))
    lobby();return
   }
   if(!p)return
@@ -212,9 +223,14 @@ sockets.on('connection',(s,req)=>{
   if(m.type==='practice')r.adjust(m.set)
  }
  // Nothing a player sends may take the server down with it.
- s.on('message',raw=>{try{hear(raw)}catch(e){
-  s.faults=(s.faults||0)+1;if(s.faults<3)console.error('Ignored a bad message. '+e.message);else s.terminate()
- }})
+ function receive(raw,resumed=false){
+  try{hear(raw,resumed)}catch(e){
+   s.faults=(s.faults||0)+1
+   if(s.faults<3)console.error('Ignored a bad message. '+e.message)
+   else s.terminate()
+  }
+ }
+ s.on('message',raw=>receive(raw))
 })
 setInterval(()=>{
  for(let s of sockets.clients){
@@ -230,13 +246,14 @@ for(let sig of ['SIGINT','SIGTERM','SIGHUP'])process.on(sig,()=>{if(lockers.time
 // Everyone in step gets the same small packet of changes. A player who just joined, or whose connection
 // fell behind, gets a full one. Snapshots are skipped rather than queued, but their events are kept.
 function broadcast(r){
- const now=r.snapshot(),old=r.sent;r.sent={r:structuredClone(now.r),players:structuredClone(now.players)};const small={},full={}
+ const now=r.snapshot(),old=r.sent;r.sent={r:now.r,players:now.players};const small={},full={}
+ let delta
  // Packed once for everyone who reads that form.
  const as=(s,cup,make)=>s.packed?cup.bytes??=encode(make()):cup.text??=JSON.stringify(make())
  for(let s of sockets.clients){
   if(s.room!==r||s.readyState!==1)continue
   if(s.bufferedAmount>24000){s.missed=[...(s.missed||[]),...now.events].slice(-120);s.synced=null;continue}
-  if(old&&s.synced===old)s.send(as(s,small,()=>changes(now,old)))
+  if(old&&s.synced===old)s.send(as(s,small,()=>delta??=changes(now,old)))
   else s.send(as(s,s.missed?.length?{}:full,()=>s.missed?.length?{...now,events:[...s.missed,...now.events]}:now))
   s.missed=null;s.synced=r.sent
  }
@@ -261,6 +278,22 @@ function pump(){
 setInterval(pump,4)
 // Files are kept packed in memory and only sent again when they changed.
 const packed=new Map()
+function compressed(file,at,tag){
+ const old=packed.get(file)
+ if(old?.tag===tag)return old.bytes
+ // Share the read and compression too, even if several pages arrive at once.
+ const bytes=readFile(at).then(b=>new Promise((done,fail)=>gzip(b,(e,z)=>e?fail(e):done(z))))
+ packed.set(file,{tag,bytes})
+ bytes.catch(()=>{if(packed.get(file)?.bytes===bytes)packed.delete(file)})
+ return bytes
+}
+function acceptsGzip(header=''){
+ for(const part of header.split(',')){
+  const m=/^\s*gzip\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(part)
+  if(m)return m[1]===undefined||Number(m[1])>0
+ }
+ return false
+}
 function valid(req){return PUBLIC?req.headers.host===PUBLIC.host:[local,'localhost',vpn].filter(Boolean).some(ip=>req.headers.host===ip+':'+port)}
 // Whether the page asking is one of ours. A browser always tells the truth about this, and other sites can't.
 const ours=req=>PUBLIC?origins.has(req.headers.origin):req.headers.origin==='http://'+req.headers.host
@@ -319,16 +352,22 @@ function listen(ip){
   const own=/^maps\/(c[a-f0-9]{12})\.faultline$/.exec(file);if(own){const body=atlas.file(own[1]);res.writeHead(body?200:404,{'Content-Type':'application/json','Cache-Control':'no-cache'});res.end(body);return}
   if(!files.has(file)||!mime[extname(file)]){res.writeHead(404);res.end();return}
   try{
-   const at=join(root,file),{mtimeMs,size}=await stat(at),tag='"'+size.toString(36)+'-'+Math.round(mtimeMs).toString(36)+'"',head={'Content-Type':mime[extname(file)],'Cache-Control':'no-cache',ETag:tag,Vary:'Accept-Encoding'}
+   const at=join(root,file),{mtimeMs,size}=await stat(at),tag='"'+size.toString(36)+'-'+Math.round(mtimeMs).toString(36)+'"',head={'Content-Type':mime[extname(file)],'Cache-Control':'no-cache',ETag:tag,Vary:PUBLIC?'Origin, Accept-Encoding':'Accept-Encoding'}
    // The browser can cancel a seek while stat is pending.
    if(res.destroyed)return
    if(req.headers['if-none-match']===tag){res.writeHead(304,head);res.end();return}
    if(head['Content-Type']==='video/mp4')return video(req,res,at,size,head)
-   let bytes=await readFile(at)
-   if(/\.(m?js|css|html|svg)$/.test(file)&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){
-    let z=packed.get(file);if(z?.tag!==tag)packed.set(file,z={tag,bytes:gzipSync(bytes)})
-    bytes=z.bytes;head['Content-Encoding']='gzip'
+   const text=/\.(m?js|css|html|svg)$/.test(file)
+   if(!text){
+    res.writeHead(200,{...head,'Content-Length':size})
+    if(req.method==='HEAD'||!size)res.end()
+    else pipeline(createReadStream(at,{end:size-1}),res,()=>{})
+    return
    }
+   const zip=acceptsGzip(req.headers['accept-encoding'])
+   const bytes=zip?await compressed(file,at,tag):await readFile(at)
+   if(res.destroyed)return
+   if(zip)head['Content-Encoding']='gzip'
    res.writeHead(200,{...head,'Content-Length':bytes.length})
    res.end(req.method==='HEAD'?undefined:bytes)
   }catch{

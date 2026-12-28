@@ -41,15 +41,68 @@ function scuffs(){
  x.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t
 }
 let scuffTex
+// Soft shadow where parts meet. The weapon's surface is drawn into a small 3D picture and blurred, narrow in red and
+// wide in green, and each point then looks at what lies just in front of it.
+const CELL=.0045,cave={map:{value:null},from:{value:new T.Vector3()},size:{value:new T.Vector3(1,1,1)}}
+// Baking takes tens of milliseconds, so in a match it is done a slice at a time by dig, and the shadows appear when it is ready.
+const digs=[],blank=new T.Data3DTexture(new Uint8Array(2),1,1,1);blank.format=T.RGFormat;blank.unpackAlignment=1;blank.needsUpdate=true
+function hollow(w){
+ if(!w.cave){w.cave={map:blank,from:new T.Vector3(),size:new T.Vector3(1,1,1)};w.dig=carve(w);digs.push(w)}
+ return w.cave
+}
+// Works for up to ms on the shadows still to be baked, or on one weapon until it is finished.
+export function dig(ms,only=null){
+ if(!digs.length)return
+ const end=performance.now()+ms
+ while(digs.length){
+  const w=only||digs[0];if(!w.dig)return
+  if(w.dig.next().done){w.dig=null;digs.splice(digs.indexOf(w),1);if(only)return}
+  if(performance.now()>end)return
+ }
+}
+function *carve(w){
+ const geos=Object.entries(w.parts).filter(([k])=>k!=='shell').flatMap(([,l])=>l.map(e=>e.geo)),box=new T.Box3();for(const g of geos){g.computeBoundingBox();box.union(g.boundingBox)}
+ box.expandByScalar(CELL*5);const span=box.getSize(new T.Vector3()),[X,Y,Z]=['x','y','z'].map(k=>Math.ceil(span[k]/CELL)),n=X*Y*Z,full=new Float32Array(n),{x:x0,y:y0,z:z0}=box.min
+ for(const g of geos){
+  const p=g.attributes.position.array,index=g.index.array
+  for(let i=0;i<index.length;i+=3){
+   if(i%3000===2997)yield
+   const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3,ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2]
+   const long=Math.sqrt(Math.max(ux*ux+uy*uy+uz*uz,vx*vx+vy*vy+vz*vz,(ux-vx)**2+(uy-vy)**2+(uz-vz)**2)),m=Math.max(1,Math.ceil(long/CELL*1.2))
+   for(let s=0;s<=m;s++)for(let t=0;t<=m-s;t++){const j=s/m,k=t/m;full[((p[a]+ux*j+vx*k-x0)/CELL|0)+X*(((p[a+1]+uy*j+vy*k-y0)/CELL|0)+Y*((p[a+2]+uz*j+vz*k-z0)/CELL|0))]=1}
+  }
+ }
+ const line=new Float32Array(Math.max(X,Y,Z)),blur=function*(o,r){
+  for(const [len,step,A,sa,B,sb] of [[X,1,Y,X,Z,X*Y],[Y,X,X,1,Z,X*Y],[Z,X*Y,X,1,Y,X]]){
+   for(let j=0;j<B;j++)for(let i=0;i<A;i++){
+    const base=i*sa+j*sb;let sum=0;for(let k=0;k<len;k++)line[k]=o[base+k*step];for(let k=0;k<r;k++)sum+=line[k]
+    for(let k=0;k<len;k++){sum+=(k+r<len?line[k+r]:0)-(k-r>0?line[k-r-1]:0);o[base+k*step]=sum/(2*r+1)}
+   }
+   yield
+  }
+ },near=full.slice(),data=new Uint8Array(n*2)
+ yield* blur(near,1);yield* blur(near,1);yield* blur(full,2);yield* blur(full,3)
+ for(let i=0;i<n;i++){data[i*2]=Math.min(255,near[i]*640);data[i*2+1]=Math.min(255,full[i]*900)}
+ const map=new T.Data3DTexture(data,X,Y,Z);map.format=T.RGFormat;map.minFilter=map.magFilter=T.LinearFilter;map.unpackAlignment=1;map.needsUpdate=true
+ Object.assign(w.cave,{map,from:box.min.clone(),size:new T.Vector3(X,Y,Z).multiplyScalar(CELL)})
+}
+// Only one weapon is drawn at a time, so they can share the setting.
+const shade=c=>()=>{for(const k in cave)cave[k].value=c[k]}
 // Adds light use to a material: bare metal on rubbed edges, faint scratches, and uneven shine.
 // With mixed on, metalness and roughness come from the model, so one material covers most of a weapon.
-function used(mat,amount,mixed=false){
+function used(mat,amount,mixed=false,deep=false){
  const worn={value:amount},map={value:scuffTex??=scuffs()}
  if(mixed)mat.defines={...mat.defines,MIXED:''}
+ if(deep)mat.defines={...mat.defines,DEEP:''}
  mat.onBeforeCompile=o=>{
-  o.uniforms.scuffAmount=worn;o.uniforms.scuffMap=map
+  o.uniforms.scuffAmount=worn;o.uniforms.scuffMap=map;if(deep)Object.assign(o.uniforms,{caveMap:cave.map,caveFrom:cave.from,caveSize:cave.size})
   o.vertexShader=o.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 surf;varying vec3 vSurf,vAt,vFace;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSurf=surf;vAt=position;vFace=normal;')
-  o.fragmentShader=o.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D scuffMap;uniform float scuffAmount;varying vec3 vSurf,vAt,vFace;')
+  o.fragmentShader=o.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D scuffMap;uniform float scuffAmount;varying vec3 vSurf,vAt,vFace;\n#ifdef DEEP\nuniform highp sampler3D caveMap;uniform vec3 caveFrom,caveSize;float cave(float d){return texture(caveMap,(vAt+normalize(vFace)*d-caveFrom)/caveSize).r;}float caveWide(float d){return texture(caveMap,(vAt+normalize(vFace)*d-caveFrom)/caveSize).g;}\n#endif')
+   .replace('#include <aomap_fragment>',`
+   #ifdef DEEP
+    float open=1.-min(1.,cave(.0105)*1.1+max(0.,caveWide(.02)-.12)*.9);
+    reflectedLight.indirectDiffuse*=mix(.2,1.,open);reflectedLight.indirectSpecular*=mix(.08,1.,open*open);reflectedLight.directDiffuse*=mix(.45,1.,open);reflectedLight.directSpecular*=mix(.25,1.,open);
+   #endif`)
    .replace('#include <color_fragment>',`#include <color_fragment>
    vec3 face=abs(vFace);
    vec3 scuff=texture2D(scuffMap,(face.x>.7?vAt.zy:face.y>.7?vAt.zx:vAt.xy)*6.).rgb;
@@ -72,20 +125,20 @@ function used(mat,amount,mixed=false){
     metalnessFactor=vSurf.x;roughnessFactor=vSurf.y;
    #endif
    metalnessFactor=mix(metalnessFactor,.92,rub*solidMetal);
-   roughnessFactor=clamp(mix(roughnessFactor+(scuff.r-.5)*.3*(1.-lens),.34,rub*solidMetal*.8),.04,1.);`)
+   roughnessFactor=clamp(mix(roughnessFactor+((scuff.r-.5)*.36+(scuff.g-.5)*.14)*(1.-lens),.34,rub*solidMetal*.8),.04,1.);`)
    // Cloth, leather and rubber scatter light instead of mirroring it, so black gloves stay black.
    .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
    #ifdef MIXED
-    material.specularColor*=mix(1.,.4,step(.7,vSurf.y)*step(vSurf.x,.01));
+    material.specularColor*=mix(1.,.4,step(.7,vSurf.y)*step(vSurf.x,.01)*(1.-step(.785,vSurf.y)*step(vSurf.y,.815)));
    #endif`)
  }
  return mat
 }
 export function materials(){
  if(mats)return mats
- const map=grain(true),make=(o,amount,mixed)=>used(new T.MeshStandardMaterial({vertexColors:true,map,...o}),amount,mixed)
+ const map=grain(true),make=(o,amount,mixed,deep)=>used(new T.MeshStandardMaterial({vertexColors:true,map,...o}),amount,mixed,deep)
  mats={
-  solid:make({bumpMap:map,bumpScale:.35},.5,true),wood:make({metalness:0,roughness:.44,map:wood()},.6),
+  solid:make({bumpMap:map,bumpScale:.35},.5,true),gun:make({bumpMap:map,bumpScale:.35},.5,true,true),wood:make({metalness:0,roughness:.44,map:wood()},.6,false,true),
   glow:new T.MeshBasicMaterial({vertexColors:true}),cloth:new T.MeshLambertMaterial({vertexColors:true,map:weave()}),
   skin:new T.MeshStandardMaterial({vertexColors:true,roughness:.58,map}),far:new T.MeshLambertMaterial({vertexColors:true})
  }
@@ -106,7 +159,7 @@ function sheet(id){
 // near is the full finish in your hands, far a plain one for other players. Both share the art.
 export function coat(id){
  if(coats.has(id))return coats.get(id)
- const skin=SKINS[id],map=sheet(id),near=used(new T.MeshStandardMaterial({map,vertexColors:skin.gun==='hands',metalness:skin.metal?.82:.12,roughness:skin.gun==='hands'?.66:skin.metal?.3:.42}),skin.gun==='hands'?.3:.5),far=new T.MeshLambertMaterial({map})
+ const skin=SKINS[id],map=sheet(id),near=used(new T.MeshStandardMaterial({map,vertexColors:skin.gun==='hands',metalness:skin.metal?.82:.12,roughness:skin.gun==='hands'?.66:skin.metal?.3:.42}),skin.gun==='hands'?.3:.5,false,skin.gun!=='hands'),far=new T.MeshLambertMaterial({map})
  if(skin.glow)for(const m of [near,far]){m.emissive.set(0xffffff);m.emissiveMap=map;m.emissiveIntensity=skin.glow*(skin.gun==='hands'?.35:1)}
  const c={near,far};coats.set(id,c);return c
 }
@@ -114,13 +167,13 @@ export function coat(id){
 function forget(id){const c=coats.get(id);if(!c)return;coats.delete(id);c.near.map.dispose();c.near.dispose();c.far.dispose()}
 // A weapon with its moving parts as named groups.
 export function assemble(id,model=''){
- const w=weapon(id,model),m=materials(),root=new T.Group(),parts={},pairs=[],size=new T.Box3()
+ const w=weapon(id,model),m=materials(),root=new T.Group(),parts={},pairs=[],size=new T.Box3(),plain=['hands','charge','pliers'].includes(id),before=plain?null:shade(hollow(w)),add=(g,geo,mat)=>{const o=new T.Mesh(geo,mat);if(before)o.onBeforeRender=before;g.add(o);return o}
  for(const [name,list] of Object.entries(w.parts)){
   const g=parts[name]=new T.Group();root.add(g)
   for(const e of list){
    if(name!=='shell'){e.geo.computeBoundingBox();size.union(e.geo.boundingBox)}
-   const stock=new T.Mesh(e.geo,m[e.cls]);g.add(stock)
-   if(e.paint){const painted=new T.Mesh(e.paint,m.solid);painted.visible=false;g.add(painted);pairs.push({stock,painted})}
+   const stock=add(g,e.geo,m[e.cls==='solid'&&!plain?'gun':e.cls])
+   if(e.paint){const painted=add(g,e.paint,m.solid);painted.visible=false;pairs.push({stock,painted})}
   }
  }
  if(parts.shell)parts.shell.visible=false
@@ -133,6 +186,8 @@ export function wear(a,id){
  const on=SKINS[id]?.gun===a.id&&!SKINS[id].plain
  for(const {stock,painted} of a.pairs){if(on)painted.material=coat(id)[a.far?'far':'near'];painted.visible=on;stock.visible=!on}
 }
+// A thing that is never held as a weapon, in few draw calls.
+export function prop(id,low=false){const g=new T.Group(),m=materials();for(const l of Object.values(weapon(id,'',low).parts))for(const e of l){const o=new T.Mesh(e.geo,e.cls==='glow'?m.glow:m.far);o.castShadow=true;g.add(o)}return g}
 // Puts gloves on a hand, or the plain ones back.
 export function dress(hand,id=''){
  const on=SKINS[id]?.gun==='hands'
@@ -409,6 +464,10 @@ const shapes={
  point:side=>{
   const o={...frame([.28,.1,-1],[0,1,0]),at:[0,0,0],q:[[0,.08,.12,.05],[0,1.15,1.5,.8],[0,1.25,1.55,.85],[0,1.3,1.55,.85],[-.6,.9,.5,.5]]};o.at=place(o,[12.2,3.1,.1]).map(n=>-n);return {o,side}
  },
+ // First finger out and down with its tip at the origin, for pressing keys. The rest are tucked in.
+ press:side=>{
+  const o={...frame([.8,-.36,-.42],[-.25,.3,-.92]),at:[0,0,0],q:[[0,.2,.3,.16],[0,.95,1.3,.7],[0,1.1,1.4,.75],[0,1.2,1.45,.8],[-.35,.75,.45,.4]]};o.at=place(o,[17.3,3.1,-3.1]).map(n=>-n);return {o,side}
+ },
  // Fingertips and thumb meeting at the origin, from behind.
  pinch:side=>{
   const o={...frame([1,.1,-.12],[0,1,0]),at:[-10.4,-2.6,3.4],q:relaxed()};reach(o,0,[.7,.8,.85],[-.6,1.2,2.4]);reach(o,1,[.8,-.7,.9],[-.5,-.5,2.7]);reach(o,2,[.2,-2.3,1.2],[-1,-2.2,3]);reach(o,3,[-.6,-3.8,1.6],[-1.7,-3.8,3.1]);reach(o,4,[.7,.2,-.85],[-1.7,.9,-1]);return {o,side}
@@ -476,7 +535,8 @@ export class Studio{
   return this.guns[key]={spin,a,size}
  }
  render(c,id,skin,yaw=0,tilt=0){
-  const {width:w,height:h}=c.canvas,g=this.gun(id,modelOf(skin)),cam=this.cam,k=Math.tan(cam.fov*Math.PI/360)
+  const {width:w,height:h}=c.canvas,g=this.gun(id,modelOf(skin)),cam=this.cam,made=weapon(id,modelOf(skin));if(made.dig)dig(Infinity,made)
+  const k=Math.tan(cam.fov*Math.PI/360)
   this.renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
   cam.position.set(-Math.max(g.size.z/2/(k*cam.aspect),g.size.y/2/k)*1.13-.05,0,0);cam.lookAt(0,0,0)
   for(const q of Object.values(this.guns))q.spin.visible=q===g

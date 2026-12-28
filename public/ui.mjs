@@ -42,6 +42,7 @@ silhouettes.helmet='M66 50C64 22 80 7 102 7S138 22 138 42L133 47H112L107 60H95L9
 const flat=id=>silhouettes[id]||silhouettes[GUNS[id]?.group==='pistol'||id==='zeus'?'side':GUNS[id]?.type==='Sniper rifle'?'rail':GUNS[id]?.type==='Submachine gun'?'smg':'rifle']
 export const symbol=id=>'<svg viewBox="0 0 204 80" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="'+flat(id)+'"/></svg>'
 const plans=new Map()
+let custom=''
 // The still part of the radar is drawn once per map.
 function plan(n,map,guide){
  const key=map.id+n+guide;if(plans.has(key))return plans.get(key)
@@ -59,6 +60,11 @@ function plan(n,map,guide){
  if(guide){
   c.font='bold 2.4px Arial'
   for(let i=0;i<2;i++){c.fillStyle=colors[i];c.fillText(i?'WARDENS':'RAIDERS',0,i?-24:26)}
+ }
+ // Player maps have no fixed limit. Keep only the latest radar canvas for them.
+ if(map.own){
+  plans.delete(custom)
+  custom=key
  }
  plans.set(key,a);return a
 }

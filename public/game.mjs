@@ -6,7 +6,7 @@ import {Settings,cleanPrefs,TURN,LOBBY,showpiece} from './settings.mjs'
 import {hint} from './controls.mjs'
 import {Hud} from './hud.mjs'
 import {MAPS,enlist} from './maps.mjs'
-import {THEMES,read,build} from './mapfile.mjs'
+import {THEMES,read,build,tidy} from './mapfile.mjs'
 import {Maker,thumb} from './editor.mjs'
 import {Inventory} from './inventory.mjs'
 import {Hall} from './hall.mjs'
@@ -14,6 +14,7 @@ import {festive} from './climate.mjs'
 import {decorate} from './festive.mjs'
 import {Loadout} from './loadout.mjs'
 import {cues} from './viewmodel.mjs'
+import {WORK} from './work.mjs'
 import {Crosshair,CROSS,cleanCross} from './crosshair.mjs'
 import {SKINS} from './skins.mjs'
 import {NADES,canZoom} from './weapons.mjs'
@@ -50,7 +51,7 @@ prefs.practice={...Object.fromEntries(Object.keys(drills).map(k=>[k,true])),...p
 delete prefs.crosshair;prefs.cross=cleanCross(prefs.cross)
 let inside='',server=null,ws=null,ping=0,joining=false,myId=null,modeUrl='',world,me=null,r=null,players=[],seq=0,lastInput=[],yaw=0,pitch=0,zoom=false,shoot=false,press=false,showBoard=false,spec=0,last=performance.now(),bank=0
 const reader=new Unpacker(),playback=new Playback(),trigger=new Trigger()
-let air=null,shopping='buy',active='',lastSlot=3,noticeTimer,lastBeep=0,lastMove=null,click=null,level=0,crackle=0,brass=0,due=0,rate=60
+let air=null,shopping='buy',active='',lastSlot=3,noticeTimer,lastBeep=0,lastMove=null,visit=0,click=null,level=0,crackle=0,brass=0,due=0,rate=60
 // Keys switched on by a press, for people who prefer that to holding.
 const latched={crouch:false,walk:false},bound=(id,code)=>prefs.binds[id].includes(code),holding=id=>prefs.binds[id].some(k=>k&&keys.has(k))
 const mixer=new Mixer(prefs)
@@ -240,7 +241,7 @@ function rooms(){
  // Every match on this host, and who is in it.
  $('rooms').replaceChildren(...Object.entries(modes).map(([id,name])=>{
   const i=server?.rooms[id],n=i?.total||0,b=document.createElement('button');b.classList.toggle('on',n>0)
-  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(shut(id)?'Not on the website':id==='practice'?'Just you':n?n>(id==='duel'?2:10)?n+' playing':n+' / '+(id==='duel'?2:10)+' on '+i.name:'Empty')+'</small></span>'
+  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(shut(id)?'Not on the website':id==='practice'?'Just you':n?n>(id==='duel'?2:10)?n+' playing':n+' / '+(id==='duel'?2:10)+' on '+tidy(i.name):'Empty')+'</small></span>'
   b.disabled=shut(id);b.classList.toggle('shut',b.disabled);b.onclick=()=>{if(!joining){choose(id);tab('play').click();ui('tick')}};return b
  }))
  $('team').disabled=false
@@ -340,7 +341,7 @@ function deploy(map=mapPick){
  if((mode==='bots'||mode==='practice')&&level>=0)save('level',level)
  if(mode==='practice'){prefs.practice.bots=level>=0;store()}
  try{
-  if(!world){world=new World($('view'),prefs.aa);world.graphics(prefs);world.onbolt=s=>air?.thunder(s);world.finale.cover=$('cinema');world.finale.oncue=k=>air?.cue(k);world.finale.onblast=()=>air?.cue('blast')}
+  if(!world){world=new World($('view'),prefs.aa);world.graphics(prefs);world.view.tell=part=>me?.alive&&sound(me.gun+':'+part,.4);world.onbolt=s=>air?.thunder(s);world.finale.cover=$('cinema');world.finale.oncue=k=>air?.cue(k);world.finale.onblast=()=>air?.cue('blast')}
  }catch(e){console.error(e);toast('WebGL 2 unavailable. Enable graphics acceleration in Edge or Chrome.',5500);return}
  joining=true;rooms();document.activeElement?.blur()
  const want=mode==='practice'?'':ticket.length===5?ticket:'',lobby=privy&&!want&&mode!=='practice'
@@ -383,7 +384,9 @@ function warm(){
  warmed=key;world.warm(['hands',...set.pistol,'knife',...set.rifle,...set.mid,...NADES.filter(id=>(GUNS[id].team??me.team)===me.team)].map(g=>[g,SKINS[worn[g]]?worn[g]:'']))
 }
 // Something you do yourself a moment from now, unless you die first.
-const later=(s,name,vol,o)=>setTimeout(()=>{if(me?.alive)sound(name,vol,o)},s*1000)
+const later=(s,name,vol,o)=>soon(s*1000,()=>{if(me?.alive)sound(name,vol,o)})
+// Anything timed belongs to the match it began in, so nothing carries over into the next one.
+const soon=(ms,f)=>{const g=visit;setTimeout(()=>{if(g===visit)f()},ms)}
 const BRASS={rifle:0,heavy:1,small:2},caliber=g=>g.slot===2||g.type==='Submachine gun'?'small':['ak47','galil','g3sg1','scar20','awp','ssg08','negev'].includes(g.id)?'heavy':'rifle'
 // A shot's sound. from is null for your own. Far shots change over to the distant recording, with its echo.
 function bang(g,from){
@@ -442,7 +445,7 @@ function event(e){
  if(e.kind==='blast'){
   // Heard everywhere, a moment later and duller from far away.
   world.detonate(e);const d=dist(me,e);mixer.play('blast',clamp(1.25-d/70,.6,1.15),{from:e,delay:d/340,tone:d>18?Math.max(2200,9000-d*150):0,send:.25});if(d>12)mixer.play('boom-far',.7,{from:e,delay:d/340+.12,send:.3})
-  if(d<18)setTimeout(()=>{if(me?.alive&&r?.phase!=='buy')mixer.deafen(2.2-d*.08)},600)
+  if(d<18)soon(600,()=>{if(me?.alive&&r?.phase!=='buy')mixer.deafen(2.2-d*.08)})
  }
  if(e.kind==='jets'){world.scramble(e,r.t);roar(e);cheer(.5,1.2)}
  if(e.kind==='hit'&&e.kill||e.kind==='shot'&&e.kill)cheer(.55,.1)
@@ -457,16 +460,23 @@ function event(e){
  if(e.kind==='drop')later(.4,'clatter',self?.4:.6)
  if(e.kind==='hit'&&self&&e.victim!=null&&(e.kill||!GUNS[e.gun].fire))landed(e)
  if(e.kind==='reload'&&!self){
-  const q=players.find(p=>p.id===e.id),g=q&&GUNS[q.gun];if(g&&g.slot<3)for(const [at,vol,part] of cues(g.id,q.bag?.[g.slot]?.ammo===0))setTimeout(()=>{const n=players.find(p=>p.id===e.id);if(me&&n?.alive&&n.gun===g.id&&n.reload)place(g.id+':'+part,vol*.8,n)},at*g.reload*1000)
+  const q=players.find(p=>p.id===e.id),g=q&&GUNS[q.gun];if(g&&g.slot<3)for(const [at,vol,part] of cues(g.id,q.bag?.[g.slot]?.ammo===0))soon(at*g.reload*1000,()=>{const n=players.find(p=>p.id===e.id);if(me&&n?.alive&&n.gun===g.id&&n.reload)place(g.id+':'+part,vol*.8,n)})
  }
  if(e.kind==='step')footstep(e,self)
- if(e.kind==='plant')ui('beep',.6);if(e.kind==='go')ui('go',.7)
+ if(e.kind==='plant')ui('plant',.8);if(e.kind==='defuse')ui('defuse',.8);if(e.kind==='go')ui('go',.7)
  if(e.kind==='take')near('equip',.7,self?null:e)
  if(e.kind==='end')ui(r.winner===me?.team?'won':'lost',.7)
 }
-// Keys being pressed on the charge, heard nearby.
-const typing=new Map()
-function charge(now){for(const p of players)if(p.alive&&p.use>0&&now>(typing.get(p.id)||0)){typing.set(p.id,now+430);const k=p.id===myId?.6:footfall(dist(me,p),MAPS[r.map])*.9;if(k>.004)sound('key',k,{from:p.id===myId?null:p,rate:.94+Math.random()*.12})}}
+// Work on the charge, heard nearby. WORK in work.mjs says what happens when, and the hands follow the same list.
+const busy=new Map()
+function charge(){
+ for(const p of players){
+  const was=busy.get(p.id)||0,use=p.alive?p.use:0;if(use===was)continue
+  busy.set(p.id,use);if(use<was)continue
+  const k=p.id===myId?.7:footfall(dist(me,p),MAPS[r.map]);if(k<.004)continue
+  for(const [at,name] of WORK[p.team?'defuse':'plant'])if(at>was&&at>use-.3&&at<=use)sound(name,k,{from:p.id===myId?null:p,rate:.97+Math.random()*.06})
+ }
+}
 function state(m){
  if(myId==null)return
  const prev=r?.phase
@@ -537,7 +547,7 @@ function connect(){
    case 'song':tunes.named(m);break
    case 'error':lobby();toast(m.message);break
    case 'joined':
-    myId=m.id;modeUrl=m.url;inside=m.code||'';if(mode!==m.mode)choose(m.mode);joining=false;seq=0;r=null;me=null;playback.reset();trigger.reset();reader.r=null;lastInput=[];bank=0;last=performance.now()
+    myId=m.id;modeUrl=m.url;inside=m.code||'';if(mode!==m.mode)choose(m.mode);joining=false;seq=0;r=null;me=null;playback.reset();trigger.reset();reader.r=null;lastInput=[];lastMove=null;visit++;busy.clear();bank=0;last=performance.now()
     $('menu').hidden=true;hush();panel('');hud.reset();break
    case 'state':{const full=reader.read(m);if(full)state(full);break}
    case 'ended':lobby();toast('The live event ended the match. Thanks for playing.',5000);break
@@ -657,7 +667,7 @@ function frame(now){
   const g=GUNS[me.gun];if(trigger.step(STEP,me,g,!!(flags&1),isLive()&&!(flags&2),now)){world.view.fire({gun:me.gun},g);bang(g,null)}
  }
  if(frames.length){send({type:'input',frames});keys.delete('WheelUp');keys.delete('WheelDown')}
- mixer.hear(me,yaw);charge(now)
+ mixer.hear(me,yaw);charge()
  me.yaw=yaw;me.pitch=pitch;me.zoom=zoom&&isLive()&&!me.reload&&canZoom(me.gun);me.close=level===2
  // Your own recoil is worked out here, so it shows with the shot and not a round trip later.
  me.rx=trigger.aim.rx;me.ry=trigger.aim.ry
@@ -672,7 +682,8 @@ function frame(now){
  }
  if(mixer.ctx){air??=new Ambience(mixer);air.set(MAPS[r.map].theme,r.air);air.tick(dt,1,r.phase==='event')}
  world.draw(view,people,r,dt,prefs,now/1000)
- $('hud').style.visibility=r.phase==='event'?'hidden':'';if(r.phase!=='event')hud.draw(me,view,people,r,prefs,showBoard,world,now,mode,ping,rate)
+ const cover=r.phase==='event'?'hidden':'';if($('hud').style.visibility!==cover)$('hud').style.visibility=cover
+ if(r.phase!=='event')hud.draw(me,view,people,r,prefs,showBoard,world,now,mode,ping,rate)
 }
 requestAnimationFrame(frame)
 

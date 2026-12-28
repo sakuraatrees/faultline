@@ -374,6 +374,13 @@ test('Money follows CS2: a pistol round, growing loss pay, and rewards for the c
  a.cash=b.cash=0;m.bomb={x:0,z:0,site:'A'};assert.deepEqual(end(1,'Charge defused',true),[1900+800,3500],'planting pays even when you lose')
  a.cash=0;m.phase='live';assert.equal(end(1,'Time expired')[0],0,'nothing for hiding until time runs out')
 })
+test('Working on the charge has a sound for every move, and defusing is announced',async()=>{
+ const {WORK}=await import('./public/work.mjs'),{PACKS}=await import('./public/sounds.mjs')
+ for(const [kind,most] of [['plant',3],['defuse',10.5]]){let last=0;for(const [at,name] of WORK[kind]){assert.ok(PACKS.gear[name],name+' is missing');assert.ok(at>last&&at<most,kind+' at '+at);last=at}}
+ for(const name of ['plant','defuse'])assert.ok(PACKS.gear[name],name)
+ const {m,a,b}=pair();m.phase='armed';m.until=m.time+40;m.bomb={x:0,z:0,y:0,site:'A'};Object.assign(b,{x:0,z:0,y:0,kit:true});a.x=20;a.z=20;m.events=[]
+ ticks(m,310,b,{use:true});assert.equal(m.reason,'Charge defused');assert.equal(m.events.filter(e=>e.kind==='defuse').length,1)
+})
 test('A defuse kit halves the defuse, only Wardens buy it, and it drops with them',()=>{
  const {m,a,b}=pair();m.buy(a,'kit');assert.equal(a.kit,false);m.buy(b,'kit');assert.ok(b.kit&&b.cash===3800);assert.ok(m.refund(b,'kit'));assert.ok(!b.kit&&b.cash===4200);m.buy(b,'kit')
  ticks(m,725);a.x=-17;a.z=-8;ticks(m,182,a,{use:true});assert.equal(m.phase,'armed');assert.ok(m.until-m.time>39);b.x=-16;b.z=-8;b.y=0
@@ -484,6 +491,11 @@ test('Hands stay on the arms and wrists never fold, with every weapon and menu i
    }
   }
   for(const gun of Object.keys(GUNS)){check(body,{gun},gun,56);check(body,{gun,sit:1},gun+' crouched',56);check(body,{gun,pitch:.8},gun+' up',56);check(body,{gun,pitch:-.9},gun+' down',75)}
+  // Working on the charge, for both teams. Nothing may turn to NaN, and hands stay near the body's front.
+  for(const team of [0,1])for(const gun of ['ak47','glock','elite','knife','hands'])for(const sit of [0,1]){
+   const b=new Body(scene,team);for(let i=0;i<30;i++)b.pose({...base,team,gun,sit,use:.1+i*.1},.05,i*.05,!i,1)
+   for(const n of [4,6,13,14])assert.ok(['x','y','z'].every(k=>Number.isFinite(b.bones[n].position[k])),gun+' working, joint '+n)
+  }
   for(const [kind,gun] of [['long','ak47'],['long','awp'],['pistol','deagle'],['knife','knife']])for(const [name,[long,can]] of Object.entries(IDLES))if(can(kind))for(let t=0;t<long;t+=.2){
    const h={act:name,since:t,rest:9,done:'',who:{team:0}},idle=Hall.prototype.stance.call(h,kind,0,t);check(body,{gun,idle,pitch:(kind==='knife'?0:-.42)+idle.raise},name+' with '+gun+' at '+t.toFixed(1),75)
   }

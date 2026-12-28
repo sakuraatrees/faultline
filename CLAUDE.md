@@ -31,7 +31,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 
 ## Commands
 
-- Tests: `node --test tests.mjs wire.tests.mjs`
+- Tests: `node --test tests.mjs wire.tests.mjs health.tests.mjs`
 - One test: `node --test --test-name-pattern "Rifle spray" tests.mjs`
 - Website version: `node web/build.mjs` (or give it another folder), then serve that folder to try it
 - Syntax check a client module: `node --check public/game.mjs`
@@ -79,6 +79,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - `public/ambience.mjs`: which loops play on each map, time and weather (`layers`), far-off sounds, and the live event's sounds, which are made in code.
 - `public/finale.mjs`: the live event's scenes, camera and timing. `public/giant.mjs`: the giant and the dog.
 - `public/viewmodel.mjs`: first-person weapon, hands, firing, reload, knife and inspect animation, plus reload sound `cues`.
+- `public/work.mjs`: planting and defusing in first person, and `WORK`, when each of their sounds plays.
 - `public/body.mjs`: player models. Loads `body-<team>.bin` and its two pictures, makes one skinned mesh per team and detail level, and `Body.pose` animates it. `Body.collapse` is the fall when someone dies.
 - `tools/body`: makes those files from Microsoft Rocketbox characters (`paint.py`, `build.py` in Blender, `pack.py`). Not needed to run the game. Its README has the steps.
 - `public/forest.mjs`: art for GT FOREST.
@@ -170,6 +171,13 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - A body has three detail levels, `bodies(team)`: near is the middle one with every triangle split and rounded in the browser. The tests cap triangles for each. Colours and folds are in the pictures, so change them in `tools/body/paint.py`, then rebuild. `shade` on each point is baked soft shadow.
 - Players asked for real human proportions and no bulk, so keep vests and sleeves thin. Bodies have wrist bones (`PALM`) and helper bones (`SPINE`, `NECK`, `COLLAR`, `UPPER`, `LOWER`, `TOE`) that share out bends and twists. `Body.rest` puts an empty hand in line with its forearm, and elbows swing to keep wrists straight, so never give a hand a fixed angle. A test checks every weapon and idle.
 - `new Body(...,true)` is the menu's close-up version: `display` in `guns.mjs` gives it the full weapon and hands instead of the light ones from `distant`.
+- `BROAD`, `LEGS` and `BULK` in `body.mjs` set how wide shoulders, legs and arms are. `labour` is the pose for planting and defusing.
+- `WIDE` in `arsenal.mjs` thickens every gun sideways (`Rig.wide`), and `Rig.lift` keeps black metal from turning into a hole. `hollow` in `guns.mjs` bakes contact shadows for each weapon. They are set just before a weapon is drawn, so draw one weapon per render call.
+- `hollow` is baked a slice per frame by `dig`, and `warm` in `world.mjs` builds weapons and their shaders ahead of time. Keep both, or the first look at a gun freezes the picture.
+- `prop(id)` in `guns.mjs` is a loose model of a tool, such as the charge on the ground. `charge` and `pliers` in `arsenal.mjs` are not weapons, so never add them to `GUNS`.
+- In inspects and draws, `handle` in `viewmodel.mjs` brings a hand to the slide or charging handle. `view.tell` plays the sound that goes with it.
+- Snapshots share nothing with the live match, since the last one is the baseline for the next update. Copy anything that changes in place.
+- Use `soon` in `game.mjs` for anything timed in a match, so it can't carry over into the next one.
 - Joints of the body are in `J`, and `tools/body/build.py` poses the source to match. Change both together.
 - Don't use `Math.hypot` in `volume.mjs`. It is far slower than `Math.sqrt`, and it runs millions of times.
 - Bullet marks are flat decals. `facing` in `world.mjs` finds the surface from the collision boxes.

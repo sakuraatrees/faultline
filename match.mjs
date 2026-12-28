@@ -53,6 +53,12 @@ function cone(p){
 }
 // An empty finish is the original bare gun, even if its new owner has a skin.
 const finish=(p,id)=>p.bag[GUNS[id].slot]?.skin??p.skins[id]??''
+// Snapshots also serve as the next delta's baseline. Guns and their ammo change in place.
+function equipment(bag){
+ const copy={}
+ for(const slot in bag)copy[slot]={...bag[slot]}
+ return copy
+}
 export class Match{
  constructor(mode='duel',map='relay'){
   this.size=mode==='duel'?1:5
@@ -240,7 +246,7 @@ export class Match{
   if(id==='kit'){p.kit=false;return true}
   if(NADES.includes(id))p.nades[id]--
   else{const s=GUNS[id].slot;if(b.had)p.bag[s]=b.had;else delete p.bag[s]}
-  if(p.gun===id&&!(NADES.includes(id)&&p.nades[id])){delete p.bag[5];p.gun=(!NADES.includes(id)&&b.had||p.bag[1]||p.bag[2]).id;p.reload=0;p.zoom=false;resetAim(p)}
+  if(p.gun===id&&!(NADES.includes(id)&&p.nades[id])){delete p.bag[5];p.gun=(!NADES.includes(id)&&b.had||p.bag[1]||p.bag[2]||p.bag[3]).id;p.reload=0;p.zoom=false;resetAim(p)}
   else if(p.bag[5]&&p.gun===id)p.bag[5].ammo=p.nades[id]
   return true
  }
@@ -316,7 +322,7 @@ export class Match{
  cook(p,tap){
   if(p.after){
    p.after=Math.max(0,p.after-STEP);if(p.after)return
-   if(p.nades[p.gun])this.hold(p,p.gun);else this.action(p,p.bag[1]?1:2)
+   if(p.nades[p.gun])this.hold(p,p.gun);else this.action(p,p.bag[1]?1:p.bag[2]?2:3)
    return
   }
   const press=p.cmd.shoot||p.cmd.zoom||tap
@@ -560,7 +566,7 @@ export class Match{
    if(!p.path.length&&p.goal&&dist(p,p.goal)>.4)p.path=route(this.map,p,p.goal)
    let mag=p.bag[GUNS[p.gun].slot]
    if(GUNS[p.gun].nade);
-   else if(!mag.ammo&&!mag.res&&p.bag[2].ammo)this.action(p,2)
+   else if(!mag.ammo&&!mag.res&&p.bag[2]?.ammo)this.action(p,2)
    else if(!target&&mag.ammo<6)this.reloadGun(p)
   }
   let q=this.people.find(q=>q.id===p.target&&q.alive)
@@ -568,7 +574,7 @@ export class Match{
   input.shoot=false;input.use=false;input.keys=0;input.zoom=!!q&&!!GUNS[p.gun].scope
   if(p.lob){
    const {x,z,start}=p.lob,yaw=Math.atan2(x-p.x,p.z-z)
-   if(t>start+1.7||q&&!p.pin&&!p.after){p.lob=null;if(GUNS[p.gun].nade)this.action(p,p.bag[1]?1:2)}
+   if(t>start+1.7||q&&!p.pin&&!p.after){p.lob=null;if(GUNS[p.gun].nade)this.action(p,p.bag[1]?1:p.bag[2]?2:3)}
    else{
     input.yaw+=clamp(wrap(yaw-p.yaw),-.19,.19);input.pitch=clamp(.5*Math.asin(Math.min(1,dist(p,p.lob)*.75*DROP/THROW**2))-.12,-.2,.7);input.shoot=t<start+.85
     p.yaw=input.yaw;p.pitch=input.pitch;return
@@ -684,7 +690,7 @@ export class Match{
        p.cash=Math.min(CAP,p.cash+DEED)
        for(let q of this.people){q.use=0;if(q.bot){q.goal=this.goal(q);q.path=[]}}
        this.event('plant',{...this.bomb})
-     }else{p.cash=Math.min(CAP,p.cash+DEED);this.finish(1,'Charge defused',true)}
+     }else{p.cash=Math.min(CAP,p.cash+DEED);this.event('defuse',{...this.bomb});this.finish(1,'Charge defused',true)}
     }
   }else{
    p.use=0
@@ -720,8 +726,8 @@ export class Match{
   }
  }
  snapshot(){
-  let r={t:F(this.time),map:this.mapId,air:this.air,phase:this.phase,left:F(Math.max(0,Math.min(999,this.until-this.time))),free:this.free,score:this.score,number:this.number,bomb:this.bomb,smokes:this.smokes.map(({n,x,y,z,end})=>({n,x,y,z,end:F(end)})),fires:this.fires.map(({n,kind,x,y,z,start,end})=>({n,kind,x,y,z,start:F(start),end:F(end)})),drops:this.drops.map(({ammo,res,by,...o})=>o),nades:this.nades.map(({n,kind,x,y,z})=>({n,kind,x:F(x),y:F(y),z:F(z)})),winner:this.winner,reason:this.reason}
-  const players=this.people.map(p=>({id:p.id,name:p.name,team:p.team,bot:p.bot,alive:p.alive,hp:p.hp,armor:p.armor,helmet:p.helmet,kit:p.kit,gun:p.gun,skin:finish(p,p.gun),gloves:p.skins.hands||'',bag:p.bag,nades:p.nades,back:p.bot?[]:[...new Set(p.bought.map(b=>b.id))].filter(id=>this.returnable(p,id)),pin:F(p.pin),low:p.low,blind:F(p.blind),
+  let r={t:F(this.time),map:this.mapId,air:this.air,phase:this.phase,left:F(Math.max(0,Math.min(999,this.until-this.time))),free:this.free&&{...this.free},score:[...this.score],number:this.number,bomb:this.bomb,smokes:this.smokes.map(({n,x,y,z,end})=>({n,x,y,z,end:F(end)})),fires:this.fires.map(({n,kind,x,y,z,start,end})=>({n,kind,x,y,z,start:F(start),end:F(end)})),drops:this.drops.map(({ammo,res,by,...o})=>o),nades:this.nades.map(({n,kind,x,y,z})=>({n,kind,x:F(x),y:F(y),z:F(z)})),winner:this.winner,reason:this.reason}
+  const players=this.people.map(p=>({id:p.id,name:p.name,team:p.team,bot:p.bot,alive:p.alive,hp:p.hp,armor:p.armor,helmet:p.helmet,kit:p.kit,gun:p.gun,skin:finish(p,p.gun),gloves:p.skins.hands||'',bag:equipment(p.bag),nades:{...p.nades},back:p.bot||!p.bought.length?[]:[...new Set(p.bought.map(b=>b.id))].filter(id=>this.returnable(p,id)),pin:F(p.pin),low:p.low,blind:F(p.blind),
    cash:p.cash,k:p.k,d:p.d,a:p.a,x:F(p.x),y:F(p.y),z:F(p.z),vy:F(p.vy),ground:p.ground,duck:p.duck,sit:F(p.sit),slow:F(p.slow),jolt:F(p.jolt),jumped:p.jumped,
    yaw:F(p.yaw),pitch:F(p.pitch),rx:F(p.rx),ry:F(p.ry),cone:F(cone(p)),zoom:p.zoom,reload:F(p.reload),use:F(p.use),seq:p.seq||0,ping:p.ping||0,vx:p.bot?0:F(p.vx),vz:p.bot?0:F(p.vz)}))
   if(this.map.theme==='stadium')r.jetUntil=this.jets?F(this.jets.at+SORTIES[this.jets.act].time):0

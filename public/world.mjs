@@ -1,4 +1,4 @@
-import {T,V,cube,dark,gold,rand,group,box,batch,texture} from './kit.mjs'
+import {T,V,cube,rand,group,box,batch,texture} from './kit.mjs'
 import {eye,dist,clamp,GUNS,launch,glide,spent} from './sim.mjs'
 import {VIEW} from './recoil.mjs'
 import {Haze} from './haze.mjs'
@@ -8,7 +8,7 @@ import {buildStage,lights} from './stages.mjs'
 import {Jets} from './jets.mjs'
 import {sharpen} from './materials.mjs'
 import {Sky,scrap} from './sky.mjs'
-import {coat,distant,modelOf,surroundings,wear} from './guns.mjs'
+import {coat,distant,modelOf,prop,surroundings,wear} from './guns.mjs'
 import {SKINS} from './skins.mjs'
 import {Body} from './body.mjs'
 import {Viewmodel,LENS} from './viewmodel.mjs'
@@ -62,12 +62,10 @@ export class World{
   this.bob=0;this.bobAmp=0;this.last=null;this.lift=0
   this.fps.environment=surroundings(renderer);this.fps.environmentIntensity=.6;this.view=new Viewmodel(this.fps,glowTex);this.scoped=false
   let b=this.charge=group(s)
-  box(b,dark,0,.122,0,.55,.24,.397)
-  box(b,0x97b59d,0,.25,0,.24,.03,.148)
-  for(let x of [-1,1])box(b,gold,x*.19,.127,0,.037,.26,.406)
-  batch(b,false);b.visible=false
+  // A good deal larger than life, so it can be found across a site.
+  const kit=prop('charge');kit.scale.setScalar(2.3);b.add(kit);b.visible=false
   let red=new T.Sprite(new T.SpriteMaterial({map:shadowTex,color:0xff2818,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
-  b.add(red);red.position.y=.35;this.red=red
+  b.add(red);red.position.set(.09,.15,-.07);this.red=red
   const blob=new T.MeshBasicMaterial({color:0x11191d,transparent:true,opacity:.35,depthWrite:false,map:shadowTex})
   for(let i=0;i<10;i++){this.models[i]=new Body(s,i>4?1:0,blob);this.models[i].root.visible=false}
   this.puff_=cloud;this.bang=new Blast(s);this.quake=0;this.finale=new Finale(this);this.factor=1;this.resize()
@@ -109,8 +107,9 @@ export class World{
  }
  drop(f){f.obj.removeFromParent();this.pool[f.kind].push(f.obj)}
  // Builds weapons ahead of time, one now and then, so buying or drawing one doesn't stutter.
- warm(list){this.queue=list.slice()}
- reset(){this.finale.stop();this.jets?.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=this.quake=0;this.bang.stop();this.gone=false;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
+ // Also the charge and tools, so the first plant of a match doesn't cause a hitch.
+ warm(list){this.queue=list.slice();if(!this.view.work.made)this.queue.push(['charge'])}
+ reset(){this.view.idle();this.finale.stop();this.jets?.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=this.quake=0;this.bang.stop();this.gone=false;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
  // Guns, grenades and kits on the ground. They tumble out to where they come to rest.
  floor(drops,now){
   const seen=new Set()
@@ -216,9 +215,13 @@ export class World{
  }
  path(me,r){
   const on=this.trail.visible=this.ring.visible=!!(r.free?.path&&me.alive&&me.pin&&GUNS[me.gun].nade);if(!on)return
-  const n=launch(me,MAPS[r.map],me.gun),m=new T.Matrix4();let last=null,count=0
+  // Holding the pin still leaves both the landing spot and the instance buffer unchanged.
+  const map=MAPS[r.map],n=launch(me,map,me.gun),old=this.preview
+  if(old?.map===map&&old.kind===n.kind&&old.x===n.x&&old.y===n.y&&old.z===n.z&&old.vx===n.vx&&old.vy===n.vy&&old.vz===n.vz)return
+  this.preview={map,...n}
+  let last=null,count=0
   for(let i=0;i<600&&!spent(n);i++){
-   glide(n,MAPS[r.map]);if(count<160&&(!last||Math.hypot(n.x-last.x,n.y-last.y,n.z-last.z)>.34)){last={x:n.x,y:n.y,z:n.z};if(i>3)this.trail.setMatrixAt(count++,m.makeTranslation(n.x,n.y,n.z))}
+   glide(n,map);if(count<160&&(!last||Math.hypot(n.x-last.x,n.y-last.y,n.z-last.z)>.34)){last={x:n.x,y:n.y,z:n.z};if(i>3)this.trail.setMatrixAt(count++,spot.makeTranslation(n.x,n.y,n.z))}
   }
   this.trail.count=count;this.trail.instanceMatrix.needsUpdate=true;this.ring.position.set(n.x,n.y-.045,n.z)
  }
@@ -229,7 +232,9 @@ export class World{
   this.finale.stop();this.path(me,r);this.stage.boards?.(r,players,clock)
   if(this.jets&&MAPS[r.map].theme==='stadium')this.jets.prime()
   if(this.jets?.e){this.wing+=dt;const off=r.t-this.wing;this.wing=Math.abs(off)>.35?r.t:this.wing+off*Math.min(1,dt*2);this.jets.tick(this.wing,this.sky.air?.weather==='clear'?1:.35)}
-  this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();this.view.get(gun,modelOf(skin));if(skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
+  this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();let made;if(gun==='charge'){this.view.work.build();prop(gun,true);made=this.view.work.root}else{const h=this.view.get(gun,modelOf(skin));for(const a of h.guns)wear(a,skin||'');made=h.root}
+   // Its shaders are built off to the side, or the first look at it would freeze the picture.
+   this.renderer.compileAsync(made,this.fpCam,this.fps).catch(()=>{});if(skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
   for(let [id,m] of Object.entries(this.models)){
    let q=players.find(p=>p.id===+id);m.festive(MAPS[r.map].theme==='winterfest')
    // Anyone you saw fall stays down until the next round.
@@ -274,13 +279,13 @@ export class World{
   this.quake*=Math.exp(-2.1*dt);if(this.quake>.01&&opts.shake!==false){const k=this.quake*.034;cam.rotation.x+=(Math.sin(clock*37)+.6*Math.sin(clock*71+2))*k;cam.rotation.y+=(Math.sin(clock*31+1)+.5*Math.sin(clock*59))*k;cam.rotation.z+=Math.sin(clock*27+2)*k*.9}
   this.shake*=Math.exp(-5*dt);if(this.shake>.01&&opts.shake!==false){const k=this.shake*.045;cam.rotation.x+=Math.sin(clock*61)*k;cam.rotation.y+=Math.sin(clock*47+1)*k;cam.rotation.z+=Math.sin(clock*53+2)*k*.8}
   // Bolt-action scopes drop while the bolt is worked, as in CS2.
-  const gun=GUNS[me.gun],scoped=this.scoped=!!(me.alive&&me.zoom&&gun.scope&&!me.reload&&!(gun.bolt&&this.view.now?.a.id===me.gun&&this.view.since<1.05))
+  const gun=GUNS[me.gun],scoped=this.scoped=!!(me.alive&&me.zoom&&!me.use&&gun.scope&&!me.reload&&!(gun.bolt&&this.view.now?.a.id===me.gun&&this.view.since<1.05))
   let fov=scoped?(gun.scope==='optic'?38:me.close?10:27):opts.fov
   cam.fov+=(fov-cam.fov)*(1-Math.exp(-25*dt));cam.updateProjectionMatrix()
   this.sky.tick(cam,dt,clock,this.onbolt);cam.updateMatrixWorld();this.haze.draw(r,MAPS[r.map],cam,clock,this.sky.smoke||[1,1,1]);this.foggy=me.alive&&this.haze.inside(cam.position)
   this.renderer.clear();this.renderer.render(s,cam)
   if(this.foggy)this.haze.veil(this.renderer,cam,clock,this.sky.smoke||[1,1,1],me.yaw,me.pitch)
-  if(!me.alive)return
+  if(!me.alive){this.view.idle();return}
   // Sniper scopes fill the screen. The AUG and SG 553 are looked through, so their gun stays in view.
   const optic=gun.scope==='optic',half=Math.tan(this.fpCam.fov*Math.PI/360);this.lens=scoped&&optic?LENS*this.view.aim:0
   this.view.draw(optic?{...me,zoom:scoped}:{...me,zoom:false},dt,{amp,bob:this.bob,clock,half})

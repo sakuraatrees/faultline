@@ -11,7 +11,7 @@ export function review(raw,id){
   const spot=[[0,0],[2.6,0],[-2.6,0],[0,2.6],[0,-2.6],[3,3],[-3,-3],[3,-3],[-3,3],[4,0],[-4,0],[0,4],[0,-4]].map(([x,z])=>({x:s.x+x,z:s.z+z})).find(q=>!map.boxes.some(b=>b.h>.45&&q.x>b.l-.45&&q.x<b.r+.45&&q.z>b.t-.45&&q.z<b.b+.45))
   if(!spot||SPAWNS.some(p=>!follow(map,nav,p,spot).length)){found.errors.push({text:'Bots can\'t find a way to site '+s.id+'. Widen the paths around it.',at:[s]})}
  }
- return {...found,def,nav}
+ return {...found,def,nav,posts:map.posts}
 }
 // Plays quick bot matches and counts who wins and where the charge goes down.
 async function trial(def){

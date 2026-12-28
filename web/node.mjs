@@ -13,7 +13,7 @@ export const readFileSync=f=>files.has(f)?files.get(f):missing(f)
 export const writeFileSync=(f,text)=>{files.set(f,text)}
 export function renameSync(a,b){files.set(b,readFileSync(a));files.delete(a);if(b===LOCKERS)postMessage({save:files.get(b)})}
 export const readFile=async f=>readFileSync(f),stat=async f=>missing(f),readdir=async()=>[]
-export const createReadStream=missing,pipeline=()=>{},gzipSync=b=>b,execFile=()=>{},networkInterfaces=()=>({})
+export const createReadStream=missing,pipeline=()=>{},gzip=(b,done)=>done(null,b),execFile=()=>{},networkInterfaces=()=>({})
 export const fileURLToPath=String,join=(...a)=>a.join('/'),dirname=f=>f.replace(/\/[^/]*$/,''),extname=f=>/\.[^./]+$/.exec(f)?.[0]||''
 export const performance=globalThis.performance
 // Only names maps and their owner in this browser, so it needs no real cryptography.

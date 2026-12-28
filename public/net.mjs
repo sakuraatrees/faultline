@@ -1,11 +1,48 @@
 // Shared. Sends only what changed since the last snapshot, and plays other players back smoothly.
 import {kick,recover,resetAim} from './recoil.mjs'
-const same=(a,b)=>a===b||typeof a==='object'&&typeof b==='object'&&JSON.stringify(a)===JSON.stringify(b)
-const fields=(now,old)=>{const o={};for(const k in now)if(!same(now[k],old[k]))o[k]=now[k];return o}
+// Snapshots contain plain records and arrays. Compare them without making JSON strings.
+function same(a,b){
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object')return false
+ if(Array.isArray(a)){
+  if(!Array.isArray(b)||a.length!==b.length)return false
+  for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))return false
+  return true
+ }
+ if(Array.isArray(b))return false
+ for(const k in a)if(!same(a[k],b[k]))return false
+ for(const k in b)if(!Object.hasOwn(a,k))return false
+ return true
+}
+function fields(now,old){
+ let o=null
+ for(const k in now){
+  const a=now[k],b=old[k]
+  if(a!==b&&(typeof a!=='object'||!same(a,b))){
+   o??={}
+   o[k]=a
+  }
+ }
+ return o
+}
 // What changed between two snapshots. ids lists everyone present, so players who left can be dropped.
 export function changes(now,old){
- const was=new Map(old.players.map(p=>[p.id,p]))
- return {type:'state',d:1,r:fields(now.r,old.r),ids:now.players.map(p=>p.id),players:now.players.map(p=>{const o=was.get(p.id);return o?{...fields(p,o),id:p.id}:p}).filter((p,i)=>Object.keys(p).length>1),events:now.events}
+ const ids=[],players=[]
+ for(const p of now.players){
+  // Only joins and departures can move a player to another index.
+  let was=old.players[ids.length]
+  if(was?.id!==p.id)was=old.players.find(q=>q.id===p.id)
+  ids.push(p.id)
+  if(!was)players.push(p)
+  else{
+   const delta=fields(p,was)
+   if(delta){
+    delta.id=p.id
+    players.push(delta)
+   }
+  }
+ }
+ return {type:'state',d:1,r:fields(now.r,old.r)||{},ids,players,events:now.events}
 }
 // Puts the pieces back together. Every result is made of fresh objects.
 export class Unpacker{

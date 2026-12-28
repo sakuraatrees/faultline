@@ -180,7 +180,19 @@ const EFFECT={
  fall:[.9,.5,a=>{mixIn(a,bit('2452',.1,.85,.92),1)}],
  // Charge and menu.
  beep:[.12,.36,(a,n)=>{for(const [f,k] of [[1975,1],[3950,.22],[5925,.08]])mixIn(a,fill(n,t=>Math.sin(TAU*f*t)*Math.min(1,t/.003)*Math.min(1,(.11-t)/.02)*(t<.11)),k)}],
- key:[.09,.3,(a,n)=>{for(const [f,k] of [[1480,1],[2960,.25]])mixIn(a,fill(n,t=>Math.sin(TAU*f*t)*Math.min(1,t/.002)*Math.exp(-t/.022)),k);mixIn(a,bit('0321',.285,.06),.35)}],
+ // Planting: the pack coming off, a rubber key with its chirp, the arming button, and the charge put down. Then the
+ // moment it goes live, for everyone: a latch thrown home and three rising tones over a low hit.
+ 'charge:open':[.62,.5,a=>{mixIn(a,bit('sfx100v2_items_02',0,.5,.82),.8);mixIn(a,bit('sfx100v2_lock_open_01',.02,.2,.9),.6,.34)}],
+ 'charge:key':[.13,.42,(a,n)=>{mixIn(a,bit('sfx100v2_switch_02',0,.1,1.35),.8);chirp(a,n,2093,.012,.055,.42)}],
+ 'charge:arm':[.42,.5,(a,n)=>{mixIn(a,bit('sfx100v2_switch_01',0,.2,.95),.9);chirp(a,n,2093,.03,.08,.4);chirp(a,n,2794,.16,.17,.45)}],
+ 'charge:set':[.5,.62,(a,n)=>{mixIn(a,filter(bit('sfx100v2_hit_01',0,.4,.8),'low',1500),1);mixIn(a,bit('sfx100v2_metal_05',0,.4,.8),.5,.02);mixIn(a,heel(70,.05,n),.6)}],
+ plant:[1.7,.8,(a,n)=>{mixIn(a,bit('sfx100v2_door_01',0,.4,.72),.9);mixIn(a,bit('sfx100v2_lock_open_01',.3,.3,.8),.45,.07);mixIn(a,fill(n,t=>Math.sin(TAU*(46*t+3.2*(1-Math.exp(-t/.05))))*Math.exp(-t/.3)*Math.min(1,t/.004)),.7);[[1397,.3],[1760,.5],[2349,.7]].forEach(([f,at],i)=>chirp(a,n,f,at,i<2?.11:.42,.34))},1.3],
+ // Defusing: a panel coming off, small tools at work, a wire being cut, and the charge dying.
+ 'defuse:open':[.7,.55,a=>{mixIn(a,bit('sfx100v2_lock_open_01',0,.62,.92),1);mixIn(a,bit('sfx100v2_metal_01',0,.4,1.1),.3,.3)}],
+ 'defuse:work:0':[.34,.42,a=>{mixIn(a,bit('sfx100v2_lock_open_01',.1,.2,1.25),.9);mixIn(a,bit('sfx100v2_metal_06',0,.2,1.3),.25,.12)}],
+ 'defuse:work:1':[.36,.42,a=>{mixIn(a,bit('sfx100v2_metal_02',.05,.26,1.25),.6);mixIn(a,bit('sfx100v2_switch_02',0,.1,.8),.7,.13)}],
+ 'defuse:snip':[.24,.55,(a,n,r)=>{mixIn(a,bit('sfx100v2_switch_01',0,.12,1.5),1);mixIn(a,clack(3300,.012,r,.5),.6,.004);mixIn(a,bit('sfx100v2_metal_04',.03,.18,1.6),.2,.02)}],
+ defuse:[1.8,.75,(a,n,r)=>{mixIn(a,bit('sfx100v2_switch_01',0,.14,1.4),1);mixIn(a,clack(3300,.012,r,.5),.6,.004);let w=0;mixIn(a,fill(n,t=>{const s=t-.09;if(s<0)return 0;w+=TAU*(70+820*Math.exp(-s/.2))/RATE;return (Math.sin(w)+.35*Math.sin(2*w))*Math.min(1,s/.01)*Math.exp(-s/.3)}),.4);mixIn(a,bit('sfx100v2_door_01',0,.4,.8),.6,.5);chirp(a,n,1175,.78,.1,.3);chirp(a,n,1760,.93,.4,.34)},1.4],
  click:[.09,.3,a=>mixIn(a,filter(bit('0321',.285,.08,1.15),'low',6000),1)],
  tick:[.05,.3,a=>mixIn(a,filter(bit('0321',1.275,.045,1.5),'low',7000),1)],
  equip:[.32,.42,a=>{mixIn(a,bit('handgunreload',.555,.24),1)}],
@@ -190,6 +202,8 @@ const EFFECT={
  lost:[1.7,.34,(a,n)=>{for(const [f,at] of [[174.6,0],[146.8,.2],[110,.42]])for(const [m,k] of [[1,1],[2,.4],[3,.16]])mixIn(a,fill(n,t=>Math.sin(TAU*f*m*t)*Math.min(1,t/.012)*Math.exp(-t*(1.4+m*.9))),k,at)},1.2],
  go:[.7,.34,(a,n)=>{for(const [f,at] of [[293.7,0],[440,.11]])for(const [m,k] of [[1,1],[2,.4],[3,.15]])mixIn(a,fill(n,t=>Math.sin(TAU*f*m*t)*Math.min(1,t/.005)*Math.exp(-t*(5+m*2))),k,at)}]
 }
+// A small piezo buzzer, a little hard at the edges.
+function chirp(a,n,f,at,len,k){mixIn(a,fill(n,t=>{const s=t-at;if(s<0||s>len)return 0;const w=TAU*f*s;return (Math.sin(w)+.24*Math.sin(3*w)+.08*Math.sin(5*w))*Math.min(1,s/.002)*Math.min(1,(len-s)/Math.min(.03,len*.4))*(1-.35*s/len)}),k)}
 function effect(name){const [len,vol,make,hold]=EFFECT[name],n=len*RATE|0,a=new Float32Array(n);make(a,n,noise(Object.keys(EFFECT).indexOf(name)*53+1701));return level([envelope(filter(a,'high',30),.0002,hold??len*.7,len*.12)],vol)}
 // ---- Far-off sounds now and then: thunder, birds, an owl, a passing car. Longer, so they are set by plain level.
 const FAR={'thunder:0':['3113',.4,4.5],'thunder:1':['3180',0,10],'thunder:2':['3182',.5,11],'thunder:3':['3184',13.5,11],'thunder:4':['3116',2.8,12],'crash:0':['3115',1.4,11],'crash:1':['3179',.2,10],

@@ -89,9 +89,20 @@ export class Loadout{
  }
  // Buy menu. Number keys pick a column, then a slot: equipment, three columns of guns, grenades.
  shop(me,left){
-  $('shop').classList.toggle('ct',me.team===1);$('shopSide').textContent=teams[me.team];$('shopTime').textContent=left===Infinity?'∞':Math.ceil(left);$('shopFuse').style.transform='scaleX('+Math.max(0,Math.min(1,left/12)).toFixed(3)+')'
-  $('funds').textContent='$'+me.cash
+  const time=left===Infinity?'∞':Math.ceil(left)
+  if(time!==this.time)$('shopTime').textContent=this.time=time
+  if(left!==this.left){
+   this.left=left
+   $('shopFuse').style.transform='scaleX('+Math.max(0,Math.min(1,left/12)).toFixed(3)+')'
+  }
   const set=this.sets[me.team],key=me.team+JSON.stringify(set)+JSON.stringify(this.inventory.data?.equipped)
+  // The clock runs every tick. Prices, refunds and shortcuts only depend on these fields.
+  const stock=JSON.stringify([me.cash,me.armor,me.helmet,me.kit,me.bag[1]?.id,me.bag[2]?.id,!!me.bag[4],me.nades,me.back,this.column])
+  if(this.menu===key&&this.stock===stock)return
+  this.stock=stock
+  $('shop').classList.toggle('ct',me.team===1)
+  $('shopSide').textContent=teams[me.team]
+  $('funds').textContent='$'+me.cash
   if(this.menu!==key){
    this.menu=key;$('buyGuns').replaceChildren()
    columns.forEach((group,c)=>{

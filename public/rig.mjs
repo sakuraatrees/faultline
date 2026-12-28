@@ -2,7 +2,8 @@
 // u runs forward along the barrel, v runs up, x runs to the shooter's right. v 0 is the bore.
 // A class ending in * can wear a skin. Pieces collect into named moving parts, merged per material.
 // Class grip is checkered by the shader in guns.mjs, so texture costs no triangles.
-// Set Rig.low while building to get a light version for weapons seen from afar.
+// Set Rig.low while building to get a light version for weapons seen from afar. Rig.wide makes everything that much thicker
+// from side to side, which gives guns their weight. Round parts keep their shape and only move outwards.
 import {T} from './kit.mjs'
 const C=new T.Color()
 // How metallic and how rough each class is. Wood, cloth and glow have materials of their own.
@@ -41,11 +42,15 @@ function rounded(path,p,r){
 }
 export class Rig{
  static low=false
- constructor(){this.data={};this.part='body';this.box=[1e9,-1e9,1e9,-1e9];this.meta={};this.low=Rig.low}
+ static wide=1
+ static lift=0
+ constructor(){this.wide=Rig.wide;this.lift=Rig.lift;this.data={};this.part='body';this.box=[1e9,-1e9,1e9,-1e9];this.meta={};this.low=Rig.low}
  on(name){this.part=name;return this}
  push(geo,cls,color,worn=0){
   const paint=cls.endsWith('*'),name=paint?cls.slice(0,-1):cls,part=this.data[this.part]??={},key=(paint?'skin:':'')+(OWN[name]?name:'solid'),out=part[key]??={p:[],n:[],c:[],uv:[],s:[],i:[]},base=out.p.length/3
   const g=geo.index?{p:geo.attributes.position.array,n:geo.attributes.normal.array,idx:geo.index.array}:tidy(geo,worn),[metal,rough]=SURFACE[name];C.set(color)
+  // Gun steel and moulded plastic are dark grey, not black, so dark colours are raised and light ones left alone.
+  if(this.lift&&!OWN[name]&&name!=='glass'){const l=(C.r+C.g+C.b)/3,k=1+this.lift*(metal?1:.55)*Math.max(0,1-l)**9;for(const c of ['r','g','b'])C[c]=(C[c]+(l*1.01-C[c])*Math.max(0,.6-l*6))*k}
   for(let i=0;i<g.p.length;i+=3){
    const x=g.p[i],y=g.p[i+1],z=g.p[i+2],ny=g.n[i+1],nz=g.n[i+2],e=g.e?.[i/3]||0,k=1+e*.22
    out.p.push(x/100,y/100,z/100);out.n.push(g.n[i],ny,nz);out.c.push(Math.min(1,C.r*k+e*.004),Math.min(1,C.g*k+e*.004),Math.min(1,C.b*k+e*.004));out.s.push(metal,rough,e)
@@ -57,30 +62,30 @@ export class Rig{
  }
  // b is how far a bevel reaches in from the outline, bt how deep it goes. A deep bt makes the section oval.
  poly(cls,color,w,pts,o={}){
-  let {x=0,r=.25,b=.13,holes=[]}=o
+  let {x=0,r=.25,b=.13,holes=[]}=o;x*=this.wide;w*=this.wide
   if(this.low){
    const u=pts.filter((v,i)=>i%2===0),v=pts.filter((v,i)=>i%2);if(Math.max(Math.max(...u)-Math.min(...u),Math.max(...v)-Math.min(...v))<1.7)return this
    r=0;b=b<.4?0:b
   }
   const s=rounded(new T.Shape(),pts,r)
   for(const h of holes)s.holes.push(rounded(new T.Path(),h,this.low?0:o.hr??.5))
-  const bevel=Math.min(b,o.bt?b:w*.3),deep=Math.min(o.bt??bevel,w*.47),wide=bevel>.4||deep>.4,g=new T.ExtrudeGeometry(s,{depth:w-deep*2,curveSegments:r<.3?2:4,bevelEnabled:bevel>.015,bevelThickness:deep,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:this.low?1:wide?o.bt?4:3:1})
+  const bevel=Math.min(b,o.bt?b:w*.3),deep=Math.min(o.bt?o.bt*this.wide:bevel,w*.47),wide=bevel>.4||deep>.4,g=new T.ExtrudeGeometry(s,{depth:w-deep*2,curveSegments:r<.3?2:4,bevelEnabled:bevel>.015,bevelThickness:deep,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:this.low?1:wide?o.bt?4:3:1})
   g.translate(0,0,-(w-deep*2)/2);g.rotateY(Math.PI/2);g.translate(x,0,0)
   return this.push(g,cls,color,bevel<.05?0:wide?.45:1)
  }
  rect(cls,color,u0,u1,v0,v1,w,o){return this.poly(cls,color,w,[u0,v0,u1,v0,u1,v1,u0,v1],{r:.12,b:.08,...o})}
  tube(cls,color,u0,u1,v,r,o={}){
   if(this.low&&Math.max(u1-u0,r*2)<1.4)return this
-  const g=new T.CylinderGeometry(o.r2??r,r,u1-u0,this.low?7:o.n||(r<.7?12:20),1,!!o.open);g.rotateX(-Math.PI/2);if(o.sx)g.scale(o.sx,1,1);g.translate(o.x||0,v,-(u0+u1)/2)
+  const g=new T.CylinderGeometry(o.r2??r,r,u1-u0,this.low?7:o.n||(r<.7?12:20),1,!!o.open);g.rotateX(-Math.PI/2);if(o.sx)g.scale(o.sx,1,1);g.translate((o.x||0)*this.wide,v,-(u0+u1)/2)
   return this.push(g,cls,color)
  }
- pin(cls,color,u,v,r,w,x=0,n=12){if(this.low&&Math.max(w,r*2)<1.7)return this;const g=new T.CylinderGeometry(r,r,w,this.low?6:n);g.rotateZ(Math.PI/2);g.translate(x,v,-u);return this.push(g,cls,color)}
- post(cls,color,u,v0,v1,r,o={}){if(this.low&&v1-v0<1.7)return this;const g=new T.CylinderGeometry(o.r2??r,r,v1-v0,this.low?6:o.n||12);g.translate(o.x||0,(v0+v1)/2,-u);return this.push(g,cls,color)}
- ball(cls,color,u,v,x,a,b=a,c=a){if(this.low&&Math.max(a,b,c)<.7)return this;const big=Math.max(a,b,c)>1.2,g=new T.SphereGeometry(1,this.low?6:big?18:10,this.low?4:big?12:7);g.scale(c,b,a);g.translate(x,v,-u);return this.push(g,cls,color)}
- ring(cls,color,u,v,r,t,x=0){if(this.low)return this;const g=new T.TorusGeometry(r,t,t<.13?4:6,22);g.translate(x,v,-u);return this.push(g,cls,color)}
+ pin(cls,color,u,v,r,w,x=0,n=12){x*=this.wide;w*=this.wide;if(this.low&&Math.max(w,r*2)<1.7)return this;const g=new T.CylinderGeometry(r,r,w,this.low?6:n);g.rotateZ(Math.PI/2);g.translate(x,v,-u);return this.push(g,cls,color)}
+ post(cls,color,u,v0,v1,r,o={}){if(this.low&&v1-v0<1.7)return this;const g=new T.CylinderGeometry(o.r2??r,r,v1-v0,this.low?6:o.n||12);g.translate((o.x||0)*this.wide,(v0+v1)/2,-u);return this.push(g,cls,color)}
+ ball(cls,color,u,v,x,a,b=a,c=a){if(this.low&&Math.max(a,b,c)<.7)return this;const big=Math.max(a,b,c)>1.2,g=new T.SphereGeometry(1,this.low?6:big?18:10,this.low?4:big?12:7);g.scale(c,b,a);g.translate(x*this.wide,v,-u);return this.push(g,cls,color)}
+ ring(cls,color,u,v,r,t,x=0){if(this.low)return this;const g=new T.TorusGeometry(r,t,t<.13?4:6,22);g.translate(x*this.wide,v,-u);return this.push(g,cls,color)}
  // One closed tube through [u,v,x] points, a radius for each, rounded at both ends.
  sweep(cls,color,pts,radii,o={}){
-  const low=this.low,n=low?5:o.n||10,steps=pts.length>2?(low?1:o.steps||4):1,cap=low?1:3,P=pts.map(p=>new T.Vector3(p[2],p[1],-p[0])),curve=P.length>2&&new T.CatmullRomCurve3(P,false,'centripetal'),total=(P.length-1)*steps,at=[]
+  const low=this.low,n=low?5:o.n||10,steps=pts.length>2?(low?1:o.steps||4):1,cap=low?1:3,P=pts.map(p=>new T.Vector3(p[2]*this.wide,p[1],-p[0])),curve=P.length>2&&new T.CatmullRomCurve3(P,false,'centripetal'),total=(P.length-1)*steps,at=[]
   for(let i=0;i<=total;i++){const t=i/total,k=Math.min(P.length-2,Math.floor(i/steps)),m=i/steps-k;at.push({c:curve?curve.getPoint(t):P[i].clone(),d:curve?curve.getTangent(t):P[1].clone().sub(P[0]).normalize(),r:radii[k]+(radii[k+1]-radii[k])*m*m*(3-2*m)})}
   const p=[],N=[],idx=[],side=new T.Vector3(1,0,0),up=new T.Vector3(),v=new T.Vector3();if(Math.abs(at[0].d.x)>.8)side.set(0,1,0)
   const loop=(q,lean)=>{side.addScaledVector(q.d,-side.dot(q.d)).normalize();up.crossVectors(q.d,side);const cos=Math.cos(lean),sin=Math.sin(lean)

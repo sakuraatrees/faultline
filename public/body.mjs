@@ -3,13 +3,15 @@
 // Model space is metres with the feet at 0, facing -z. Side -1 is left, 1 is right.
 import {T,V,as,shape,batch,clamp} from './kit.mjs'
 import {GUNS} from './weapons.mjs'
-import {distant,display,modelOf,wear,dress,transfer} from './guns.mjs'
+import {distant,display,modelOf,wear,dress,transfer,prop} from './guns.mjs'
 const smooth=k=>{k=clamp(k,0,1);return k*k*(3-2*k)},mix=(a,b,k)=>a+(b-a)*k
 const HIPS=0,CHEST=1,HEAD=2,ARM=s=>s<0?3:5,FORE=s=>s<0?4:6,THIGH=s=>s<0?7:10,FOOT=s=>s<0?9:12,PALM=s=>s<0?13:14
 // Helpers that follow the others: the waist, the neck, collarbones, the top of the arm, the end of the forearm, toes.
 const SPINE=15,NECK=16,COLLAR=s=>s<0?17:18,UPPER=s=>s<0?19:20,LOWER=s=>s<0?21:22,TOE=s=>s<0?23:24
 // Joints of the resting pose the models are built in.
 const J={hips:[0,.873,0],chest:[0,1.09,.006],head:[0,1.547,-.008],spine:[0,.99,.002],neck:[0,1.483,.012],collar:[.071,1.423,.023],shoulder:[.205,1.392,.025],elbow:[.406,1.199,.019],wrist:[.573,1.019,-.079],hip:[.086,.873,0],knee:[.107,.485,-.016],ankle:[.114,.099,.014],toe:[.137,.03,-.085]}
+// Broader shoulders than the people the models came from. The mesh is widened to match in fill.
+const BROAD=.017;for(const k of ['shoulder','elbow','wrist'])J[k][0]+=BROAD
 const at=(k,s=1)=>V(J[k][0]*s,J[k][1],J[k][2])
 const TEAM=['raider','warden'],node=typeof process!=='undefined'&&!!process.versions?.node
 async function read(name){
@@ -48,17 +50,28 @@ function rounded(d){
  });return o
 }
 // The people underneath have thin arms for the gear they wear, so sleeves and forearms are filled out here: how much
-// thicker at each point from shoulder (0) over elbow (1) to wrist (2). Hands keep their size.
+// thicker at each point from shoulder (0) over elbow (1) to wrist (2). Hands keep their size. LEGS is the same from hip
+// over knee to ankle, and boots keep theirs.
 const BULK=[[0,.12],[.3,.24],[.6,.27],[.9,.17],[1.15,.27],[1.4,.29],[1.7,.18],[1.92,.06],[2,0]]
-const bulk=t=>{for(let i=1;i<BULK.length;i++)if(t<=BULK[i][0])return mix(BULK[i-1][1],BULK[i][1],smooth((t-BULK[i-1][0])/(BULK[i][0]-BULK[i-1][0])));return 0}
+const LEGS=[[0,.05],[.3,.14],[.7,.13],[1,.08],[1.35,.17],[1.65,.11],[1.9,0]]
+const bulk=(B,t)=>{for(let i=1;i<B.length;i++)if(t<=B[i][0])return mix(B[i-1][1],B[i][1],smooth((t-B[i-1][0])/(B[i][0]-B[i-1][0])));return 0}
 function fill(d){
- const n=d.p.length/3,limb=[-1,1].map(s=>['shoulder','elbow','wrist'].map(k=>at(k,s))),v=V(0,0,0),e=V(0,0,0),o=V(0,0,0)
- for(let i=0;i<n;i++)for(const s of [-1,1]){
-  const own=new Set([ARM(s),FORE(s),UPPER(s),LOWER(s)]);let k=0;for(let j=0;j<4;j++)if(own.has(d.b[i*4+j]))k+=d.w[i*4+j]/255
+ const n=d.p.length/3,limb=[-1,1].map(s=>['shoulder','elbow','wrist'].map(k=>at(k,s))),legs=[-1,1].map(s=>['hip','knee','ankle'].map(k=>at(k,s))),neck=at('neck'),v=V(0,0,0),e=V(0,0,0),o=V(0,0,0)
+ // The trunk first: wider at the shoulders and hips, deeper through the chest, and a neck that can carry the head.
+ for(let i=0;i<n;i++){
+  const x=d.p[i*3],y=d.p[i*3+1],z=d.p[i*3+2],wide=smooth(Math.abs(x)/.19),up=smooth((y-.98)/.3),chest=smooth((y-1.02)/.18)*(1-smooth((y-1.38)/.09))*(1-smooth((Math.abs(x)-.19)/.05)),throat=smooth((y-1.42)/.05)*(1-smooth((y-1.5)/.075))*(1-smooth((Math.abs(x)-.075)/.05))
+  // Hands hang below the hips, so whatever belongs to an arm moves out in full.
+  let arm=0;for(let j=0;j<4;j++){const b=d.b[i*4+j];if(b>=3&&b<=6||b===13||b===14||b>=19&&b<=22)arm+=d.w[i*4+j]/255}
+  if(y<1.44||arm>.5)d.p[i*3]+=Math.sign(x)*Math.max(BROAD*wide*up,BROAD*arm)
+  d.p[i*3+2]+=(z-.01)*.055*chest*(1-arm);if(throat){d.p[i*3]+=x*.13*throat;d.p[i*3+2]+=(z-neck.z)*.13*throat}
+ }
+ for(let i=0;i<n;i++)for(const s of [-1,1])for(const [set,line,B] of [[[ARM(s),FORE(s),UPPER(s),LOWER(s)],limb,BULK],[[THIGH(s),THIGH(s)+1],legs,LEGS]]){
+  let k=0;for(let j=0;j<4;j++)if(set.includes(d.b[i*4+j]))k+=d.w[i*4+j]/255
   if(k<.02)continue
-  v.set(d.p[i*3],d.p[i*3+1],d.p[i*3+2]);const [a,m,w]=limb[s<0?0:1];let best=9,t=0
+  v.set(d.p[i*3],d.p[i*3+1],d.p[i*3+2]);const [a,m,w]=line[s<0?0:1];let best=9,t=0
   for(const [j,A,B] of [[0,a,m],[1,m,w]]){e.subVectors(B,A);const u=clamp(o.subVectors(v,A).dot(e)/e.lengthSq(),0,1);o.copy(A).addScaledVector(e,u);const far=o.distanceTo(v);if(far<best){best=far;t=j+u;e.copy(o);v.w=[o.x,o.y,o.z]}}
-  const g=bulk(t)*smooth(k);for(let c=0;c<3;c++)d.p[i*3+c]+=(d.p[i*3+c]-v.w[c])*g
+  const g=bulk(B,t)*smooth(k)*(B===LEGS&&(v.x-v.w[0])*s<0?.5:1); // Thighs grow outwards, or they would rub.
+  for(let c=0;c<3;c++)d.p[i*3+c]+=(d.p[i*3+c]-v.w[c])*g
  }
  return d
 }
@@ -78,8 +91,10 @@ function material(team){
   o.fragmentShader=o.fragmentShader.replace('#include <common>','#include <common>\nvarying float vShade;')
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=texture2D(normalMap,vNormalMapUv).b;')
    .replace('#include <normal_fragment_maps>','vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;mapN.z=sqrt(max(.05,1.-dot(mapN.xy,mapN.xy)));mapN.xy*=normalScale;normal=normalize(tbn*mapN);')
-   .replace('#include <aomap_fragment>','float open=mix(.22,1.,smoothstep(.05,.9,vShade));reflectedLight.indirectDiffuse*=open;reflectedLight.indirectSpecular*=open;reflectedLight.directDiffuse*=mix(.55,1.,open);reflectedLight.directSpecular*=open;')
- };return m
+   .replace('#include <map_fragment>','#include <map_fragment>\n'+(team?'diffuseColor.rgb=pow(diffuseColor.rgb,vec3(.86))*1.12;':'diffuseColor.rgb*=1.04;'))
+   // Cloth catches light at its edges.
+   .replace('#include <aomap_fragment>','float rim=1.-saturate(dot(normal,normalize(vViewPosition)));reflectedLight.indirectDiffuse*=1.+1.1*rim*rim*rim;float open=mix(.22,1.,smoothstep(.05,.9,vShade));reflectedLight.indirectDiffuse*=open;reflectedLight.indirectSpecular*=open;reflectedLight.directDiffuse*=mix(.55,1.,open);reflectedLight.directSpecular*=open;')
+ };m.customProgramCacheKey=()=>'body'+team;return m
 }
 const REST=[at('hips'),at('chest'),at('head'),...[-1,1].flatMap(s=>[at('shoulder',s),at('elbow',s)]),...[-1,1].flatMap(s=>[at('hip',s),at('knee',s),at('ankle',s)]),at('wrist',-1),at('wrist',1),at('spine'),at('neck'),...['collar','shoulder'].flatMap(k=>[at(k,-1),at(k,1)]),...[-1,1].map(s=>at('elbow',s).lerp(at('wrist',s),.5)),at('toe',-1),at('toe',1)]
 const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1),ZERO=V(0,0,0),TAU=Math.PI*2,run=(a,b,s)=>at(b,s).sub(at(a,s)),L={arm:run('shoulder','elbow',1).length(),fore:run('elbow','wrist',1).length(),thigh:run('hip','knee',1).length(),shin:run('knee','ankle',1).length()}
@@ -167,10 +182,18 @@ export class Body{
  leg(s,a,foot,pole,qh,qf,curl=0){
   const [K,F]=this.reach(a,foot,L.thigh,L.shin,pole);this.limb(THIGH(s),a,K,F,run('hip','knee',s),run('knee','ankle',s),qh);const toe=this.bones[FOOT(s)];toe.position.copy(F);toe.quaternion.copy(qf);const t=this.bones[TOE(s)];t.position.copy(REST[TOE(s)]).sub(REST[FOOT(s)]).applyQuaternion(qf).add(F);t.quaternion.copy(qf).multiply(q1.setFromAxisAngle(X,curl))
  }
+ // Bent over the charge: the weapon hangs low in one hand while the other keys in the code or works at the wires.
+ labour(k,clock,plant,aim){
+  const tap=plant?Math.max(0,Math.sin(clock*13)):.5+.5*Math.sin(clock*5.2),sway=Math.sin(clock*2.1)
+  return {look:[-.1*k+.04*sway*k,mix(aim*.8,plant?-.62:-.8,k),0],spot:V(.13,-.42,.17).multiplyScalar(k),tilt:new T.Euler(-.95*k,-.3*k,-.2*k),hand:V(-.075+.012*sway,(plant?1.13:.98)-.018*tap,-.42-.02*tap),palm:V(-.35,.92,.15),off:k,turn:.32*k,bow:-.2*k,tip:0,shrug:0,shift:.01*sway*k}
+ }
  sight(q,range){this.take(q);wear(this.gun,q.skin);if(this.gun.dress!==(q.gloves||'')){this.gun.dress=q.gloves||'';dress(this.gun.right,q.gloves);dress(this.gun.palm||this.gun.hand,q.gloves)}this.mesh.geometry=bodies(this.team)[range>14?2:range>4.5?1:0]}
  pose(q,dt,clock,fresh,range){
   this.sight(q,range)
-  const ease=(k,to,rate)=>this[k]+=(to-this[k])*(fresh?1:1-Math.exp(-rate*dt)),root=this.root,kind=this.kind,long=kind==='long',bare=kind==='empty',info=this.gun.info,{meta,rightWrist,leftWrist,rightAxis,leftAxis,mag,feed,gripWrist}=info,show=q.idle
+  const ease=(k,to,rate)=>this[k]+=(to-this[k])*(fresh?1:1-Math.exp(-rate*dt)),root=this.root,kind=this.kind,long=kind==='long',bare=kind==='empty',info=this.gun.info,{meta,rightWrist,leftWrist,rightAxis,leftAxis,mag,feed,gripWrist}=info
+  this.toil=(this.toil||0)+((q.use>0?1:0)-(this.toil||0))*(fresh?1:1-Math.exp(-(q.use>0?8:7)*dt));if(this.toil<.01)this.toil=0
+  if(q.use>0)this.job=q.team
+  const show=q.idle||(this.toil?this.labour(smooth(this.toil),clock+(q.id||0),!this.job,clamp(q.pitch,-1.3,1.3)):null)
   // Movement, seen from the player's own facing.
   const to=V(q.x,q.y,q.z),old=root.position.clone(),jump=fresh||to.distanceTo(old)>2;root.position.copy(to)
   const spun=fresh?0:wrap(q.yaw+root.rotation.y);root.rotation.y=-q.yaw
@@ -194,8 +217,8 @@ export class Body{
   this.lag=clamp(this.lag,-1.15,1.15)
   const beat=TAU*this.step,dip=this.land<.42?Math.sin(this.land/.42*Math.PI)*(1-this.land)*.13:0,bob=mix(.012,-.026,fast)*Math.cos(2*beat-TAU*plant)*on*(1-c*.6)
   // Hips and spine. A long weapon turns the body side-on so both arms reach it.
-  const ready=bare?0:1,turn=long?-.5:kind==='pistol'?-.3:bare?.05*rock*still:-.34,lean=mix((bare?.035:long?.2:.17)+.15*fast*(back?-.2:1),.5,c)-clamp(this.push.z*.011,-.16,.16)-aim*(bare?.12:.3)+dip*1.2-.1*this.flinch-.05*this.kick
-  const hip=V((bare?.026:.018)*rock*still*(1-c*.6),mix(bare?.852:.826,.42,c)-.02*fast+bob+.03*air-dip-.012*Math.abs(this.lag)-.006*Math.abs(rock)*still,mix(.02,.15,c)+Math.max(0,lean)*(bare?.09:.2));if(show)hip.x+=show.shift
+  const ready=bare?0:1,turn=long?-.56:kind==='pistol'?-.3:bare?.05*rock*still:-.34,lean=mix((bare?.035:long?.255:.21)+.15*fast*(back?-.2:1),.5,c)-clamp(this.push.z*.011,-.16,.16)-aim*(bare?.12:.3)*(1-this.toil)+dip*1.2-.1*this.flinch-.05*this.kick
+  const hip=V((bare?.026:.018)*rock*still*(1-c*.6),mix(bare?.852:.806,.42,c)-.02*fast+bob+.03*air-dip-.012*Math.abs(this.lag)-.006*Math.abs(rock)*still,mix(.02,.15,c)+Math.max(0,lean)*(bare?.09:.2));if(show)hip.x+=show.shift
   const qh=turned(Y,turn*.35-this.lag*.8+.13*Math.cos(beat+Math.PI)*on*(back?-1:1)*(1-c*.6),Z,.055*Math.sin(beat-TAU*plant*.5)*on*(1-c)+(bare?.045:.028)*rock*still*(1-c),X,-lean*(bare?.35:.5))
   const qc=turned(Y,turn-(bare?.14:long?.045:.06)*Math.cos(beat+Math.PI)*on-this.lag*.12+this.sway*.012,Z,-this.move.x*.013-clamp(this.push.x*.008,-.12,.12)-.05*this.flinch-(bare?.03:.022)*rock*still+(long?.035:0),X,-lean-.006*breath,...(show?[Y,show.turn,X,show.bow,Z,show.tip]:[]))
   const place=this.trunk(hip,qh,qc,turned(Y,long?-.05:0,X,aim*.8-(long?.15:kind==='pistol'?.09:0)*(1-this.busy)-.14*this.flinch-.3*dip,Z,long?-.2*(1-this.busy*.6):0));if(show)this.nod(turned(Y,show.look[0],X,show.look[1],Z,show.look[2]))
@@ -205,9 +228,9 @@ export class Body{
   if(bare){
    // Arms hang and swing against the legs, bending as the pace picks up.
    const arms=[-1,1].map(s=>{const f=Math.cos(beat+(s>0?0:Math.PI))*on*(back?-.6:1);return V(s*(.095+.02*fast),-.485+.15*fast+.05*c+.05*Math.max(0,f)*(1+fast),-.05-.14*fast-f*(.1+.15*fast)-.12*c).applyAxisAngle(Y,-this.lag*.3).add(s<0?SL:SR)})
-   right=arms[1];left=arms[0]
+   right=arms[1];left=arms[0];if(this.toil){left.lerp(place(show.hand.clone()),show.off);right.lerp(place(show.hand.clone().add(V(.15,-.01,.02))),show.off)}
   }else{
-   const qa=turned(X,aim),spot=this.at.clone(),tilt=new T.Quaternion(),t=q.reload?1-q.reload/GUNS[q.gun].reload:0,b=this.busy
+   const qa=turned(X,aim*(1-this.toil)),spot=this.at.clone(),tilt=new T.Quaternion(),t=q.reload?1-q.reload/GUNS[q.gun].reload:0,b=this.busy
    if(show)spot.add(show.spot);spot.y+=.0055*breath+.004*rock*still+bob*.45-dip*.3-(long?.03:.02)*fast+.011*Math.cos(2*beat)*fast;spot.x+=(.007+.013*fast)*Math.sin(beat)*on-.004*this.sway;spot.z+=.035*this.kick
    tilt.setFromEuler(new T.Euler(.32*b+.05*this.kick,.22*b,-.42*b));if(kind!=='knife')tilt.multiply(q1.setFromEuler(new T.Euler(-.05*fast+.012*Math.cos(2*beat)*on-.012*this.tip+.004*breath,.015*Math.sin(beat)*on-.013*this.sway,.035*Math.sin(beat)*on+.05*fast+.022*this.sway+.006*rock*still)));spot.add(V(-.02,-.05,.02).multiplyScalar(b))
    // A weapon just taken out comes up from the hip.
@@ -245,7 +268,7 @@ export class Body{
    }
    if(meta.hold||meta.twin)left=world((carrying?gripWrist.clone().applyQuaternion(hand.quaternion):leftWrist.clone()).add(hand.position))
    // Slide a far support hand back along the weapon if the arm would come up short.
-   const span=SL.distanceTo.bind(SL),full=L.arm+L.fore;for(let i=0;(meta.hold||meta.twin)&&!carrying&&i<14&&span(left)>(long&&i<7?full*.93:full-.006);i++){hand.position.z+=.012;left=world(leftWrist.clone().add(hand.position))}
+   const span=SL.distanceTo.bind(SL),full=L.arm+L.fore;for(let i=0;(meta.hold||meta.twin)&&!carrying&&i<14&&span(left)>(long&&i<9?full*.89:full-.006);i++){hand.position.z+=.012;left=world(leftWrist.clone().add(hand.position))}
    // On the menu the free hand can let go to do something else.
    if(show?.off>0){const k=show.off;left.lerp(place(show.hand.clone()),k).add(V(-.05,-.05,-.05).multiplyScalar(Math.sin(k*Math.PI)))}
   }
@@ -259,10 +282,12 @@ export class Body{
    if(free)this.rest(s,E,H,bare?V(s,.05,-.3):off?V(-.7,.35,-.6).lerp(show.palm,off):V(-.7,.35,-.6));else if(off)this.rest(s,E,H,show.palm,off)
    this.wrist(s,H,axis(),s>0?info.rightBack.clone().applyQuaternion(w.quaternion):info.leftBack.clone().applyQuaternion(hand.quaternion).applyQuaternion(w.quaternion))
   }
+  // The charge itself, in front of whoever is planting it.
+  if(this.toil>.35&&!this.job){if(!this.box){this.box=prop('charge',true);this.root.add(this.box)}this.box.visible=true;this.box.position.copy(left).add(V(.075,-.075,-.1));this.box.rotation.set(.35,.1,0)}else if(this.box)this.box.visible=false
   const twist=turned(Y,-this.lag),heading=back?-1:1
   for(const s of [-1,1]){
    const f=(this.step+(s>0?.5:0))%1,down=f<plant,u=down?f/plant:(f-plant)/(1-plant),a=REST[THIGH(s)].clone().sub(REST[HIPS]).applyQuaternion(qh).add(hip)
-   const stand=V(s*mix(bare?.115:.16,.13,c),.095,bare?s*.045:s*mix(long?.19:.15,.1,c)-.02).applyQuaternion(twist),kneel=s<0?V(-.13,.095,-.2):V(.15,.13,.33),foot=stand.lerp(kneel,c*(1-on*.6))
+   const stand=V(s*mix(bare?.12:.178,.13,c),.095,bare?s*.045:s*mix(long?.19:.15,.1,c)-.02).applyQuaternion(twist),kneel=s<0?V(-.13,.095,-.2):V(.15,.13,.33),foot=stand.lerp(kneel,c*(1-on*.6))
    // Along the ground while planted, then up and forward. Heels strike first and toes leave last.
    const along=down?span*(.42-u):span*(-.58+smooth(u)),lift=down?.075*smooth((u-.66)/.34)*(1-c*.5):mix(mix(.085,.2,fast),.06,c)*Math.sin(Math.PI*u**.8)+.075*(1-smooth(u*2.2))*(1-c*.5)
    const g=dir.clone().multiplyScalar(along).add(V(s*mix(.095,.06,fast),.095+lift,.02));foot.lerp(V(mix(g.x,foot.x+g.x*.8,c),g.y,mix(g.z,foot.z*.4+g.z,c)),on)
@@ -277,7 +302,7 @@ export class Body{
  collapse(q,dt,range){
   if(!this.dead){this.way=(q.id*7+q.d*3)%5<2?-1:1;this.start=this.feet.map(f=>f.clone());this.twist=((q.id*5+q.d)%7/7-.5)*.9;const a=this.bones[HIPS];this.from=a.position.clone()}
   this.dead+=dt;this.sight(q,range);if(this.dead>1.7&&this.rested===range>8)return
-  this.gun.load?.(null);this.gun.hand.quaternion.identity()
+  this.gun.load?.(null);this.gun.hand.quaternion.identity();if(this.box)this.box.visible=false
   this.rested=this.dead>1.7?range>8:null
   const t=this.dead,d=this.way,k=smooth(t/.38),n=smooth((t-.2)/.62),settle=t>.82?.02*Math.sin((t-.82)*17)*Math.exp(-(t-.82)*7):0
   this.root.position.y+=(q.y-this.root.position.y)*(1-Math.exp(-14*dt))

@@ -39,13 +39,14 @@ export function fresh(theme,k,x=0,z=0){const p=THEMES[theme].pieces[k],[w,d,h]=p
 export const cover=q=>q.t%2?[q.d,q.w]:[q.w,q.d]
 class Bad extends Error{}
 const no=text=>{throw new Bad(text)}
-export function tidy(name,max=LIMIT.name){return String(name??'').replace(/[^A-Za-z0-9 _.'!-]/g,'').replace(/ +/g,' ').trim().slice(0,max)}
+export function tidy(name,max=LIMIT.name){return (typeof name==='string'?name:'').replace(/[^A-Za-z0-9 _.'!-]/g,'').replace(/ +/g,' ').trim().slice(0,max)}
 // Reads a file's text, or an object already parsed. Returns {def} or {error}.
 export function read(raw){
  try{
   if(typeof raw==='string'){if(raw.length>LIMIT.bytes)no('This file is too big to be a Faultline map.');try{raw=JSON.parse(raw)}catch{no('This is not a Faultline map file.')}}
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.faultline!==1)no('This is not a Faultline map file.')
   if(typeof raw.theme!=='string'||!Object.hasOwn(THEMES,raw.theme))no('This map uses a theme the game does not have.')
+  if(raw.name!=null&&typeof raw.name!=='string')no('A map name must be text.')
   const kinds=THEMES[raw.theme].pieces,name=tidy(raw.name)||'Untitled'
   const num=(v,what)=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<100?near(v):no(what+' has a broken number.')
   const spot=(s,what,x,z)=>{if(!Array.isArray(s)||s.length!==2)no(what+' is missing.');const p=[num(s[0],what),num(s[1],what)];if(Math.abs(p[0])>x||Math.abs(p[1])>z)no(what+' is outside the map.');return p}
@@ -71,13 +72,13 @@ export function read(raw){
 export const pack=def=>({faultline:1,name:def.name,theme:def.theme,sites:def.sites,...(def.posts?{posts:def.posts}:{}),pieces:def.pieces.map(q=>[q.k,q.x,q.z,q.w,q.d,q.h,q.v,q.t])})
 export function text(def){const {pieces,...head}=pack(def),s=JSON.stringify(head);return s.slice(0,-1)+',"pieces":[\n '+pieces.map(q=>JSON.stringify(q)).join(',\n ')+'\n]}\n'}
 // Turns a checked definition into a map the game can play.
-export function build(def,id){
+export function build(def,id,posts){
  const box=(x,z,w,d,h,k,v=0,turn=0)=>({x,z,w,d,h,k,v,turn,own:true,l:x-w/2,r:x+w/2,t:z-d/2,b:z+d/2}),{wall}=THEMES[def.theme]
  const boxes=[box(0,-30,58,2,wall,'wall'),box(0,30,58,2,wall,'wall'),box(-28,0,2,58,wall,'wall'),box(28,0,2,58,wall,'wall')]
  for(const q of def.pieces){const [w,d]=cover(q);boxes.push(box(q.x,q.z,w,d,q.h,q.k,q.v+(THEMES[def.theme].pieces[q.k].from||0),q.t))}
  const map={id,theme:def.theme,own:true,name:def.name,blurb:'Player map, '+THEMES[def.theme].name+' theme',W:27,D:29,boxes,bases:['Raider spawn','Warden spawn'],sites:def.sites.map(([x,z],i)=>({x,z,id:'AB'[i]})),
   place:p=>(p.x<-10?'West':p.x>10?'East':'Middle')+(p.z>8?' entry':p.z<-8?' back':'')}
- map.posts=guards(map,def.posts);return map
+ map.posts=posts??guards(map,def.posts);return map
 }
 // Where each player starts, the same as Match.spawn.
 export const SPAWNS=[0,1].flatMap(team=>[0,-3,3,-6,6].map((x,i)=>({team,x,z:(team?-1:1)*(HALF[1]-4.4+i%2*1.6)})))
@@ -88,11 +89,12 @@ function ground(map,pad=.56){
  for(const b of map.boxes)if(b.h>STAIR)for(let j=Math.max(0,Math.ceil((b.t-pad+28.75)*2));j<=Math.min(M-1,(b.b+pad+28.75)*2);j++)for(let i=Math.max(0,Math.ceil((b.l-pad+26.75)*2));i<=Math.min(N-1,(b.r+pad+26.75)*2);i++)shut[j*N+i]=1
  return shut
 }
+const steps=[[1,0,.5],[-1,0,.5],[0,1,.5],[0,-1,.5],[1,1,.707],[1,-1,.707],[-1,1,.707],[-1,-1,.707]]
 function spread(shut,from){
  const far=new Float32Array(N*M).fill(Infinity),list=[]
  for(const p of from){const [i,j]=cell(p.x,p.z);for(const [a,b] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const n=(j+b)*N+i+a;if(!shut[n]&&far[n]===Infinity){far[n]=0;list.push(n)}}}
  // Straight steps first, then diagonals, close enough for comparing lengths.
- for(let q=0;q<list.length;q++){const n=list[q],i=n%N,j=n/N|0;for(const [a,b,s] of [[1,0,.5],[-1,0,.5],[0,1,.5],[0,-1,.5],[1,1,.707],[1,-1,.707],[-1,1,.707],[-1,-1,.707]]){
+ for(let q=0;q<list.length;q++){const n=list[q],i=n%N,j=n/N|0;for(const [a,b,s] of steps){
   const u=i+a,v=j+b,m=v*N+u;if(u<0||v<0||u>=N||v>=M||shut[m]||a&&b&&(shut[j*N+u]||shut[v*N+i]))continue
   if(far[n]+s<far[m]-.01){if(far[m]===Infinity||q<list.length*4)list.push(m);far[m]=far[n]+s}
   if(list.length>N*M*6)return far

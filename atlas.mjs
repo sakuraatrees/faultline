@@ -12,7 +12,7 @@ const hash=(s,n)=>createHash('sha256').update(s).digest('hex').slice(0,n)
 export class Atlas{
  // inUse(id) says whether any room is set to that map, even an empty one. Such a map must stay, or the room breaks.
  constructor(dir='',inUse=()=>false,aside=Infinity){
-  this.aside=aside;this.dir=dir;this.inUse=inUse;this.shared=new Map();this.drafts=new Map();this.charted=new Set();this.jobs=new Map();this.count=0
+  this.aside=aside;this.dir=dir;this.inUse=inUse;this.shared=new Map();this.drafts=new Map();this.charted=new Set();this.pending=new Map();this.jobs=new Map();this.count=0
   if(!dir||!existsSync(dir))return
   for(const f of readdirSync(dir))if(/^c[a-f0-9]{12}\.json$/.test(f)){
    // A file someone edited by hand is read as carefully as an upload.
@@ -54,13 +54,18 @@ export class Atlas{
    this.drafts.delete(id);this.drafts.set(id,got.def)
    for(const k of this.drafts.keys()){if(this.drafts.size<=DRAFTS)break;if(k!==id&&!this.inUse(k)){this.drafts.delete(k);this.drop(k)}}
   }
-  enlist(build(got.def,id));learn(id,got.nav);this.charted.add(id);return {id,errors:[],tips:got.tips}
+  enlist(build(got.def,id,got.posts));learn(id,got.nav);this.charted.add(id);return {id,errors:[],tips:got.tips}
  }
  trial(raw){const {def,error}=read(raw);return error?Promise.resolve({errors:[{text:error}],tips:[]}):this.work('trial',pack(def),'trial')}
  // Bot routes for a saved map are worked out the first time it is played.
  async ready(id){
   if(!this.has(id)||this.charted.has(id))return
-  const got=await this.work('check',pack(this.def(id)),id);if(got.nav&&this.has(id)){learn(id,got.nav);this.charted.add(id)}
+  if(this.pending.has(id))return this.pending.get(id)
+  const job=this.work('check',pack(this.def(id)),id).then(got=>{
+   if(got.nav&&!got.errors?.length&&this.has(id)){learn(id,got.nav);this.charted.add(id)}
+  })
+  this.pending.set(id,job)
+  try{await job}finally{this.pending.delete(id)}
  }
  save(id,o){
   if(!this.dir)return
