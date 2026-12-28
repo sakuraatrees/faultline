@@ -20,12 +20,31 @@ RADMIN VPN
    the server console. Closing a game tab leaves the server running.
 
 The host listens on loopback and the Radmin VPN IPv4 address detected at
-startup. Each mode has one shared room. Anyone who can reach that address
-can join an open slot. Use a trusted VPN group. There are no accounts.
+startup. Anyone who can reach that address can join an open match. When a
+mode's match is full, the next player gets a new one. Use a trusted VPN
+group. There are no accounts.
 If you see Local only, connect Radmin VPN and restart the host. If the
 address changes, restart and copy a fresh invite. If a friend can't reach
 the page, check both VPN connections and whether Windows Firewall allows
 the Node.js host on the Radmin adapter for TCP port 8787.
+
+PRIVATE LOBBIES
+Under Play, pick Private and click Create lobby. Invite shows a five-letter
+code and a link. Friends type the code beside Private, or open the link.
+A lobby works for 1v1, 5v5 and bot matches, isn't listed anywhere, and
+closes about a minute and a half after the last player leaves.
+
+PUBLIC SERVER
+The host can also run on a rented server behind a web server that handles
+https, such as Caddy. These settings turn that on:
+PUBLIC_URL  The server's address, such as https://play.example.com
+SITES       Other pages allowed to connect, separated by commas
+INVITE_URL  The page that invite links open
+DEV_KEY     At least 24 characters. Without it there is no Dev page. Open
+            the game once with #dev= and the key after its address.
+SEATS       The most players connected at once, normally 80
+The game itself listens only on that machine, so never open its own port
+to the internet. Leave all of these unset for Radmin.
 
 WEBSITE VERSION
 A singleplayer version runs on the website with no host: bot matches,

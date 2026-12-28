@@ -211,3 +211,4 @@ body:has(#shop:not([hidden])) #toast{bottom:3.5%}
 /* The website version: multiplayer is crossed out, and nothing about a host is shown. */
 .shut,.shut:hover{opacity:.45;cursor:not-allowed}#modes .shut:hover,#rooms .shut:hover{background:none;color:#aeb4bb}#rooms .shut b,.cta.shut{text-decoration:line-through;text-decoration-thickness:2px}#modes s{text-decoration-thickness:2px}
 .solo :is(#address,.ping,.multi,.ownTile){display:none}
+.lobbyRow{display:flex;gap:.5em}.lobbyRow .field{width:6.2em}#lobbyCode{width:100%;text-transform:uppercase;letter-spacing:.12em;text-align:center}#lobbyCode::placeholder{letter-spacing:0;text-transform:none}#shareCode{display:block;font:3em Mono;letter-spacing:.2em;text-align:center;margin:.1em 0 .3em}#shareCode[hidden]{display:none}.solo #lobbyPick{display:none}@media(max-width:1250px){.go{flex-wrap:wrap}.goNote{order:-1;flex:1 0 100%;text-align:left}.go .cta{margin-left:auto}}

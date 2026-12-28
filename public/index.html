@@ -51,6 +51,7 @@
   <div class="go">
    <div class="pick"><span class="label">Team</span><select id="team" aria-label="Team" hidden></select><div class="segments" data-for="team" role="group" aria-label="Team"></div></div>
    <div class="pick" id="difficulty" hidden><span class="label">Bots</span><select id="level" aria-label="Bot difficulty" hidden></select><div class="segments" data-for="level" role="group" aria-label="Bot difficulty"></div></div>
+   <div class="pick" id="lobbyPick"><span class="label">Lobby</span><div class="lobbyRow"><div class="segments" role="group" aria-label="Lobby"><button data-lobby="open">Open</button><button data-lobby="private">Private</button></div><span class="field"><input id="lobbyCode" spellcheck="false" autocomplete="off" maxlength="5" placeholder="Code" aria-label="Join a lobby by its code"></span></div></div>
    <div class="goNote"><span id="mapNote"></span><small id="seats"></small></div>
    <button id="invite" class="outline"><i data-i="invite"></i>Invite</button><button class="cta" id="deploy" disabled><span>Go</span></button>
   </div>
@@ -145,8 +146,8 @@
   <button class="outline wide" id="leave">Leave match</button>
  </section>
  <section class="panel" id="link" hidden>
-  <div class="kicker"><b></b>Radmin VPN</div><h2>INVITE</h2>
-  <p id="shareText"></p><input id="linkInput" readonly aria-label="Match address">
+  <div class="kicker"><b></b><span id="shareNet">Radmin VPN</span></div><h2>INVITE</h2>
+  <p id="shareText"></p><b id="shareCode" hidden></b><input id="linkInput" readonly aria-label="Match address">
   <button class="cta wide" id="copy">Copy link<i data-i="copy"></i></button><button class="outline wide" id="closeLink">Back</button>
  </section>
  <section class="panel" id="waiting" hidden>

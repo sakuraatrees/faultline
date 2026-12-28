@@ -8,7 +8,7 @@ class Emitter{
 }
 export const files=new Map(),LOCKERS='data/lockers.json'
 const missing=f=>{throw Error('No file '+f)}
-export const existsSync=f=>files.has(f),mkdirSync=()=>{},readdirSync=()=>[]
+export const existsSync=f=>files.has(f),mkdirSync=()=>{},unlinkSync=f=>{files.delete(f)},readdirSync=()=>[]
 export const readFileSync=f=>files.has(f)?files.get(f):missing(f)
 export const writeFileSync=(f,text)=>{files.set(f,text)}
 export function renameSync(a,b){files.set(b,readFileSync(a));files.delete(a);if(b===LOCKERS)postMessage({save:files.get(b)})}
@@ -23,6 +23,7 @@ export function createHash(){
 }
 // Some browsers don't let a worker start another, so the page starts the map checker and passes notes. See link.mjs.
 const crew=new Map()
+export const randomInt=n=>Math.floor(Math.random()*n),timingSafeEqual=(a,b)=>a===b
 export class Worker extends Emitter{
  constructor(url){super();this.id=crew.size+1;crew.set(this.id,this);this.tell({url:String(url)})}
  tell(m){postMessage({crew:this.id,...m})}

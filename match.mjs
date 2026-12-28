@@ -212,7 +212,7 @@ export class Match{
  buy(p,id){
   if(!this.shopping||!p.alive)return
   if(this.free)p.cash=CAP
-  const had={armor:p.armor,helmet:p.helmet},note=(cost,old)=>p.bought.push({id,cost,had:old}),pay=n=>p.cash>=n&&(p.cash-=n,note(n,had),true)
+  const had={armor:p.armor,helmet:p.helmet},note=(cost,old)=>{p.bought.push({id,cost,had:old});if(p.bought.length>24)p.bought.shift()},pay=n=>p.cash>=n&&(p.cash-=n,note(n,had),true)
   if(id==='armor'&&p.armor<100&&pay(EXTRAS.armor.price))p.armor=100
   // Only the helmet is charged when the vest is already full.
   if(id==='helmet'&&!p.helmet&&pay(EXTRAS.helmet.price-(p.armor===100?EXTRAS.armor.price:0))){p.armor=100;p.helmet=true}

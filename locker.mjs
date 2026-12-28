@@ -6,7 +6,7 @@ import {GUNS,DEFAULTS,validSlots} from './public/weapons.mjs'
 // Player inventories, keyed by the private token each browser keeps. Pass no file to stay in memory.
 export class Lockers{
  constructor(file=''){
-  this.file=file;this.people={};this.timer=null
+  this.file=file;this.people={};this.timer=null;this.pause=250
   if(!file||!existsSync(file))return
   try{this.people=JSON.parse(readFileSync(file,'utf8'))}
   catch(e){
@@ -67,7 +67,7 @@ export class Lockers{
  }
  keep(p){
   this.people[p.token]=p
-  if(this.file&&!this.timer)this.timer=setTimeout(()=>this.save(),250)
+  if(this.file&&!this.timer)this.timer=setTimeout(()=>this.save(),this.pause)
  }
  save(){
   clearTimeout(this.timer);this.timer=null

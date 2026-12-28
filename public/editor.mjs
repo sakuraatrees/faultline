@@ -1,5 +1,5 @@
 // The Maps page: your maps, everyone's maps on this host, and the editor.
-import {SOLO,post} from './link.mjs'
+import {SOLO,post,mapFile} from './link.mjs'
 import {MAPS,mapIds} from './maps.mjs'
 import {THEMES,LIMIT,STARTS,SPAWNS,read,pack,text,build,inspect,copyOf,start,fresh,cover,ranges,tidy} from './mapfile.mjs'
 import {Scout} from './scout.mjs'
@@ -34,7 +34,7 @@ export class Maker{
  update(list){this.list=list;if(!$('maker').hidden&&!this.open)this.shelf();for(const f of this.watchers)f()}
  async load(id){
   if(MAPS[id])return MAPS[id];if(this.known.has(id))return this.known.get(id)
-  const job=fetch('maps/'+id+'.faultline').then(r=>r.ok?r.text():Promise.reject()).then(t=>{const {def,error}=read(t);if(error)throw Error(error);return Object.assign(build(def,id),{def})});this.known.set(id,job);job.catch(()=>this.known.delete(id));return job
+  const job=mapFile(id).then(r=>r.ok?r.text():Promise.reject()).then(t=>{const {def,error}=read(t);if(error)throw Error(error);return Object.assign(build(def,id),{def})});this.known.set(id,job);job.catch(()=>this.known.delete(id));return job
  }
  // A picture of a shared map, filled in when it scrolls into view.
  card(id){

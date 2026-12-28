@@ -1,7 +1,7 @@
 // Player maps on this host. Shared ones are saved one file each in the maps folder beside the inventories.
 // Nobody has to approve them: every file is checked here first, and only clean data is ever kept or sent on.
 import {createHash} from 'node:crypto'
-import {mkdirSync,readdirSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs'
+import {mkdirSync,readdirSync,readFileSync,writeFileSync,renameSync,existsSync,unlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {Worker} from 'node:worker_threads'
 import {read,build,pack,tidy} from './public/mapfile.mjs'
@@ -11,8 +11,8 @@ const SHARED=300,EACH=25,DRAFTS=24,PATIENCE=20000
 const hash=(s,n)=>createHash('sha256').update(s).digest('hex').slice(0,n)
 export class Atlas{
  // inUse(id) says whether any room is set to that map, even an empty one. Such a map must stay, or the room breaks.
- constructor(dir='',inUse=()=>false){
-  this.dir=dir;this.inUse=inUse;this.shared=new Map();this.drafts=new Map();this.charted=new Set();this.jobs=new Map();this.count=0
+ constructor(dir='',inUse=()=>false,aside=Infinity){
+  this.aside=aside;this.dir=dir;this.inUse=inUse;this.shared=new Map();this.drafts=new Map();this.charted=new Set();this.jobs=new Map();this.count=0
   if(!dir||!existsSync(dir))return
   for(const f of readdirSync(dir))if(/^c[a-f0-9]{12}\.json$/.test(f)){
    // A file someone edited by hand is read as carefully as an upload.
@@ -66,10 +66,11 @@ export class Atlas{
   if(!this.dir)return
   mkdirSync(this.dir,{recursive:true});const at=join(this.dir,id+'.json');writeFileSync(at+'.tmp',JSON.stringify({owner:o.owner,by:o.by,at:o.at,map:pack(o.def)}));renameSync(at+'.tmp',at)
  }
- // Only whoever shared a map, or the host, can take it off the list. The file is set aside, not erased.
+ // Only whoever shared a map, or the host, can take it off the list. The file is set aside, not erased,
+ // until a public server has plenty of those already.
  remove(id,owner,host=false){
   const o=this.shared.get(id);if(!o||!host&&(!owner||o.owner!==owner))return false
-  this.shared.delete(id);if(this.dir){const at=join(this.dir,id+'.json');if(existsSync(at))renameSync(at,at.replace(/json$/,'removed'))}
+  this.shared.delete(id);if(this.dir){const at=join(this.dir,id+'.json');if(existsSync(at)){if(this.aside<Infinity&&readdirSync(this.dir).filter(f=>f.endsWith('.removed')).length>=this.aside)unlinkSync(at);else renameSync(at,at.replace(/json$/,'removed'))}}
   if(this.inUse(id))(this.left??=new Map()).set(id,o.def);else this.drop(id);return true
  }
  drop(id){if(!this.has(id)){delist(id);forget(id);this.charted.delete(id);this.left?.delete(id)}}

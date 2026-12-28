@@ -17,6 +17,9 @@ import {Atlas} from './atlas.mjs'
 import {spawn,execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
+import {request} from 'node:http'
+import {Rooms} from './rooms.mjs'
+import {decode,WIRE} from './public/wire.mjs'
 import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
 import {readLink,songUrl,validSong} from './public/songs.mjs'
 import {CLIMATE,TIMES,WEATHER,climate,validAir,EVENT,festive} from './public/climate.mjs'
@@ -864,7 +867,7 @@ test('The website version builds with nothing private in it, and every part of N
  try{
   execFileSync(process.execPath,[new URL('web/build.mjs',import.meta.url).pathname.replace(/^\/(?=\w:)/,'').replaceAll('%20',' '),dir])
   const files=readdirSync(dir);for(const f of files)assert.ok(!/^(music\.json|data|data-dev|lockers|\.|tests|Play|CLAUDE)/i.test(f),f+' is private')
-  assert.match(readFileSync(join(dir,'link.mjs'),'utf8'),/SOLO=true/);assert.match(readFileSync(new URL('public/link.mjs',import.meta.url),'utf8'),/SOLO=false/)
+  assert.match(readFileSync(join(dir,'link.mjs'),'utf8'),/SOLO=!SERVER\|\|/);assert.match(readFileSync(new URL('public/link.mjs',import.meta.url),'utf8'),/SOLO=false/)
   const has=new Set([...readFileSync(join(dir,'node.mjs'),'utf8').matchAll(/export (?:const|class|function) (.*)/g)].flatMap(m=>[...m[0].matchAll(/(?:(?:const|class|function) |,)(\w+)(?==|\(|\{| )/g)].map(q=>q[1])))
   for(const f of files.filter(f=>f.endsWith('.mjs'))){
    const code=readFileSync(join(dir,f),'utf8');if(f!=='body.mjs')assert.ok(!/from ['"]node:/.test(code),f)
@@ -872,4 +875,37 @@ test('The website version builds with nothing private in it, and every part of N
    for(const m of code.matchAll(/from '\.\/([^']+)'/g))assert.ok(files.includes(m[1]),f+' needs '+m[1])
   }
  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+test('Open rooms multiply when full, and lobbies need their code',()=>{
+ const seen=[],h=new Rooms(r=>seen.push(r)),a=h.open('duel');assert.equal(a,h.base.duel)
+ a.join('A',0);assert.equal(h.open('duel'),a,'a waiting player gets the next one');a.join('B',1);const b=h.open('duel');assert.notEqual(b,a);assert.equal(seen.length,4)
+ const l=h.create('squad','me');assert.match(l.code,/^[A-Z2-9]{5}$/);assert.equal(h.find(' '+l.code.toLowerCase()+' '),l);assert.equal(h.find('AAAA'),null);assert.equal(h.find(null),null)
+ l.join('C',0);assert.notEqual(h.spot('squad'),l);assert.deepEqual(h.info().squad.counts,[0,0]);assert.ok(!JSON.stringify(h.info()).includes(l.code));assert.deepEqual([h.info().duel.total,h.info().duel.counts,h.info().duel.open,h.info().squad.total],[2,[0,0],true,0])
+ h.create('duel','me');h.create('duel','me');assert.equal(h.create('duel','me'),null,'three each');assert.ok(h.create('duel','you'))
+ h.sweep(1);h.sweep(1e6);assert.equal(h.find(l.code),l,'kept while someone is in it');assert.equal(h.codes.size,1);assert.ok(!h.list.includes(b));assert.ok(Object.values(h.base).every(r=>h.list.includes(r)))
+})
+test('A public server only answers our pages, never trusts an address, and keeps DEV behind its key',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'public-')),port=18803,key='k'.repeat(32),site='https://site.test',W=createRequire(import.meta.url)('./socket.cjs').WebSocket,open=[]
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:port,DATA_DIR:dir,PUBLIC_URL:'https://play.test',SITES:site,INVITE_URL:site+'/games/faultline',DEV_KEY:key},stdio:['ignore','pipe','pipe']})
+ const nap=t=>new Promise(r=>setTimeout(r,t)),ask=(path,o={})=>new Promise((ok,no)=>{const q=request({host:'127.0.0.1',port,path,method:o.method||'GET',headers:{host:'play.test',...o.headers}},r=>{let s='';r.on('data',d=>s+=d);r.on('end',()=>ok({code:r.statusCode,head:r.headers,text:s}))});q.on('error',no);q.end(o.body)})
+ const dial=(at,o={})=>new Promise(done=>{const s=new W('ws://127.0.0.1:'+port+'/play',{headers:{host:'play.test',origin:site,'x-forwarded-for':'6.6.6.6, '+at,...o}});s.log=[];s.say=m=>s.send(JSON.stringify(m));s.kinds=new Set();s.on('message',(d,bin)=>{const m=bin?decode(d):JSON.parse(d);if(m.type==='state'||m.d)s.kinds.add(bin);else s.log.push(m)});s.on('open',()=>{open.push(s);done(s)});s.on('error',()=>done(null))})
+ const until=async f=>{for(let i=0;i<100;i++){const v=f();if(v)return v;await nap(20)}throw Error('timed out '+f)}
+ try{
+  for(let i=0;i<100;i++){try{await ask('/health');break}catch{await nap(50)}}
+  assert.equal((await ask('/health',{headers:{host:'127.0.0.1:'+port}})).code,403);const h=await ask('/health',{headers:{origin:site}});assert.equal(h.head['access-control-allow-origin'],site);assert.equal(JSON.parse(h.text).url,site+'/games/faultline')
+  assert.equal((await ask('/health',{headers:{origin:'https://evil.test'}})).head['access-control-allow-origin'],undefined)
+  assert.equal((await ask('/maps',{method:'OPTIONS',headers:{origin:site}})).code,204);assert.equal((await ask('/maps',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json','x-forwarded-for':'7.7.7.7'},body:'{}'})).code,403)
+  assert.equal(await dial('1.1.1.1',{origin:'https://evil.test'}),null);assert.equal(await dial('1.1.1.1',{host:'other.test'}),null)
+  const a=await dial('127.0.0.1');a.say({type:'hello',token:'a'.repeat(32),wire:WIRE,dev:'x'.repeat(32)});await until(()=>a.log.some(m=>m.type==='locker'));assert.ok(!a.log.some(m=>m.type==='dev'),'neither the address nor a wrong key opens DEV')
+  const d=await dial('2.2.2.2');d.say({type:'hello',token:'d'.repeat(32),dev:key});await until(()=>d.log.some(m=>m.type==='dev'))
+  a.say({type:'join',mode:'squad',lobby:true,map:'relay',name:'A',team:0});const {code}=await until(()=>a.log.find(m=>m.type==='joined'));assert.match(code,/^[A-Z2-9]{5}$/)
+  d.say({type:'join',mode:'duel',code,name:'D',team:1});assert.deepEqual((({mode,code})=>({mode,code}))(await until(()=>d.log.find(m=>m.type==='joined'))),{mode:'squad',code})
+  await until(()=>a.kinds.size&&d.kinds.size);assert.deepEqual([[...a.kinds],[...d.kinds]],[[true],[false]],'only a page with the same format gets packed snapshots')
+  const g=await dial('3.3.3.3');for(let i=0;i<14;i++)g.say({type:'join',mode:'duel',code:'ZZZZZ',name:'G'});await until(()=>g.log.some(m=>/Too many/.test(m.message)));g.say({type:'join',mode:'duel',code,name:'G'});await nap(80);assert.ok(!g.log.some(m=>m.type==='joined'),'guessing is stopped')
+  // Objects that can't be turned into text used to stop the server.
+  const bad={toString:1,valueOf:1},e=await dial('5.5.5.5');for(const x of [{type:'loadout',team:0,group:bad,slots:[]},{type:'join',mode:'practice',map:bad,name:bad,team:bad},{type:'action',what:bad},{type:'hello',token:bad}])e.say(x);await nap(60);e.say(null);e.say({type:'hello',token:'e'.repeat(32)});for(let i=0;i<4;i++)e.say({type:'loadout',team:0,group:bad,slots:[]});await nap(80);assert.equal((await ask('/health')).code,200,'still up')
+  assert.equal(await dial('not an address',{}),null);const six=await Promise.all(Array.from({length:10},(_,i)=>dial('2001:db8:1:2::'+i.toString(16))));assert.equal(six.filter(Boolean).length,8,'one IPv6 home counts once')
+  assert.equal((await ask('/maps',{method:'POST',headers:{origin:site,'content-type':'application/json'},body:'{}'})).code,429,'an unknown address is turned away')
+  const same=await Promise.all(Array.from({length:10},()=>dial('4.4.4.4')));assert.equal(same.filter(Boolean).length,8,'eight connections for each address')
+ }finally{for(const s of open)s.terminate();child.kill();await new Promise(r=>child.exitCode!==null?r():child.on('exit',r));rmSync(dir,{recursive:true,force:true})}
 })

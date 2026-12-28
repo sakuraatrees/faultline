@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('..',import.meta.url)),out=resolve(process.argv[2]||join(root,'../site/games/faultline')),MARK='built.txt'
-const HOST=['server.mjs','match.mjs','locker.mjs','atlas.mjs','mapwork.mjs','jukebox.mjs'],OWN=['link.mjs','host.mjs','node.mjs','site.css']
+const HOST=['server.mjs','rooms.mjs','match.mjs','locker.mjs','atlas.mjs','mapwork.mjs','jukebox.mjs'],OWN=['link.mjs','host.mjs','node.mjs','site.css']
 const old=existsSync(out)?await readdir(out):[]
 // Everything in the folder is replaced, so it must be empty or an earlier build.
 if(old.length&&!old.includes(MARK)){console.error(out+' has other files in it. Nothing was changed.');process.exit(1)}

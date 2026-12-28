@@ -21,6 +21,7 @@ import {Tunes} from './tunes.mjs'
 import {Mouse} from './mouse.mjs'
 import {Ambience} from './ambience.mjs'
 import {Unpacker,Playback,Trigger,footfall} from './net.mjs'
+import {decode,WIRE} from './wire.mjs'
 import {SORTIES,RUN} from './sorties.mjs'
 import {SOLO,dial} from './link.mjs'
 initUI()
@@ -30,6 +31,12 @@ let mode=new URLSearchParams(location.search).get('mode')
 const shut=id=>SOLO&&(id==='duel'||id==='squad')
 document.body.classList.toggle('solo',SOLO)
 if(!Object.hasOwn(modes,mode)||shut(mode))mode=SOLO?'bots':'duel'
+// Whether to look for an open match or make a private lobby, and the code of a lobby to join instead.
+let privy=false,ticket=''
+const cleanCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5)
+// An invite carries the code after a #, which browsers never send to a web server, and it is taken off the address at once.
+function claim(){const c=!SOLO&&/^#code=(\w{5})$/.exec(location.hash);if(c){ticket=cleanCode(c[1]);history.replaceState(null,'',location.pathname+location.search)}return !!c}
+claim()
 const get=k=>{try{return localStorage.getItem('fl.'+k)}catch{return null}}
 function save(k,v){try{localStorage.setItem('fl.'+k,v)}catch{}}
 let prefs={}
@@ -41,7 +48,7 @@ if(!prefs.cross&&prefs.crosshair)prefs.cross={...CROSS,size:CROSS.size*prefs.cro
 prefs=cleanPrefs(prefs)
 prefs.practice={...Object.fromEntries(Object.keys(drills).map(k=>[k,true])),...prefs.practice}
 delete prefs.crosshair;prefs.cross=cleanCross(prefs.cross)
-let server=null,ws=null,ping=0,joining=false,myId=null,modeUrl='',world,me=null,r=null,players=[],seq=0,lastInput=[],yaw=0,pitch=0,zoom=false,shoot=false,press=false,showBoard=false,spec=0,last=performance.now(),bank=0
+let inside='',server=null,ws=null,ping=0,joining=false,myId=null,modeUrl='',world,me=null,r=null,players=[],seq=0,lastInput=[],yaw=0,pitch=0,zoom=false,shoot=false,press=false,showBoard=false,spec=0,last=performance.now(),bank=0
 const reader=new Unpacker(),playback=new Playback(),trigger=new Trigger()
 let air=null,shopping='buy',active='',lastSlot=3,noticeTimer,lastBeep=0,lastMove=null,click=null,level=0,crackle=0,brass=0,due=0,rate=60
 // Keys switched on by a press, for people who prefer that to holding.
@@ -124,6 +131,7 @@ $('full').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():doc
 for(const k of ['pointerdown','keydown'])document.addEventListener(k,()=>mixer.start())
 addEventListener('focus',()=>mixer.focus(true));addEventListener('blur',()=>mixer.focus(false))
 $('name').value=get('name')||'Ranger'
+{const key=/^#dev=(.{24,200})$/.exec(location.hash)?.[1];if(key){save('dev',key);history.replaceState(null,'',location.pathname+location.search)}}
 const inventory=new Inventory(send,ui,toast,resume)
 const loadout=new Loadout(inventory,send,ui,toast)
 const aim=new Crosshair(prefs.cross,v=>{prefs.cross=v;store()},toast)
@@ -215,22 +223,24 @@ for(let [id,name] of [...Object.values(MAPS).map(m=>[m.id,m.name]),['mix','Rotat
 }
 {const b=document.createElement('button');b.className='ownTile';b.dataset.map='own';b.innerHTML='<i>'+icon('pen')+'</i><span>Player maps</span>';b.onclick=()=>{ownMaps(true);ui('tick')};$('maps').append(b)}
 function rooms(){
- let info=server?.rooms[mode],bots=mode==='bots',alone=mode==='practice',count=info?info.counts[0]+info.counts[1]:0,max=mode==='duel'?2:10
- $('seats').textContent=alone?'Just you':count+' / '+max+' playing';$('invite').hidden=alone||SOLO
- for(const b of document.querySelectorAll('[data-mode]')){const i=server?.rooms[b.dataset.mode],n=i?i.counts[0]+i.counts[1]:0;b.lastElementChild.textContent=n?n+' playing':'';b.disabled=shut(b.dataset.mode);b.classList.toggle('shut',b.disabled)}
- $('deploy').disabled=!server||joining||count>=max
- $('deploy').querySelector('span').textContent=joining?'Joining':count>=max?'Full':count?'Join match':'Go'
+ const byCode=ticket.length===5&&mode!=='practice',fresh=privy||byCode
+ let info=fresh?null:server?.rooms[mode],bots=mode==='bots',alone=mode==='practice',count=info?info.counts[0]+info.counts[1]:0,max=mode==='duel'?2:10,none=count>=max||info?.open===false
+ $('seats').textContent=alone?'Just you':byCode?'':privy?'Only people with the code can join':count+' / '+max+' playing';$('invite').hidden=alone||SOLO
+ for(const b of document.querySelectorAll('[data-mode]')){const n=server?.rooms[b.dataset.mode]?.total||0;b.lastElementChild.textContent=n?n+' playing':'';b.disabled=shut(b.dataset.mode);b.classList.toggle('shut',b.disabled)}
+ $('deploy').disabled=!server||joining||none
+ $('deploy').querySelector('span').textContent=joining?'Joining':none?'Full':count?'Join match':byCode?'Join lobby':privy&&!alone?'Create lobby':'Go'
+ $('lobbyPick').hidden=alone;for(const b of document.querySelectorAll('[data-lobby]'))b.setAttribute('aria-pressed',!byCode&&(b.dataset.lobby==='private')===privy)
  // Whoever opens an empty room picks its map.
  let shown=count?info.mix?'mix':info.map:mapPick
  for(let b of $('maps').children){
   const on=b.dataset.map===(shown!=='mix'&&(!MAPS[shown]||MAPS[shown].own)?'own':shown);b.disabled=count>0;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',on)
  }
- $('mapNote').textContent=count?'In progress on '+info.name+(info.mix?'. Next map after this match.':'. Set by the first player.'):shown==='mix'?alone?'A random map each time.':'Random start, then a new map after every match.':(about(shown).scene===shown?'':about(shown).name+'. ')+about(shown).note+'.'
+ $('mapNote').textContent=byCode?'Joins lobby '+ticket+'. Its mode and map are already set.':count?'In progress on '+info.name+(info.mix?'. Next map after this match.':'.'):shown==='mix'?alone?'A random map each time.':'Random start, then a new map after every match.':(about(shown).scene===shown?'':about(shown).name+'. ')+about(shown).note+'.'
  const next=shown==='mix'?festive()?'winterfest':'relay':about(shown).scene,card=$('mapCard');$('menu').style.setProperty('--scene','url(map-'+next+'.jpg)');card.querySelector('img').src='map-'+next+'.jpg';card.querySelector('b').textContent=modes[mode];card.querySelector('em').textContent=shown==='mix'?'Rotation':count?info.name:about(shown).name
  // Every match on this host, and who is in it.
  $('rooms').replaceChildren(...Object.entries(modes).map(([id,name])=>{
-  const i=server?.rooms[id],n=i?i.counts[0]+i.counts[1]:0,b=document.createElement('button');b.classList.toggle('on',n>0)
-  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(shut(id)?'Not on the website':id==='practice'?'Just you':n?n+' / '+(id==='duel'?2:10)+' on '+i.name:'Empty')+'</small></span>'
+  const i=server?.rooms[id],n=i?.total||0,b=document.createElement('button');b.classList.toggle('on',n>0)
+  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(shut(id)?'Not on the website':id==='practice'?'Just you':n?n>(id==='duel'?2:10)?n+' playing':n+' / '+(id==='duel'?2:10)+' on '+i.name:'Empty')+'</small></span>'
   b.disabled=shut(id);b.classList.toggle('shut',b.disabled);b.onclick=()=>{if(!joining){choose(id);tab('play').click();ui('tick')}};return b
  }))
  $('team').disabled=false
@@ -257,6 +267,9 @@ function choose(m){
 }
 if(SOLO)for(const b of document.querySelectorAll('[data-mode]'))if(shut(b.dataset.mode)){const s=document.createElement('s'),span=b.querySelector('span');s.textContent=modes[b.dataset.mode];span.firstChild.replaceWith(s);span.querySelector('small').textContent='Multiplayer is not on the website.'}
 choose(mode)
+for(const b of document.querySelectorAll('[data-lobby]'))b.onclick=()=>{privy=b.dataset.lobby==='private';ticket=$('lobbyCode').value='';rooms();ui('tick')}
+addEventListener('hashchange',()=>{if(claim()){$('lobbyCode').value=ticket;rooms()}})
+$('lobbyCode').value=ticket;$('lobbyCode').oninput=()=>{$('lobbyCode').value=ticket=cleanCode($('lobbyCode').value);rooms()}
 function clear(){
  keys.clear();latched.crouch=latched.walk=false;press=shoot=zoom=showBoard=false;level=0;click=null
 }
@@ -294,9 +307,11 @@ $('closeAim').onclick=$('closeSettings').onclick=$('closeLink').onclick=returnBa
 $('resume').onclick=$('ready').onclick=resume
 function share(){
  let url=modeUrl||server?.url
+ const web=server?.net==='Online'
  if(!url){toast('No Radmin address. Connect to Radmin VPN and restart the host.',4000);return}
- $('shareText').textContent='Send this '+modes[mode]+' link to a friend on the same Radmin VPN network. Keep the host running.'
- $('linkInput').value=url+'/?mode='+mode
+ $('shareText').textContent=(inside?'This lobby is private. Send a friend the code or this link':'Send this '+modes[mode]+' link to a friend')+(web?'.':' on the same Radmin VPN network. Keep the host running.')
+ $('shareNet').textContent=web?'Online':'Radmin VPN';$('shareCode').hidden=!inside;$('shareCode').textContent=inside
+ $('linkInput').value=url+'/?mode='+mode+(inside?'#code='+inside:'')
  $('copy').firstChild.nodeValue='Copy link'
  panel('link')
 }
@@ -311,7 +326,7 @@ $('copy').onclick=async()=>{
  }catch{toast('Press Ctrl+C to copy the selected address.')}
 }
 function lobby(){
- joining=false;myId=null;me=null;r=null;modeUrl='';players=[];lastInput=[];clear()
+ joining=false;myId=null;me=null;r=null;modeUrl='';inside='';players=[];lastInput=[];clear()
  panel('');mouse.give()
  air?.hush();$('menu').hidden=false;hud.reset();world?.reset();rooms();play();maker.shown(!$('maker').hidden)
 }
@@ -328,8 +343,9 @@ function deploy(map=mapPick){
   if(!world){world=new World($('view'),prefs.aa);world.graphics(prefs);world.onbolt=s=>air?.thunder(s);world.finale.cover=$('cinema');world.finale.oncue=k=>air?.cue(k);world.finale.onblast=()=>air?.cue('blast')}
  }catch(e){console.error(e);toast('WebGL 2 unavailable. Enable graphics acceleration in Edge or Chrome.',5500);return}
  joining=true;rooms();document.activeElement?.blur()
- if(mode==='bots'||mode==='practice'||server.rooms[mode].counts.some(Boolean))mouse.take()
- send({type:'join',mode,map,name,team:+$('team').value,level,practice:mode==='practice'?prefs.practice:undefined})
+ const want=mode==='practice'?'':ticket.length===5?ticket:'',lobby=privy&&!want&&mode!=='practice'
+ if(!want&&(mode==='bots'||mode==='practice'||!lobby&&server.rooms[mode].counts.some(Boolean)))mouse.take()
+ send({type:'join',mode,map,name,...want?{code:want}:lobby?{lobby}:{},team:+$('team').value,level,practice:mode==='practice'?prefs.practice:undefined})
 }
 $('deploy').onclick=()=>{maker.scout?.rest();deploy()}
 // Practice switches in the match menu.
@@ -341,7 +357,7 @@ for(const [k,[name,about]] of Object.entries(drills)){
  const b=document.createElement('button');b.className='switch';b.dataset.drill=k;b.setAttribute('role','switch');b.innerHTML='<span>'+name+'<small>'+about+'</small></span><i></i>';b.onclick=()=>drill(k);$('drills').append(b)
 }
 function drillState(){
- $('drills').hidden=!r.free;$('invitePlay').hidden=SOLO||!!r.free;$('pauseLabel').textContent=r.free?'Practice':'Match in progress';$('leave').textContent=r.free?'Leave practice':'Leave match'
+ $('drills').hidden=!r.free;$('invitePlay').hidden=SOLO||!!r.free;$('pauseLabel').textContent=r.free?'Practice':inside?'Lobby '+inside:'Match in progress';$('leave').textContent=r.free?'Leave practice':'Leave match'
  if(r.free)for(const b of $('drills').children){b.setAttribute('aria-checked',!!r.free[b.dataset.drill]);b.disabled=b.dataset.drill==='attack'&&!r.free.bots}
 }
 // The host also gets a Dev tab here, which opens at any time.
@@ -477,7 +493,7 @@ function state(m){
  if(canMove()&&me.alive)for(let i of lastInput)walk(me,i,MAPS[r.map])
  me.yaw=yaw;me.pitch=pitch
  if(r.phase==='wait'&&prev!=='wait'){
-   $('waitLabel').textContent=modes[mode]+'  /  '+MAPS[r.map].name;panel('waiting')
+   $('waitLabel').textContent=modes[mode]+'  /  '+MAPS[r.map].name+(inside?'  /  Lobby '+inside:'');panel('waiting')
  }else if(prev==='wait'&&r.phase==='buy')shop()
  if(active==='shop'){
   // Time is up, so back to the game.
@@ -493,7 +509,8 @@ function connect(){
  if(location.protocol==='file:'){toast('Run Play.cmd to start the server first.',15000);return}
  ws=dial()
  ws.onopen=()=>{
-  send({type:'hello',token})
+  // Only a public server asks for a key. It comes from an address ending in #dev= and stays in this browser.
+  send({type:'hello',token,...SOLO?{}:{wire:WIRE},...get('dev')?{dev:get('dev')}:{}})
   send({type:'ping',t:performance.now(),ms:ping})
  }
  ws.onclose=()=>{
@@ -502,12 +519,13 @@ function connect(){
   $('status').textContent='Reconnecting';$('dot').classList.remove('ok');$('ip').textContent='Offline';$('ping').textContent='—';rooms()
   setTimeout(connect,1800)
  }
+ ws.binaryType='arraybuffer'
  ws.onmessage=({data})=>{
-  const m=JSON.parse(data)
+  const m=typeof data==='string'?JSON.parse(data):decode(data)
   switch(m.type){
    case 'lobby':
-    server=m;$('dot').classList.add('ok');$('status').textContent=SOLO?'Singleplayer':m.url?'Radmin VPN':'Local only'
-    $('ip').textContent=m.url?m.url.slice(7):location.host;rooms();break
+    server=m;$('dot').classList.add('ok');$('status').textContent=SOLO?'Singleplayer':m.net||(m.url?'Radmin VPN':'Local only')
+    $('ip').textContent=m.url?m.url.replace(/^https?:\/\//,''):location.host;rooms();break
    case 'locker':inventory.update(m);break
    case 'dev':inventory.workshop();maker.host=true;break
    case 'devNote':toast(m.message);break
@@ -519,7 +537,7 @@ function connect(){
    case 'song':tunes.named(m);break
    case 'error':lobby();toast(m.message);break
    case 'joined':
-    myId=m.id;modeUrl=m.url;joining=false;seq=0;r=null;me=null;playback.reset();trigger.reset();reader.r=null;lastInput=[];bank=0;last=performance.now()
+    myId=m.id;modeUrl=m.url;inside=m.code||'';if(mode!==m.mode)choose(m.mode);joining=false;seq=0;r=null;me=null;playback.reset();trigger.reset();reader.r=null;lastInput=[];bank=0;last=performance.now()
     $('menu').hidden=true;hush();panel('');hud.reset();break
    case 'state':{const full=reader.read(m);if(full)state(full);break}
    case 'ended':lobby();toast('The live event ended the match. Thanks for playing.',5000);break

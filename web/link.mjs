@@ -1,5 +1,10 @@
 // Takes the place of public/link.mjs on the website. The host runs in a worker here, for one player.
-export const SOLO=true
+// Once a public server exists, its https address goes here. Multiplayer opens up while that server answers, and
+// the page falls back to singleplayer when it doesn't.
+const SERVER=''
+const awake=async()=>{try{return (await (await fetch(SERVER+'/health',{signal:AbortSignal.timeout(3000)})).json()).game==='Faultline'}catch{return false}}
+export const SOLO=!SERVER||!await awake()
+export const mapFile=id=>fetch(SERVER+'/maps/'+id+'.faultline')
 const KEY='fl.locker',jobs=new Map()
 let host=null,count=0
 // The map checker's own worker, started for the host. See Worker in node.mjs.
@@ -11,6 +16,7 @@ function hand(to,m){
  else crew.get(id)?.postMessage(m.note)
 }
 export function dial(){
+ if(!SOLO)return new WebSocket(SERVER.replace(/^http/,'ws')+'/play')
  const s={readyState:0,send(text){host.postMessage({text})}},w=host=new Worker(new URL('host.mjs',import.meta.url),{type:'module'})
  let saved=null;try{saved=localStorage.getItem(KEY)}catch{}
  w.onmessage=({data:m})=>{
@@ -23,4 +29,4 @@ export function dial(){
  w.onerror=e=>{console.error(e.message);w.terminate();for(const c of crew.values())c.terminate();crew.clear();s.readyState=3;for(const done of jobs.values())done({errors:[{text:'The game stopped. Try again.'}],tips:[]});jobs.clear();s.onclose?.()}
  w.postMessage({saved});return s
 }
-export const post=job=>new Promise(done=>{jobs.set(++count,done);host.postMessage({n:count,job})})
+export const post=job=>!SOLO?fetch(SERVER+'/maps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(job)}).then(r=>r.json()):new Promise(done=>{jobs.set(++count,done);host.postMessage({n:count,job})})

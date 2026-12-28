@@ -29,7 +29,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 
 ## Commands
 
-- Tests: `node --test tests.mjs`
+- Tests: `node --test tests.mjs wire.tests.mjs`
 - One test: `node --test --test-name-pattern "Rifle spray" tests.mjs`
 - Website version: `node web/build.mjs` (or give it another folder), then serve `../site` to try it
 - Syntax check a client module: `node --check public/game.mjs`
@@ -41,7 +41,8 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 ## Layout
 
 - `match.mjs`: authoritative rules. `Match` holds rounds, economy, damage, recoil, lag compensation and bot AI.
-- `server.mjs`: static files, WebSocket protocol, input validation, tick loop. One shared `Match` per mode (`duel`, `squad`, `bots`), plus a private one for each player in `practice`.
+- `server.mjs`: static files, WebSocket protocol, input validation, tick loop. Matches come from `rooms.mjs`, plus a private one for each player in `practice`.
+- `rooms.mjs`: `Rooms`. One open match per mode that always exists, more when it fills up, and private lobbies found by code. `sweep` closes empty ones.
 - `web/`: what the website version needs. `build.mjs` makes it, `host.mjs` runs the real `server.mjs` in a browser worker, `node.mjs` stands in for Node's modules there, and `link.mjs` replaces `public/link.mjs`. `trailer.mp4` is a smaller copy of the trailer, since the site pays for bandwidth.
 - `public/link.mjs`: how the page reaches its host, and `SOLO`, which is true only on the website.
 - `locker.mjs`: inventories and loadouts. Opens cases, equips skins, pays round rewards, saves `data/lockers.json`.
@@ -67,6 +68,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - `public/maps.mjs`: shared. Collision boxes, sites, bot posts and place names per map.
 - `public/climate.mjs`: shared. Times of day and weather each map can get, and the live event's map and length.
 - `public/net.mjs`: snapshot changes (shared), smooth playback of other players (`Playback`), and instant flash and sound for your own shots (`Trigger`).
+- `public/wire.mjs`: shared. The compact form snapshots are sent in (`encode`, `decode`). Fields it doesn't know still work, just larger, so add common new ones to `keys`. `WIRE` names the version, and a page with another one gets plain JSON.
 - `public/skins.mjs`: shared. Skin list, tiers, case odds, `roll`, and the canvas patterns (`skinArt`).
 - `public/game.mjs`: client entry. Input, prediction, networking, menus, shop, audio.
 - `public/world.mjs`: Three.js scene, thrown grenades, effects.
@@ -202,6 +204,8 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - The website runs the same `server.mjs`, so a new `node:` import in it, `locker.mjs`, `atlas.mjs`, `mapwork.mjs` or `jukebox.mjs` needs a stand-in in `web/node.mjs`. A test checks this. Keep `match.mjs` free of Node.
 - Addresses in `public` must be relative (`body-raider.avif`, not `/body-raider.avif`), since the website isn't at the top of its domain. Scope menu styles to `#menu`, because the site's own menu is on that page too.
 - On the website, inventories live in the visitor's browser (`fl.locker`), nobody is a host, so there is no DEV page, and song search has no keys. Hide or cross out anything that needs other people with `SOLO` or the `solo` class.
+- `PUBLIC_URL` puts `server.mjs` in public mode, behind a web server on the same machine. Every connection then looks local, so nothing may go by address: `who` reads the last forwarded address, and DEV needs `DEV_KEY`. Lobby codes are secrets, so never put them in `lobby` messages or logs.
+- `SERVER` in `web/link.mjs` is empty until a public server exists. Setting it turns multiplayer on at the website, which falls back to singleplayer when that server doesn't answer.
 - When controls or rules change, update README.txt and the guide in `public/index.html` and `ui.mjs`.
 
 ## Style
