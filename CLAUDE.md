@@ -29,6 +29,19 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - Name the files it may touch, what done looks like and which tests prove it. Never let both work on the same file.
 - Read its diff and run the tests yourself before committing. Its report is not proof.
 
+## The public server
+
+`tools/server/README.md` has the full steps. Private details such as the login are in `CLAUDE.local.md`, which Git ignores. Never copy them into a tracked file.
+
+- The user runs every command on the server. Give short steps with each command on its own, and say whether it goes in the PC's terminal or on the server. Don't log in unless asked.
+- Caddy handles https and passes everything to port 8787 on the same machine. The running game is a systemd service: `faultline`, or `game-NAME` for games put in with `add-game`.
+- `faultline-update` gets the newest version from GitHub, backs up and restarts, which ends matches. If the new version doesn't start, the old one comes back. When another game is running it only fetches.
+- `faultline-update` also updates `switch-game` and `add-game`, but not what `setup.sh` writes (services, Caddy, backups, `faultline-update` itself). After changing `setup.sh`, the user runs it again on the server: `bash /opt/faultline/tools/server/setup.sh play.2018ye.xyz`.
+- Paths: code in `/opt/faultline`, inventories and maps in `/var/lib/faultline`, settings and the DEV key in `/etc/faultline.env`, daily backups for two weeks in `/var/backups/faultline`. Other games: `/opt/games`, `/var/lib/games`, `/etc/games`.
+- Is it up, and with which game: open https://play.2018ye.xyz/health. Faultline answers with `"game":"Faultline"`. Logs: `journalctl -u faultline -n 50`.
+- Radmin and the public server keep separate inventories.
+- The DEV link holds a key. Never print it, or ask the user to paste it or `/etc/faultline.env`.
+
 ## Commands
 
 - Tests: `node --test tests.mjs wire.tests.mjs health.tests.mjs motion.tests.mjs`

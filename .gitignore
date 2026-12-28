@@ -5,6 +5,7 @@ data-dev/
 
 # Personal settings and leftovers
 .claude/settings.local.json
+CLAUDE.local.md
 .env*
 *.log
 *.tmp
