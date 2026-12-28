@@ -31,7 +31,8 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 
 ## Commands
 
-- Tests: `node --test tests.mjs wire.tests.mjs health.tests.mjs`
+- Tests: `node --test tests.mjs wire.tests.mjs health.tests.mjs motion.tests.mjs`
+- Motion tests alone: `MOTION=1 PART=view node --test motion.tests.mjs` prints the worst moments. `PART` is `view` or `body`, and `GROUP=0/4` takes a quarter of the weapons, so parts can run side by side.
 - One test: `node --test --test-name-pattern "Rifle spray" tests.mjs`
 - Website version: `node web/build.mjs` (or give it another folder), then serve that folder to try it
 - Syntax check a client module: `node --check public/game.mjs`
@@ -147,7 +148,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - Snow on Winterfest's models is part of the art, so it still looks wintry in clear weather. Fine trim goes in `trim`, which casts no shadows.
 - Models are drawn in cm: u forward along the barrel, v up, x right, bore at v 0. A material class ending in `*` takes skins. Skin art gets the same units through `X(u)` and `Y(v)`.
 - `weapon(id,model,low)` builds the full model for first person and menus, or a light one for other players. Geometry is indexed and carries a `surf` attribute (metalness, roughness, edge wear) read by the shader patch in `guns.mjs`.
-- Hands are measured to fit each weapon by `fit`, `grasp` and `support` in `guns.mjs`. `close` curls the fingers until they touch, and `reach` aims one digit. Don't place fingers by hand.
+- Hands are measured to fit each weapon by `fit`, `grasp` and `support` in `guns.mjs`. `close` curls the fingers until they touch, and `reach` aims one digit. Don't place fingers by hand. `outline` and `rail` measure the real grip and handguard for them, so a new weapon needs no numbers.
 - One hand mesh is built once and bent for every pose. Bending costs a few ms, so do it once per pose. `flexed` re-bends every frame and is only for short moves such as the butterfly knife. `drifting` is the cheap way for constant movement.
 - Knives rest in a palm-down hold (`HOLD` in `viewmodel.mjs`), with the free hand (`h.off`) open on the left. Inspects still use the upright hold, and `up` blends between them. A karambit rests reversed, and `regrip` turns it over.
 - The butterfly knife's flicks are in `balisong` in `viewmodel.mjs`. The loose handle must always fall behind the held one, never through the palm.
@@ -175,6 +176,11 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - `WIDE` in `arsenal.mjs` thickens every gun sideways (`Rig.wide`), and `Rig.lift` keeps black metal from turning into a hole. `hollow` in `guns.mjs` bakes contact shadows for each weapon. They are set just before a weapon is drawn, so draw one weapon per render call.
 - `hollow` is baked a slice per frame by `dig`, and `warm` in `world.mjs` builds weapons and their shaders ahead of time. Keep both, or the first look at a gun freezes the picture.
 - `prop(id)` in `guns.mjs` is a loose model of a tool, such as the charge on the ground. `charge` and `pliers` in `arsenal.mjs` are not weapons, so never add them to `GUNS`.
+- Whenever the hand on a weapon is swapped for another (reload, inspect, bolt), `relay` in `viewmodel.mjs` carries over its position, turn and fingers, and `settle` does the same for the weapon when a move is cut short. Never show or hide a hand any other way, or it will jump.
+- Short jobs share five hands (`spare`, built by `helper` in `guns.mjs`). `World.warm` builds them while the map loads. A new one belongs in `missing`.
+- First-person elbows hang from the body in `sleeve`, which also limits how far a wrist bends. Forearms are built per side by `forearm`.
+- `motion.tests.mjs` plays every weapon and body move and fails on jumps, folded wrists, sliding feet and gaps between hand and grip. Fix the motion before loosening a limit.
+- On bodies, the planted foot stays exactly where it is (`tread`), steps start and stop through `gait`, elbows and arm roll have a top speed (`swivel`), and `collapse` starts from the pose the player died in.
 - In inspects and draws, `handle` in `viewmodel.mjs` brings a hand to the slide or charging handle. `view.tell` plays the sound that goes with it.
 - Snapshots share nothing with the live match, since the last one is the baseline for the next update. Copy anything that changes in place.
 - Use `soon` in `game.mjs` for anything timed in a match, so it can't carry over into the next one.

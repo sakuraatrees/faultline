@@ -28,7 +28,7 @@ export class Work{
   this.grip=new T.Group();this.grip.add(this.fist,this.tool.root);root.add(this.palm,this.finger,this.pinch,this.grip)
   // The wire being worked on, running from the fingertips down to the charge.
   const line=new T.CatmullRomCurve3([V(-.01,.004,0),V(.012,.002,-.004),V(.034,-.006,-.012),V(.05,-.045,-.03),V(.04,-.16,-.05)]);this.wire=new T.Mesh(new T.TubeGeometry(line,18,.0017,7),new T.MeshStandardMaterial({color:0xb02a20,roughness:.45}));this.pinch.add(this.wire)
-  this.arms=[0,1].map(t=>[0,1].map(()=>{const g=forearm(this.sleeves[t],false,!t);root.add(g);return g}));this.meta={};this.write('')
+  this.arms=[0,1].map(t=>[-1,1].map(s=>{const g=forearm(this.sleeves[t],false,!t,s);root.add(g);return g}));this.meta={};this.write('')
  }
  write(s){
   if(this.said===s)return;this.said=s;const x=this.pen;x.fillStyle='#0a160c';x.fillRect(0,0,256,64);x.fillStyle='#7dff9a';x.shadowColor='#4dff7a';x.shadowBlur=9;x.font='700 46px Consolas,monospace';x.textAlign='right';x.textBaseline='middle';x.fillText(s,246,35);x.shadowBlur=0;this.map.needsUpdate=true
@@ -57,8 +57,8 @@ export class Work{
    this.write(t<.3?'':n>7?(t*6%2<1?'ARMED':''):CODE.slice(0,n).padStart(7,'*'));hands=[this.palm,this.finger]
   }else{
    // One hand holds a wire out, the other works the pliers. Every third go cuts it.
-   const beat=(t-.95)/.86,i=Math.max(0,Math.floor(beat)),f=beat-i,snip=i%3===2,bite=beat<0?0:snip?bump(f,-.12,.02,.1,.3):.55*bump(f,0,.12,.2,.34)+.4*bump(f,.4,.5,.55,.7),turn=beat<0||snip?0:bump(f,0,.3,.55,.9)
-   const at=V(.098,-.112,-.345),into=ease(t,.15,.7);at.x-=.03*bump(f,-.2,.05,.4,.8)*(beat>0);at.y+=.004*Math.sin(clock*3.1);at.lerp(V(.16,-.27,-.28),1-into)
+   const beat=(t-.95)/.86,i=Math.max(0,Math.floor(beat)),f=beat-i,snip=i%3===2,bite=beat<0?0:snip?bump(f,0,.09,.14,.34):.55*bump(f,0,.12,.2,.34)+.4*bump(f,.4,.5,.55,.7),turn=beat<0||snip?0:bump(f,0,.3,.55,.9)
+   const at=V(.098,-.112,-.345),into=ease(t,.15,.7);at.x-=.03*(beat>0)*bump(f,0,.24,.42,.86);at.y+=.004*Math.sin(clock*3.1);at.lerp(V(.16,-.27,-.28),1-into)
    const g=this.grip,open=.17*(1-bite);g.position.copy(at);g.quaternion.copy(LYING).multiply(new T.Quaternion().setFromAxisAngle(Y,-.4*turn))
    this.tool.parts.left.rotation.y=open;this.tool.parts.right.rotation.y=-open
    const pull=snip&&beat>0?ease(f,.1,.3)*(1-ease(f,.6,.95)):0

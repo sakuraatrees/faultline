@@ -108,7 +108,7 @@ export class World{
  drop(f){f.obj.removeFromParent();this.pool[f.kind].push(f.obj)}
  // Builds weapons ahead of time, one now and then, so buying or drawing one doesn't stutter.
  // Also the charge and tools, so the first plant of a match doesn't cause a hitch.
- warm(list){this.queue=list.slice();if(!this.view.work.made)this.queue.push(['charge'])}
+ warm(list){this.queue=list.slice();if(!this.view.work.made)this.queue.push(['charge']);this.queue.unshift(...this.view.missing().map(k=>['hand',k]))}
  reset(){this.view.idle();this.finale.stop();this.jets?.stop();for(const m of Object.values(this.models)){m.dead=0;m.init=false}this.effects.forEach(f=>this.drop(f));this.effects=[];this.shake=this.quake=0;this.bang.stop();this.gone=false;this.haze.reset();for(const [n,o] of this.lying){o.removeFromParent();this.lying.delete(n)}for(const [n,o] of this.nades)this.putAway(n,o);this.marks.count=this.markAt=0;this.last=null;this.view.flash=0;this.view.look=9}
  // Guns, grenades and kits on the ground. They tumble out to where they come to rest.
  floor(drops,now){
@@ -232,9 +232,9 @@ export class World{
   this.finale.stop();this.path(me,r);this.stage.boards?.(r,players,clock)
   if(this.jets&&MAPS[r.map].theme==='stadium')this.jets.prime()
   if(this.jets?.e){this.wing+=dt;const off=r.t-this.wing;this.wing=Math.abs(off)>.35?r.t:this.wing+off*Math.min(1,dt*2);this.jets.tick(this.wing,this.sky.air?.weather==='clear'?1:.35)}
-  this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();let made;if(gun==='charge'){this.view.work.build();prop(gun,true);made=this.view.work.root}else{const h=this.view.get(gun,modelOf(skin));for(const a of h.guns)wear(a,skin||'');made=h.root}
+  this.wait-=dt;if(this.queue.length&&this.wait<0&&!me.reload&&!me.zoom){this.wait=.2;const [gun,skin]=this.queue.shift();let made;if(gun==='hand')made=this.view.lend(skin);else if(gun==='charge'){this.view.work.build();prop(gun,true);made=this.view.work.root}else{const h=this.view.get(gun,modelOf(skin));for(const a of h.guns)wear(a,skin||'');made=h.root}
    // Its shaders are built off to the side, or the first look at it would freeze the picture.
-   this.renderer.compileAsync(made,this.fpCam,this.fps).catch(()=>{});if(skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
+   this.renderer.compileAsync(made,this.fpCam,this.fps).catch(()=>{});if(gun!=='hand'&&skin&&!SKINS[skin].plain)this.renderer.initTexture(coat(skin).near.map)}
   for(let [id,m] of Object.entries(this.models)){
    let q=players.find(p=>p.id===+id);m.festive(MAPS[r.map].theme==='winterfest')
    // Anyone you saw fall stays down until the next round.

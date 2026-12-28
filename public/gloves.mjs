@@ -155,6 +155,11 @@ export function swayer(pieces,poses,side){
  return shares=>{for(const [to,from,moves] of kept){const a=to.array,[m,n]=moves,[k,l]=shares;for(let i=0;i<a.length;i++)a[i]=from[i]+m[i]*k+n[i]*l;to.needsUpdate=true}}
 }
 export const wrist=(o,side)=>{const [u,v,x]=place(o,[-2.6,0,0]);return V(x*side/100,v/100,-u/100)}
+// Which way a hand faces in its group: x out of its back (its palm on a left hand), y to the thumb, z to the elbow. mid is the middle of the palm.
+export function facing(o,side){
+ const v=(p,k=1)=>V(p[2]*side*k,p[1]*k,-p[0]*k),z=v(o.f,-1).normalize(),y=v(o.r).normalize()
+ return {turn:new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z)),mid:v(place(o,[5,0,0]),.01)}
+}
 export function mixPose(a,b,k){
  const l=(p,q)=>p.map((n,i)=>n+(q[i]-n)*k),f=unit(l(a.f,b.f)),r0=l(a.r,b.r),r=unit(add(r0,f,-(r0[0]*f[0]+r0[1]*f[1]+r0[2]*f[2])));return {at:l(a.at,b.at),f,r,b:cross(f,r),q:a.q.map((n,i)=>l(n,b.q[i]))}
 }

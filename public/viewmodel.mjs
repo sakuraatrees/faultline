@@ -3,7 +3,7 @@
 import {T,V,cone,shape,group,rand} from './kit.mjs'
 import {GUNS} from './weapons.mjs'
 import {SKINS} from './skins.mjs'
-import {assemble,dig,wear,dress,modelOf,fit,loader,transfer,grasp,support,forearm,pose,looseGlove,live,flexed,drifting,poseOf} from './guns.mjs'
+import {assemble,dig,wear,dress,modelOf,fit,loader,transfer,grasp,support,forearm,pose,helper,looseGlove,live,flexed,drifting,poseOf} from './guns.mjs'
 import {relaxed,mixPose} from './gloves.mjs'
 import {Work} from './work.mjs'
 const P=(u,v,x=0)=>V(x/100,v/100,-u/100),clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),smooth=k=>{k=clamp(k,0,1);return k*k*(3-2*k)}
@@ -20,10 +20,14 @@ function around(o,pivot,axis,angle,offset){
 export const LENS=.62
 const X=V(1,0,0),Z=V(0,0,1),ZERO=V(0,0,0),SHELL=new T.CylinderGeometry(.0042,.0046,.026,8)
 // A Raider's shirt is rolled up to the elbow, a Warden wears a charcoal jacket.
-const sleeves=[0xc9b69c,0x42474e]
+const sleeves=[0xc9b69c,0x4a5058]
 // Inspecting lasts longer and gets showier with rarity, by skin tier.
 const SHOW=[4.3,5,6,6.6,7.8],BLADE=[3.6,4.3,5.3,6.6,7.8],GLOVES=[6.2,6.2,6.2,6.8,7.6]
 const TAU=Math.PI*2
+// Seconds for one hand to take over from another, and the furthest a wrist bends.
+const RELAY=.15,WRIST=.85
+// A knock that rings out: s seconds since it landed.
+const ring=(s,speed=26,fade=9)=>s>0?Math.sin(s*speed)*Math.exp(-s*fade):0
 // How a knife rests: palm down, the blade lying forward across the view. f is where the knuckles point and b out of the
 // back of the hand. A karambit is held the other way round, ring at the thumb and blade past the little finger.
 const lying=(f,b)=>{f=V(...f).normalize();const r=V(...b).cross(f).normalize(),n=f.clone().cross(r);return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(n,r,f.negate()))}
@@ -44,7 +48,7 @@ export class Viewmodel{
   this.light=new T.PointLight(0xff9631,0,2.4);scene.add(this.light)
   this.shellMat=new T.MeshStandardMaterial({color:0xc79a45,metalness:.9,roughness:.25})
   this.swayX=this.swayY=this.dip=this.fall=0;this.turned=null;this.airborne=false;this.puffs=[];this.puffAt=0
-  this.hurl=9;this.pull=0;this.span=3.6;this.toil=this.lean=this.twist=this.told=0;this.work=new Work(scene,sleeves);this.makeAura()
+  this.hurl=9;this.pull=0;this.span=3.6;this.jobs={};this.under=0;this.looked=9;this.cut=false;this.tuck=0;this.was=[0,1].map(()=>({node:null,at:V(0,0,0),turn:new T.Quaternion(),slip:V(0,0,0),twist:new T.Quaternion(),t:9}));this.stood={at:V(0,0,0),turn:new T.Quaternion()};this.past=[null,null];this.give=this.push=0;this.toil=this.lean=this.twist=this.told=0;this.work=new Work(scene,sleeves);this.makeAura()
   for(let i=0;i<14;i++){const m=new T.Mesh(SHELL,this.shellMat);m.visible=false;scene.add(m);this.brass.push({m,ttl:0,v:V(0,0,0),spin:0})}
  }
  // Rings and motes that surround a floating weapon.
@@ -55,9 +59,41 @@ export class Viewmodel{
   this.halo=new T.Sprite(this.haloMat);g.add(this.halo);this.motes=Array.from({length:26},(_,i)=>{const m=new T.Sprite(this.moteMat);m.userData={a:rand()*TAU,r:.55+rand()*.75,h:rand()*2-1,s:.5+rand()*1.2,z:.35+rand()*.65};g.add(m);return m})
   g.visible=false;this.scene.add(g)
  }
- spare(h,name,side){const k=name+side;if(!h.extra[k]){h.extra[k]=pose(name,side);h.root.add(h.extra[k]);dress(h.extra[k],h.gloves)}return h.extra[k]}
+ // Every weapon borrows the same few helping hands.
+ // Five short-job hands serve every weapon. World.warm has them built before they are needed.
+ missing(){return ['pinch1','pinch-1','open1','open-1','point1'].filter(k=>!this.jobs[k])}
+ lend(k){return this.jobs[k]??=helper(k.slice(0,k.endsWith('-1')?-2:-1),k.endsWith('-1')?-1:1)}
+ spare(h,name,side){const k=name+side,g=this.lend(k);if(g.parent!==h.root)h.root.add(g);if(g.userData.gloves!==h.gloves)dress(g,g.userData.gloves=h.gloves);h.extra[k]=g;return g}
+ // One hand hands over to another without a jump: the new one starts where the old one was, and the fingers follow.
+ // Both are placed by the middle of the palm, in the weapon's own space.
+ relay(h,hands,dt){
+  if(this.relayed!==h){this.relayed=h;this.past=[null,null]}
+  const root=h.root
+  for(let n=0;n<2;n++){
+   let m=hands[n],p=this.past[n];if(!m||!m.visible||!m.userData.face){this.past[n]=null;continue}
+   const turn=m.quaternion.clone().multiply(m.userData.face.turn),mid=m.userData.face.mid.clone().applyQuaternion(m.quaternion).add(m.position)
+   if(m.parent!==root){const o=m.parent;turn.premultiply(o.quaternion);mid.applyQuaternion(o.quaternion).add(o.position)}
+   // After a cut the weapon is somewhere else, so the last place counts from the eye.
+   if(p&&this.cut){const s=this.stood,i=root.quaternion.clone().invert();p.mid.applyQuaternion(s.turn).add(s.at).sub(root.position).applyQuaternion(i);p.turn.premultiply(s.turn).premultiply(i);p.go.set(0,0,0)}
+   if(!p)p=this.past[n]={want:m,shown:m,len:RELAY,mid:mid.clone(),turn:turn.clone(),slip:V(0,0,0),go:V(0,0,0),twist:new T.Quaternion(),t:9}
+   else if(p.want!==m||this.cut&&p.mid.distanceTo(mid)>.02){
+    // A longer way takes a little longer. Too far to be the same reach at all, such as after a pause, and it just appears.
+    const far=p.mid.distanceTo(mid),near=far<.75;p.was=p.want===m?null:p.want;p.want=m;p.t=near?0:9;p.len=clamp(far/1.5,RELAY,.34)
+    if(near){p.slip.copy(p.mid).add(p.go).sub(mid);p.twist.copy(p.turn).multiply(turn.clone().invert())}
+   }
+   p.t+=dt;const k=1-smooth(p.t/p.len)
+   if(k>0){mid.addScaledVector(p.slip,k);turn.premultiply(new T.Quaternion().slerp(p.twist,k))}
+   // A helping hand closes into a fist before the holding hand takes its place.
+   let shown=m;const job=m.userData.job
+   if(!job&&p.was?.userData.job&&p.t<RELAY*.75){shown=p.was;m.visible=false;shown.visible=true;hands[n]=shown}
+   if(shown.userData.job){const c=job?1-smooth(p.t/(RELAY*1.2)):smooth(p.t/(RELAY*.75));if(shown.userData.curl!==c){shown.userData.curl=c;shown.userData.sway([c,0])}}
+   if(k>0||shown!==m){const f=shown.userData.face;shown.quaternion.copy(turn).multiply(f.turn.clone().invert());shown.position.copy(mid).sub(f.mid.clone().applyQuaternion(shown.quaternion));if(shown.parent!==root){const o=shown.parent,i=o.quaternion.clone().invert();shown.position.sub(o.position).applyQuaternion(i);shown.quaternion.premultiply(i)}}
+   p.go.copy(mid).sub(p.mid).clampLength(0,.05);p.mid.copy(mid);p.turn.copy(turn)
+  }
+  this.stood.at.copy(root.position);this.stood.turn.copy(root.quaternion)
+ }
  // Gloves show on whatever hands this weapon uses.
- clothe(h,id=''){if(h.gloves===id)return;h.gloves=id;for(const g of [h.left,h.right,h.leftGrab,h.off,...(h.empties||[]),...Object.values(h.extra)])if(g)dress(g,id)}
+ clothe(h,id=''){if(h.gloves===id)return;h.gloves=id;for(const g of [h.left,h.right,h.leftGrab,h.off,...(h.empties||[]),h.extra.live])if(g)dress(g,id)}
  get(id,model){
   const key=id+model
   if(this.held[key])return this.held[key]
@@ -65,7 +101,7 @@ export class Viewmodel{
   const root=new T.Group(),a=assemble(id,model),{meta}=a,size=fit(id,model),h={root,a,meta,guns:[a],extra:{},feed:size.feed};a.size=size.right
   root.add(a.root)
   h.right=grasp(1,size.right);root.add(h.right)
-  h.arms=[0,1].map(t=>{const g=[forearm(sleeves[t],false,!t),forearm(sleeves[t],false,!t)];g.forEach(o=>root.add(o));return g})
+  h.arms=[0,1].map(t=>{const g=[-1,1].map(s=>forearm(sleeves[t],false,!t,s));g.forEach(o=>root.add(o));return g})
   if(meta.twin){
    // The second pistol hangs off the left hand.
    const b=assemble(id,model);h.other=group(root,-.17,0,0);h.other.add(b.root);h.guns.push(b);h.left=grasp(-1,size.right);h.other.add(h.left);h.leftGrab=null
@@ -85,23 +121,51 @@ export class Viewmodel{
   const root=new T.Group(),add=o=>{o.visible=false;root.add(o);return o},pair=f=>[-1,1].map(s=>add(f(s))),h={root,meta:{kind:'empty',grip:[0,0]},guns:[],extra:{},a:{id:'hands',parts:{}}}
   const rest=poseOf('rest'),q=relaxed().map((n,f)=>n.map((a,j)=>a+(j?.14*Math.sin(f*1.7+.6):0)));h.worn=pair(s=>drifting([rest,{...rest,q:relaxed(1.5)},{...rest,q}],s));h.skin=pair(s=>pose('rest',s,true));h.hold=pair(s=>pose('pinch',s,true));h.tug=pair(s=>pose('pinch',s))
   h.loose2=pair(s=>{const g=looseGlove();g.scale.x=s;return g});h.empties=[...h.worn,...h.tug,...h.loose2]
-  h.arms=[0,1].map(t=>pair(()=>forearm(sleeves[t],false,!t)));h.bareArms=[0,1].map(t=>pair(()=>forearm(sleeves[t],true,!t)));return h
+  h.arms=[0,1].map(t=>pair(s=>forearm(sleeves[t],false,!t,s)));h.bareArms=[0,1].map(t=>pair(s=>forearm(sleeves[t],true,!t,s)));return h
+ }
+ // After a cut the weapon glides from where it was, spins and tosses included. node carries it, and sits in the root for a second pistol.
+ settle(h,node,a,w,dt){
+  const over=node===h.root?null:h.root,turn=node.quaternion.clone().multiply(a.root.quaternion),at=h.a.middle.clone().applyQuaternion(a.root.quaternion).add(a.root.position).applyQuaternion(node.quaternion).add(node.position)
+  if(over){turn.premultiply(over.quaternion);at.applyQuaternion(over.quaternion).add(over.position)}
+  if(w.node!==node){w.node=node;w.t=9}
+  else if(this.cut){w.t=0;w.twist.copy(w.turn).multiply(turn.clone().invert());w.slip.copy(w.at).sub(at)}
+  w.t+=dt;const k=1-smooth(w.t/.17)
+  if(k>0){
+   const q=new T.Quaternion().slerp(w.twist,k),goal=at.clone().addScaledVector(w.slip,k);turn.premultiply(q);at.copy(goal)
+   // Work back from the weapon to what carries it.
+   const n=turn.clone().multiply(a.root.quaternion.clone().invert()),p=goal.sub(h.a.middle.clone().applyQuaternion(a.root.quaternion).add(a.root.position).applyQuaternion(n))
+   if(over){const i=over.quaternion.clone().invert();n.premultiply(i);p.sub(over.position).applyQuaternion(i)}
+   node.quaternion.copy(n);node.position.copy(p)
+  }
+  w.turn.copy(turn);w.at.copy(at)
  }
  // Forearms always run back to the elbows.
  sleeve(h,hands,team){
   h.root.updateMatrixWorld(true)
   for(const [set,bare] of [[h.arms,false],[h.bareArms,true]])set?.forEach((pair,t)=>pair.forEach((arm,n)=>{
-   const palm=hands[n];arm.visible=t===team&&!!palm&&!!palm.userData.bare===bare;if(!arm.visible)return
+   const palm=hands[n];arm.visible=t===team&&!!palm?.visible&&!!palm.userData.bare===bare;if(!arm.visible)return
    const wrap=h.meta.hold?.[2]==='wrap',cup=h.meta.hold?.[2]==='cup'
-   const wrist=h.root.worldToLocal(palm.localToWorld(palm.userData.wrist.clone()))
+   const wrist=h.root.worldToLocal(palm.localToWorld(palm.userData.wrist.clone())),face=palm.userData.face
    const elbow=h.root.worldToLocal(!n&&palm===h.off?OFF.elbow.clone():n?V(wrap?.29:h.off?.34:.25,wrap?-.295:-.36,.1):V(wrap?-.275:cup?-.228:h.off?-.42:-.33,wrap?-.285:cup?-.338:-.34,.06))
-   arm.position.copy(wrist);arm.quaternion.setFromUnitVectors(Z,elbow.sub(wrist).normalize())
+   // Elbows belong to the body, so they only partly follow the weapon as it turns, and trail behind a hand that reaches away.
+   if(h.base&&palm!==h.off){
+    const body=h.root.worldToLocal(elbow.clone().add(h.base));elbow.lerp(body,n?.6:h.meta.hold?.[2]==='cup'?.12:.5)
+    // Held up to show its right side, the weapon rests on an arm that comes from below, never over the stock.
+    if(!n&&this.under)elbow.lerp(h.root.worldToLocal(h.root.localToWorld(wrist.clone()).add(V(.05,-.34,.1))),this.under)
+    if(palm.parent===h.root)elbow.addScaledVector(palm.position.clone().sub(n?h.gripAt:h.home||h.gripAt),.34)
+   }
+   arm.position.copy(wrist);const dir=elbow.sub(wrist).normalize()
+   if(!face){arm.quaternion.setFromUnitVectors(Z,dir);return}
+   // The arm rolls with the hand, and a wrist only bends so far.
+   const turn=palm.getWorldQuaternion(new T.Quaternion()).premultiply(h.root.getWorldQuaternion(new T.Quaternion()).invert()).multiply(face.turn),back=Z.clone().applyQuaternion(turn),bend=back.angleTo(dir)
+   const most=WRIST+(n?0:h.meta.top?.32:.32*this.under);if(bend>most)dir.lerp(back,1-most/bend).normalize()
+   arm.quaternion.setFromUnitVectors(back,dir).multiply(turn)
   }))
  }
  // Holding nothing. Inspecting takes the gloves off for a look; rare pairs lift off and circle each other.
  bareHands(h,me,dt,o){
   const skin=SKINS[me.gloves],tier=skin?.tier||0,dur=this.span=GLOVES[tier],i=this.look<dur?this.look:0,rare=tier>2,amp=o.amp,raise=1-smooth(this.age/.4)
-  const euler=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ')),sides=[-1,1],use=this.toil
+  const euler=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ')),sides=[-1,1],use=smooth(this.toil)
   h.root.rotation.set(0,0,0);h.root.position.set(.006*amp*Math.cos(o.bob),.006*amp*Math.sin(o.bob*2)-.2*raise-.3*use,0)
   for(const g of [...h.worn,...h.skin,...h.hold,...h.tug,...h.loose2])g.visible=false
   const hands=[null,null],put=(g,p,q)=>{g.visible=true;g.position.copy(p);g.quaternion.copy(q);return g}
@@ -147,7 +211,7 @@ export class Viewmodel{
    })
    show={k:Math.min(1,fly*1.1),q:clamp((i-(dur-1.1))/.6,0,1),at:V(0,.05,-.5),top,size:.17,i}
   }
-  this.sleeve(h,hands,me.team);this.light.color.set(0xff9631);this.light.intensity=0;this.shine(h,me.gloves,show)
+  this.relay(h,hands,dt);this.sleeve(h,hands,me.team);this.light.color.set(0xff9631);this.light.intensity=0;this.shine(h,me.gloves,show)
  }
  fire(e,gun){
   this.kick=Math.min(this.kick+.45+Math.min(gun.damage*(gun.pellets||1)/160,.75),1.5);this.since=0;this.look=9
@@ -156,6 +220,7 @@ export class Viewmodel{
   if(!gun.bolt&&!gun.pump)this.eject()
   if(!gun.melee)this.smoke(gun)
  }
+ loader6(h){const g=group(h.root),disc=new T.Mesh(new T.CylinderGeometry(.0165,.0165,.012,20).rotateX(Math.PI/2),this.loaderMat??=new T.MeshStandardMaterial({color:0x1b1d1f,roughness:.6}));g.add(disc);for(let i=0;i<6;i++){const a=i/6*TAU,m=new T.Mesh(SHELL,this.shellMat);m.rotation.x=Math.PI/2;m.position.set(Math.cos(a)*.0108,Math.sin(a)*.0108,-.018);g.add(m)}return g}
  // A thin wisp drifts off the muzzle. The same few sprites are used again and again.
  smoke(gun){
   const h=this.now;if(!h?.meta.muzzle||h.meta.kind==='nade')return
@@ -260,7 +325,7 @@ export class Viewmodel{
   at.lerp(V(long?.02:.01,long?-.055:-.03,long?-.45:-.3),Math.max(a,b,z*.8));rot.y+=(long?.95:1.15)*a-.95*b+.5*z;rot.z+=.32*a-.4*b;rot.x+=.16*(a+b)+.05*z
   // Nothing held in the hand is ever quite still, and the gun rolls a touch further than it should before it settles.
   rot.y+=.05*a*Math.sin(i*2.3)-.05*b*Math.sin(i*1.9+1);rot.z+=.035*(a+b)*Math.sin(i*1.7)+.12*bump(i,.3,.5,.55,.85)-.12*bump(i,1.65,1.9,1.95,2.25);at.y+=.004*(a+b)*Math.sin(i*2.6)
-  const rk=meta.rack,far=rk&&!rk.pump&&rk.at[2]>1.8;out.hide=rk&&rk.part!=='bolt'&&!meta.twin?bump(i,0,.45,far?1.45:1.5,far?1.85:1.98):bump(i,0,.45,dur-.55,dur-.05)
+  this.under=long?b:0;const rk=meta.rack,far=rk&&!rk.pump&&rk.at[2]>1.8;out.hide=rk&&rk.part!=='bolt'&&!meta.twin?bump(i,0,.45,far?1.45:1.5,far?1.85:1.98):bump(i,0,.45,dur-.55,dur-.05)
   // A handle behind the receiver would pull the arm across the stock, so those guns are only held up to look at.
   if(rk&&rk.part!=='bolt'&&!meta.twin&&(!long||rk.pump||rk.at[0]>0)){
    out.check=rk.pump?0:bump(i,1.9,2.2,2.74,3.05);out.slid=.5*bump(i,2.24,2.44,2.66,2.71);rot.x-=.05*bump(i,2.24,2.44,2.66,2.74);rot.z+=.05*bump(i,2.66,2.71,2.73,2.9)
@@ -271,7 +336,7 @@ export class Viewmodel{
    if(f>0&&f<1){
     const q=j?long?turn(0,spin,0):turn(-spin*2,0,0):long?turn(0,0,spin):turn(-spin,0,0)
     for(const w of h.guns)free(w,q,c.clone().add(V(0,(long?.1:.13)*up,0)))
-    if(f>.08&&f<.92){out.right=[this.spare(h,'open',1),grip.clone().add(V(0,-.025-.03*up,0)),[.15,0,-.15]];if(long){out.left=[this.spare(h,'open',-1),h.home.clone().add(V(0,-.05-.03*up,0)),[.15,0,.15]];out.hide=0}}
+    if(f>.08&&f<.92){out.right=[this.spare(h,'open',1),grip.clone().add(V(0,-.025-.03*up,0)),[.15,0,-.15]];if(meta.twin)out.left=[this.spare(h,'open',-1),grip.clone().add(V(-.17,-.025-.03*up,0)),[.15,0,.15]];if(long){out.left=[this.spare(h,'open',-1),h.home.clone().add(V(0,-.05-.03*up,0)),[.15,0,.15]];out.hide=0}}
    }
   }
   return out
@@ -311,6 +376,8 @@ export class Viewmodel{
   if(this.now!==h||this.who!==me.id||nade&&this.empties&&me.bag[5]?.ammo){this.empties=false;this.now=h;if(this.who!==me.id)this.idle();this.who=me.id;this.age=this.told=0;this.since=9;this.look=9;this.pose=0;this.kick=0}
   dig(1.5);this.age+=dt;this.since+=dt;this.look+=dt;this.flash-=dt
   if(me.reload||me.zoom||me.use||me.pin)this.look=9
+  // Cutting an inspect short brings the weapon back quickly instead of at once.
+  this.cut=this.looked<this.span&&this.look>=9;this.looked=this.look;if(nade&&this.hurl<dt*1.5)this.cut=true
   this.clothe(h,me.gloves||'')
   // The weapon goes down out of sight while your hands are busy with the charge.
   this.toil+=((me.use?1:0)-this.toil)*(1-Math.exp(-(me.use?13:9)*dt));if(this.toil<.004)this.toil=0
@@ -322,10 +389,12 @@ export class Viewmodel{
   this.busy=!!me.reload
   // The magazine only refills when the reload ends, so this holds throughout it.
   if(me.reload)this.empty=ammo===0
-  this.pose+=((me.reload&&(g.shells||t<.86)?1:0)-this.pose)*(1-Math.exp(-13*dt))
+  this.pose+=((me.reload&&(g.shells||t<.86)?1:0)-this.pose)*(1-Math.exp(-17*dt))
   const ads=me.zoom&&!me.reload&&!!meta.lens;this.aim+=((ads?1:0)-this.aim)*(1-Math.exp(-22*dt))
   this.kick*=Math.exp(-13*dt);if(meta.lens)this.glass(h,this.aim>.5)
-  const k=this.kick,p=this.pose,aim=this.aim,hip=1-aim,long=slot===1,root=h.root,amp=o.amp*hip,use=this.toil,raise=1-smooth(this.age/Math.max(.28,g.draw*.6))
+  // The arms give under recoil and swing back a little past where they started.
+  {const s=Math.min(dt,.03);this.push+=((this.kick*.5-this.give)*260-this.push*19)*s;this.give+=this.push*s}
+  const k=this.kick,p=smooth(this.pose),aim=this.aim,hip=1-aim,long=slot===1,root=h.root,amp=o.amp*hip,use=smooth(this.toil),raise=1-smooth(this.age/Math.max(.28,g.draw*.6))
   // Where the weapon sits.
   const at=long?V(.085,-.111,-.285):V(.064,-.092,-.445)
   const knife=meta.kind==='knife',hook=meta.model==='karambit',hold=HOLD[hook?'karambit':'blade'];let up=0
@@ -338,11 +407,12 @@ export class Viewmodel{
   // Eye right behind the glass, so the scope fills the same share of any field of view.
   if(meta.lens)at.lerp(V(0,-meta.sight/100,(meta.lens[0]-meta.lens[1]/(LENS*(o.half||.61)))/100),aim)
   at.x+=.006*amp*Math.cos(o.bob)+use*.05;at.y+=.005*amp*Math.sin(o.bob*2)+.0016*hip*Math.cos(o.clock*2.2)-use*.34-.24*raise
-  at.z+=k*(long?.03:.022)*(1-(meta.lens?.8:0)*aim);at.y+=k*hip*.004
-  const rot=V(k*(long?.035:.11)*(1-aim*.55)-use*.5-raise*.75+.015*hip,.055*hip+(knife?.15:0)+(stubby?.05*hip:0),-use*.35-.01*amp*Math.sin(o.bob)-raise*.25)
+  at.z+=k*(long?.03:.022)*(1-(meta.lens?.8:0)*aim)+this.give*hip*.012;at.y+=k*hip*.004-this.give*hip*.007
+  if(this.base!==h){this.base=h;h.base=at.clone();h.gripAt=meta.grip?P(meta.grip[0],meta.grip[1]):P(0,-5)}
+  const rot=V(this.give*hip*(long?.03:.06)+k*(long?.035:.11)*(1-aim*.55)-use*.5-raise*.75+.015*hip,.055*hip+(knife?.15:0)+(stubby?.05*hip:0),-use*.35-.01*amp*Math.sin(o.bob)-raise*.25)
   // Breath and small corrections while standing, a lean into sideways movement, and a twist with every shot.
   const side=((me.vx||0)*Math.cos(me.yaw)+(me.vz||0)*Math.sin(me.yaw))/5;this.lean+=(clamp(side,-1,1)*hip-this.lean)*(1-Math.exp(-7*dt));rot.z-=.045*this.lean;at.x-=.006*this.lean
-  rot.x+=hip*.006*Math.sin(o.clock*1.13);rot.y+=hip*.005*Math.sin(o.clock*.71+1);rot.z+=hip*(.007*Math.sin(o.clock*.53)+.03*k*this.twist);rot.y+=hip*.018*k*this.twist
+  rot.x+=hip*.006*Math.sin(o.clock*1.13)+.007*amp*Math.sin(o.bob*2-.7);rot.y+=.009*amp*Math.cos(o.bob-.5);rot.y+=hip*.005*Math.sin(o.clock*.71+1);rot.z+=hip*(.007*Math.sin(o.clock*.53)+.03*k*this.twist);rot.y+=hip*.018*k*this.twist
   at.add(V(long?-.035:-.03,long?.035:.045,long?0:.03).multiplyScalar(p));rot.x+=p*(long?.16:.3);rot.y+=p*(long?.2:.22);rot.z-=p*(long?.42:.3)
   const [sx,sy,drop]=this.weight(me,dt,hip);at.x-=sx*.0022;at.y+=drop*.45-sy*.0016;rot.y+=sx*.0065;rot.z+=sx*.006;rot.x-=sy*.0055+drop*.5
   // Shared hand anchors.
@@ -375,7 +445,7 @@ export class Viewmodel{
   }
   // Inspecting. See flourish. Drawing a karambit or butterfly knife gets a quick spin too.
   const skin=SKINS[me.skin],tier=skin&&!skin.plain?skin.tier:0,dur=this.span=(knife?BLADE:SHOW)[tier],i=this.look<dur&&!nade?this.look:0
-  let show=null,roll=0
+  let show=null,roll=0;this.under=0
   if(i){show=this.flourish(h,tier,i,dur,at,rot,long);if(show.hide)left.lerp(pouch,show.hide)
    if(show.slid)rack=show.slid;if(show.check){const s=this.handle(h,rk,show.check,show.slid,right,left);if(s)Object.assign(show,s)}
    up=bump(i,0,.4,dur-.5,dur)
@@ -444,27 +514,33 @@ export class Viewmodel{
    if(belt){const lid=bump(t,.07,.14,.71,.75);around(parts.lid,P(...meta.lid),X,.72*lid);at.z-=.12*lid;at.y-=.03*lid}
    // A handle at the back of the weapon is pulled at arm's length, clear of the camera.
    if(pull&&rk?.at[0]<0&&meta.kind==='mag'&&rk.part==='charge'){const b=bump(t,.68,.77,.87,.97);at.z-=.19*b;at.x-=.03*b;at.y-=.012*b}
+   // Every contact is felt: the magazine leaving, seating, and the action slamming shut. In between, the gun tips as you look for the new one.
+   const since=n=>(t-n)*g.reload,out=ring(since(.23)),home=ring(since(.615),30,8),shut=pull?ring(since(.87),32,9):0,look=bump(t,.27,.42,.47,.6),light=long?.6:1
+   at.y+=(.006*home-.004*out)*light;rot.x+=(.05*home-.022*out-.03*shut)*light;rot.z+=(.03*home+.018*shut)*light-.05*look;rot.y+=.045*look;at.z-=.007*shut;at.y-=.006*look
    const lift=bump(t,.04,.18,.615,.855),seat=bump(t,.6,.625,.63,.68)
    at.y+=.012*seat+.026*lift;rot.x+=.05*seat-.046*lift
    rot.z-=.094*lift;at.z-=.04*lift
-   if(meta.top){rot.z+=p*.5;at.z-=.13*p;at.y-=.03*p}
   }else if(parts.lid)parts.lid.quaternion.identity(),parts.lid.position.set(0,0,0)
+  if(meta.top){rot.z+=p*.5;at.z-=.13*p;at.y-=.03*p}
   if(meta.kind==='shell'){
    const port=P(...meta.shell),under=port.clone().add(V(0,-.031,.014)),inside=port.clone().add(V(0,-.007,-.04))
-   parts.shell.visible=!!t&&t<.72
+   parts.shell.visible=!!t&&t<.72&&(t>.3||this.past[0]?.t>.25)
    if(t){
     const shell=track(t,[[0,pouch],[.29,V(-.083,-.149,-.071)],[.51,under],[.72,inside]])
     grab=true;parts.shell.position.copy(shell)
     // Hold the brass end and let go before the rim disappears into the port.
     left=shell.clone().add(V(-.006,-.011,.009))
     if(t>.65)left=track(t,[[.65,left],[.79,V(-.06,-.122,-.04)],[1,pouch]])
-    rot.x+=p*.1
    }
+   rot.x+=p*.1
   }
   if(meta.kind==='revolver'){
    const open=bump(t,.1,.18,.73,.79);around(parts.mag,P(0,-2.6,-.9),Z,1.55*open)
-   if(t){const cyl=P(6,-1,-4.4);rot.x+=.75*bump(t,.17,.28,.36,.48)-.3*bump(t,.42,.52,.72,.8);left=track(t,[[.04,home],[.13,cyl],[.3,cyl],[.42,pouch],[.6,cyl],[.78,cyl],[.92,home]]);grab=t<.85}
-   else parts.mag.children.length&&around(parts.mag,P(0,-.4),Z,clamp(this.since/.16,0,1)*Math.PI/4)
+   if(t){const cyl=P(6,-1,-4.4);rot.x+=.75*bump(t,.17,.28,.36,.48)-.3*bump(t,.42,.52,.72,.8);left=track(t,[[.04,home],[.13,cyl],[.3,cyl],[.42,pouch],[.6,cyl],[.78,cyl],[.92,home]]);grab=t<.85
+    // Six fresh rounds in a loader. It stays behind in the hand for a moment once they are in.
+    const s=h.six??=this.loader6(h);s.visible=t>.4&&t<.74;s.position.copy(left).add(V(.012,-.004,-.012));s.children.forEach((m,n)=>{if(n)m.visible=t<.62})
+   }else if(h.six)h.six.visible=false
+   if(!t)parts.mag.children.length&&around(parts.mag,P(0,-.4),Z,clamp(this.since/.16,0,1)*Math.PI/4)
   }
   // Pumps and bolts are worked between shots, never while still aiming down the barrel.
   if(this.since<g.delay*1.05&&!t&&rk){
@@ -479,9 +555,9 @@ export class Viewmodel{
   if(rk&&!(meta.kind==='pistol')&&parts[rk.part]&&(rack||turn||rk.part!==meta.cycle?.[0])){
    const o=parts[rk.part];o.position.set(0,0,0);o.quaternion.identity()
    if(rk.turn){around(o,P(0,rk.turn[0]),Z,-rk.turn[1]*turn,V(0,0,rack*rk.travel/100))
-    if(right.distanceTo(grip)>.01){const m=P(...rk.at).sub(P(0,rk.turn[0])).applyAxisAngle(Z,-rk.turn[1]*turn).add(P(0,rk.turn[0]));m.z+=rack*rk.travel/100;const w=clamp(1-right.distanceTo(P(...rk.at))/grip.distanceTo(P(...rk.at)),0,1)
-     right=grip.clone().lerp(m.add(t?V(.006,0,0):V(-.01,-.005,.02)),w)
-     if(t){
+    if(right.distanceTo(grip)>.0003){const m=P(...rk.at).sub(P(0,rk.turn[0])).applyAxisAngle(Z,-rk.turn[1]*turn).add(P(0,rk.turn[0]));m.z+=rack*rk.travel/100;const w=clamp(1-right.distanceTo(P(...rk.at))/grip.distanceTo(P(...rk.at)),0,1)
+     right=grip.clone().lerp(m.add(V(.006,0,0)),w)
+     {
       right.x+=.075*4*w*(1-w)
       if(w>.5)show={right:[this.spare(h,'pinch',1),right,[-.19,0,.12]]}
      }
@@ -489,12 +565,14 @@ export class Viewmodel{
    }else o.position.z=rack*rk.travel/100
    if(rk.pump&&!t)left.z+=rack*rk.travel/100
   }else if(rack&&parts[rk.part])parts[rk.part].position.z=rack*rk.travel/100
-  root.position.copy(at);root.rotation.set(rot.x,rot.y,rot.z)
+  root.position.copy(at);root.rotation.set(rot.x,rot.y,rot.z);if(!knife)this.settle(h,root,h.a,this.was[0],dt)
+  if(meta.twin){h.other.quaternion.identity();h.other.position.set(-.17,h.other.position.y,0);this.settle(h,h.other,h.guns[1],this.was[1],dt)}
   if(knife){
    // From the resting hold to the upright one that inspecting uses.
    const q=new T.Quaternion().setFromEuler(new T.Euler(low.x,low.y,low.z)).multiply(hold.q);root.quaternion.copy(q.slerp(root.quaternion.clone(),up));root.position.lerpVectors(low.at,at,up)
    // Rolled over while it spins on the finger, so the wrist stays straight above the forearm.
    if(roll)root.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(Z,-1.5*roll))
+   this.settle(h,root,h.a,this.was[0],dt);this.tuck+=clamp(up-this.tuck,-5.5*dt,5.5*dt);up=this.tuck
    // The free hand hovers open on the left, and drops out of the way for inspecting.
    const hit=this.since<.4?Math.sin(Math.PI*this.since/.4):0,sway=Math.sin(o.bob+Math.PI)*amp,back=root.quaternion.clone().invert()
    h.off.userData.sway([.35*amp+.5*hit+.06*Math.sin(o.clock*.9),.8*Math.sin(o.clock*.7)])
@@ -506,17 +584,18 @@ export class Viewmodel{
   if(nade){h.left.position.copy(left);h.left.rotation.set(.3,0,-.5)}
   else if(h.left&&!meta.twin){
    h.left.position.copy(left);h.leftGrab.position.copy(left);h.left.visible=!grab;h.leftGrab.visible=grab
-   h.left.rotation.x=meta.hold[2]==='wrap'?meta.grip[2]||0:0
+   h.left.rotation.set(meta.hold[2]==='wrap'?meta.grip[2]||0:0,0,0)
    if(handTurn)h.leftGrab.quaternion.copy(handTurn)
    else h.leftGrab.rotation.set(meta.kind==='shell'?.1:0,0,0)
   }
-  if(meta.twin)h.left.position.copy(grip),h.left.rotation.x=meta.grip[2],h.flash.position.copy(P(...meta.muzzle)).add(this.swing>0?ZERO:h.other.position)
+  if(meta.twin)h.left.position.copy(grip),h.left.rotation.set(meta.grip[2],0,0),h.flash.position.copy(P(...meta.muzzle)).add(this.swing>0?ZERO:h.other.position)
   // Inspect poses swap in hands of their own.
   for(const o of Object.values(h.extra))o.visible=false
-  h.right.visible=!show?.right;if(show?.left&&h.left)h.left.visible=h.leftGrab.visible=false;else if(meta.twin)h.left.visible=!show?.right
+  h.right.visible=!show?.right;if(show?.left&&h.left){h.left.visible=false;if(h.leftGrab)h.leftGrab.visible=false}else if(meta.twin)h.left.visible=!show?.right
   if(grab&&h.leftGrab)hands[0]=h.leftGrab
+  if(show?.left&&h.off)h.off.visible=false
   for(const [n,o] of [[0,show?.left],[1,show?.right]])if(o){const [m,p,r]=o;m.visible=true;m.position.copy(p);m.rotation.set(...r);hands[n]=m}
-  this.sleeve(h,hands,me.team)
+  this.relay(h,hands,dt);this.sleeve(h,hands,me.team)
   h.flash.visible=this.flash>0&&!g.quiet;h.flash.rotation.z=rand()*6.28
   this.light.color.set(0xff9631);this.light.intensity=this.flash>0?1.1:0;this.light.position.set(.03,-.05,-.9);this.shine(h,me.skin,show?.aura)
   this.shells(dt)

@@ -98,7 +98,7 @@ function material(team){
 }
 const REST=[at('hips'),at('chest'),at('head'),...[-1,1].flatMap(s=>[at('shoulder',s),at('elbow',s)]),...[-1,1].flatMap(s=>[at('hip',s),at('knee',s),at('ankle',s)]),at('wrist',-1),at('wrist',1),at('spine'),at('neck'),...['collar','shoulder'].flatMap(k=>[at(k,-1),at(k,1)]),...[-1,1].map(s=>at('elbow',s).lerp(at('wrist',s),.5)),at('toe',-1),at('toe',1)]
 const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1),ZERO=V(0,0,0),TAU=Math.PI*2,run=(a,b,s)=>at(b,s).sub(at(a,s)),L={arm:run('shoulder','elbow',1).length(),fore:run('elbow','wrist',1).length(),thigh:run('hip','knee',1).length(),shin:run('knee','ankle',1).length()}
-const q1=new T.Quaternion(),q2=new T.Quaternion(),turned=(...a)=>{const q=new T.Quaternion();for(let i=0;i<a.length;i+=2)q.multiply(q1.setFromAxisAngle(a[i],a[i+1]));return q},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const q1=new T.Quaternion(),q2=new T.Quaternion(),q3=new T.Quaternion(),q4=new T.Quaternion(),turned=(...a)=>{const q=new T.Quaternion();for(let i=0;i<a.length;i+=2)q.multiply(q1.setFromAxisAngle(a[i],a[i+1]));return q},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 // The turn that points a hand (axis along the fingers, back out of its back) along dir with its back facing want.
 const basis=(a,b)=>{const y=b.clone().addScaledVector(a,-b.dot(a)).normalize();return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(a,y,a.clone().cross(y)))},align=(axis,back,dir,want)=>basis(dir.clone().normalize(),want).multiply(basis(axis,back).invert())
 const swing=(from,to,q)=>new T.Quaternion().setFromUnitVectors(from.clone().applyQuaternion(q).normalize(),to.clone().normalize()).multiply(q),track=(t,keys)=>{for(let i=1;i<keys.length;i++)if(t<keys[i][0])return keys[i-1][1].clone().lerp(keys[i][1],smooth((t-keys[i-1][0])/(keys[i][0]-keys[i-1][0])));return keys.at(-1)[1].clone()}
@@ -117,6 +117,8 @@ function hat(team){
  as('');shape(g,cone,team?0x1f6b43:0xb3202a,0,0,0,1,1,1);shape(g,rim,0xf1f0ea,0,1.705+up,-.004,1,1,1);const end=curve.getPoint(1);shape(g,fluff(new T.SphereGeometry(.03,26,18),.0018),0xf1f0ea,end.x,end.y-.012,end.z,1,1,1)
  return hats[team]=batch(g)
 }
+// How far the eyes drop to the magazine during a reload: down as it leaves, up between, and down again as the new one goes in.
+const bump3=t=>smooth(t/.12)*(1-smooth((t-.24)/.1))+smooth((t-.44)/.1)*(1-smooth((t-.66)/.16))
 export class Body{
  // fine is for close-ups in the menu: the full weapon and hands instead of the light ones.
  constructor(scene,team,blob,fine=false){
@@ -124,7 +126,7 @@ export class Body{
   const near=bodies(team)[1];this.bones=REST.map(p=>{const b=new T.Bone();b.position.copy(p);return b})
   const mesh=this.mesh=new T.SkinnedMesh(near,material(team));mesh.boundingSphere=new T.Sphere(V(0,.9,0),1.6);for(const b of this.bones)mesh.add(b)
   this.root.add(mesh);this.root.updateMatrixWorld(true);mesh.bind(new T.Skeleton(this.bones,REST.map(p=>new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z))),new T.Matrix4());mesh.bindMode='attached'
-  this.weapon=new T.Group();this.root.add(this.weapon);this.guns={};this.held='';this.step=0;this.crouch=0;this.busy=0;this.move=V(0,0,0);this.pull=0;this.hurl=9;this.swing=9;this.air=0
+  this.weapon=new T.Group();this.root.add(this.weapon);this.guns={};this.held='';this.step=0;this.crouch=0;this.busy=0;this.move=V(0,0,0);this.pull=0;this.hurl=9;this.swing=9;this.air=0;this.pace=this.dt=this.gait=0;this.heading=V(0,0,-1);this.carried=false;this.reached={left:V(0,0,0),turn:new T.Quaternion(),slip:V(0,0,0),twist:new T.Quaternion(),t:9};this.lead=1;this.span=.34;this.poles={}
   this.lag=0;this.shuffle=0;this.push=V(0,0,0);this.sway=this.tip=0;this.land=9;this.drawn=9;this.kick=0;this.flinch=0;this.dead=0;this.feet=[V(-.13,.095,-.1),V(.13,.095,.1)]
   if(blob){const s=new T.Mesh(new T.PlaneGeometry(1.3,1.3),blob);s.rotation.x=-Math.PI/2;s.position.y=.025;this.root.add(s)}
  }
@@ -148,29 +150,37 @@ export class Body{
   const x=(l1*l1-l2*l2+n*n)/(2*n),h=Math.sqrt(Math.max(0,l1*l1-x*x)),p=pole.clone().addScaledVector(d,-pole.dot(d)).normalize()
   return [a.clone().addScaledVector(d,x).addScaledVector(p,h),a.clone().addScaledVector(d,n)]
  }
+ // Elbows swing round the arm at a human pace, even when the easiest place for them jumps to the other side.
+ swivel(s,a,b,pole){
+  const d=b.clone().sub(a).normalize(),flat=v=>v.addScaledVector(d,-v.dot(d)).normalize(),to=flat(pole.clone()),old=this.poles[s]
+  if(!old||!this.dt){this.poles[s]=to.clone();return to}
+  const from=flat(old.clone()),turn=Math.atan2(from.clone().cross(to).dot(d),from.dot(to));this.poles[s]=from.applyAxisAngle(d,clamp(turn*(1-Math.exp(-22*this.dt)),-11*this.dt,11*this.dt));return this.poles[s].clone()
+ }
  limb(i,a,m,b,rest1,rest2,q){
-  const A=this.bones[i],B=this.bones[i+1],u=m.clone().sub(a),v=b.clone().sub(m),arm=i<7,s=i===3||i===7?-1:1
+  const A=this.bones[i],B=this.bones[i+1],old=A.quaternion.clone(),u=m.clone().sub(a),v=b.clone().sub(m),arm=i<7,s=i===3||i===7?-1:1
   A.position.copy(a);A.quaternion.copy(swing(rest1,u,q))
   // Elbows and knees are hinges, so the limb also turns until its crease faces the bend.
-  const l=b.clone().sub(a).normalize(),p=u.clone().addScaledVector(l,-u.dot(l)),k=smooth(p.length()/.05),plain=A.quaternion.clone()
+  const l=b.clone().sub(a).normalize(),p=u.clone().addScaledVector(l,-u.dot(l)),k=smooth(p.length()/(arm?.11:.05)),plain=A.quaternion.clone()
   if(k>0)A.quaternion.slerp(align(rest1.clone().normalize(),arm?V(s*.25,0,1):V(0,0,-1),u,p),k)
+  // Arms roll about themselves only so fast.
+  if(arm&&this.dt){const to=q4.copy(A.quaternion),dir=u.clone().normalize();A.quaternion.copy(old).premultiply(q3.setFromUnitVectors(rest1.clone().normalize().applyQuaternion(old),dir)).rotateTowards(to,14*this.dt)}
   B.position.copy(m);B.quaternion.copy(swing(rest2,v,A.quaternion))
   if(!arm)return
   const C=this.bones[COLLAR(s)],U=this.bones[UPPER(s)];C.position.copy(this.place(at('collar',s)));C.quaternion.copy(swing(run('collar','shoulder',s),a.clone().sub(C.position),q))
-  U.position.copy(a);U.quaternion.copy(plain).slerp(A.quaternion,.45).slerp(C.quaternion,.12)
+  U.position.copy(a);const last=q3.copy(U.quaternion);U.quaternion.copy(plain).slerp(A.quaternion,.45).slerp(C.quaternion,.12);if(this.dt){const to=q4.copy(U.quaternion);U.quaternion.copy(last).rotateTowards(to,16*this.dt)}
  }
  // Lets a shoulder follow its arm a little, as collarbones do.
  yoke(s,S,to,q){return S.addScaledVector(to.clone().sub(S).normalize().sub(run('shoulder','elbow',s).normalize().applyQuaternion(q)),.026)}
  // Turns the wrist to follow the hand, so the sleeve bends instead of breaking away from the arm. The forearm rolls with it.
  wrist(s,at,axis,back){
   const B=this.bones[PALM(s)],F=this.bones[FORE(s)],D=this.bones[LOWER(s)],rest=run('elbow','wrist',s),flat=V(s*.72,.69,0),dir=at.clone().sub(F.position)
-  B.position.copy(at);B.quaternion.copy(align(rest.clone().normalize(),flat,axis,back));D.position.copy(F.position).lerp(at,.5);D.quaternion.copy(F.quaternion).slerp(align(rest.clone().normalize(),flat,dir,back),.6)
+  B.position.copy(at);B.quaternion.copy(align(rest.clone().normalize(),flat,axis,back));D.position.copy(F.position).lerp(at,.5);const old=q3.copy(D.quaternion);D.quaternion.copy(F.quaternion).slerp(align(rest.clone().normalize(),flat,dir,back),.6);if(this.dt){const to=q4.copy(D.quaternion);D.quaternion.copy(old).rotateTowards(to,16*this.dt)}
  }
  // Puts an empty hand at the end of an arm, in line with it.
  rest(s,elbow,at,want,k=1){
   const {info}=this.gun,w=this.weapon,left=s<0,axis=left?info.leftAxis:info.rightAxis,q=align(axis,left?info.leftBack:info.rightBack,at.clone().sub(elbow),want)
   if(left){const h=this.gun.hand,i=q2.copy(w.quaternion).invert();h.quaternion.slerp(q.premultiply(i),k);h.position.copy(at).sub(w.position).applyQuaternion(i).sub(info.leftWrist.clone().applyQuaternion(h.quaternion))}
-  else{w.quaternion.copy(q);w.position.copy(at).sub(info.rightWrist.clone().applyQuaternion(q))}
+  else{w.quaternion.slerp(q,k);w.position.copy(at).sub(info.rightWrist.clone().applyQuaternion(w.quaternion))}
  }
  // Sets the spine and returns a function that carries points of the resting torso along with it.
  trunk(hip,qh,qc,ql){
@@ -191,8 +201,9 @@ export class Body{
  pose(q,dt,clock,fresh,range){
   this.sight(q,range)
   const ease=(k,to,rate)=>this[k]+=(to-this[k])*(fresh?1:1-Math.exp(-rate*dt)),root=this.root,kind=this.kind,long=kind==='long',bare=kind==='empty',info=this.gun.info,{meta,rightWrist,leftWrist,rightAxis,leftAxis,mag,feed,gripWrist}=info
-  this.toil=(this.toil||0)+((q.use>0?1:0)-(this.toil||0))*(fresh?1:1-Math.exp(-(q.use>0?8:7)*dt));if(this.toil<.01)this.toil=0
+  this.toil=fresh?+(q.use>0):clamp((this.toil||0)+(q.use>0?3:-3)*dt,0,1)
   if(q.use>0)this.job=q.team
+  this.dt=fresh?0:dt
   const show=q.idle||(this.toil?this.labour(smooth(this.toil),clock+(q.id||0),!this.job,clamp(q.pitch,-1.3,1.3)):null)
   // Movement, seen from the player's own facing.
   const to=V(q.x,q.y,q.z),old=root.position.clone(),jump=fresh||to.distanceTo(old)>2;root.position.copy(to)
@@ -202,26 +213,35 @@ export class Body{
   // Weight follows late: the body leans into a start, rocks back on a stop, and trails behind a quick turn.
   const soft=k=>1-Math.exp(-k*dt);if(dt>0&&!jump)this.push.lerp(this.move.clone().sub(was).divideScalar(Math.max(dt,.008)).clampLength(0,26),soft(9))
   this.sway+=(clamp(spun/Math.max(dt,.008),-7,7)-this.sway)*soft(11);this.tip+=(clamp((q.pitch-(this.nose??q.pitch))/Math.max(dt,.008),-5,5)-this.tip)*soft(11);this.nose=q.pitch
-  const speed=Math.min(8.6,this.move.length()),dir=speed>.2?this.move.clone().normalize():V(0,0,-1),on=smooth(speed/1.1)
+  const speed=Math.min(8.6,this.move.length()),dir=speed>.35?this.heading.copy(this.move).normalize().clone():this.heading.clone(),on=smooth(speed/1.1)
   if(this.air>.5&&q.ground)this.land=0
   ease('crouch',q.sit??(q.duck?1:0),q.sit===undefined?14:40);ease('busy',q.reload?1:0,10);ease('air',q.ground?0:1,q.ground?20:12);this.land+=dt;this.drawn+=dt
   this.pull=q.pin?this.pull+dt:0;this.hurl+=dt;this.swing+=dt;this.kick*=Math.exp(-15*dt);if(q.hp<this.hp)this.flinch=1;this.hp=q.hp;this.flinch*=Math.exp(-7*dt)
   const c=this.crouch,air=this.air,fast=clamp((speed-2.6)/4,0,1)*(1-c),aim=clamp(q.pitch,-1.3,1.3),breath=Math.sin(clock*1.75+(q.id||0)*1.7),still=(1-on)*(1-air),drift=clock+(q.id||0)*5.3,rock=(Math.sin(drift*.47)+.45*Math.sin(drift*1.13+1))/1.45
   // Steps: a foot stays put while the body passes over it, then swings to the front.
-  const plant=mix(.62,.44,fast),span=Math.min(.8,.32+speed*.075)*(1-.3*c);if(speed>.15)this.step=(this.step+speed*plant/span*dt)%1
+  // Running takes long steps with a moment off the ground, walking always keeps a foot down.
+  const moving=jump?0:Math.min(8.6,going.length()),haste=Math.max(speed,moving)
+  const pace=this.pace+=((clamp((haste-2.3)/2.2,0,1)*(1-c)*(1-Math.abs(Math.sin(Math.atan2(dir.x,-dir.z)))*.2))-this.pace)*(fresh?1:moving<.1&&this.gait>.02?0:1-Math.exp((haste>speed?-18:-5)*dt)),span=this.span+=(Math.min(.94,.34+haste*.115)*(1-.3*c)*(1-.14*Math.abs(dir.x))-this.span)*(fresh?1:moving<.1&&this.gait>.02?0:1-Math.exp((haste>speed?-20:-5)*dt)),plant=Math.max(.24,Math.min(mix(.62,.3,pace),2.3*span/Math.max(haste,.1)));if(moving>.1){
+   // The foot on the ground stays exactly where it is, even while the length of the steps changes.
+   const f=[0,.5].map(o=>(this.step+o)%1),n=f[0]<f[1]?0:1,L0=this.tread?.[0],u=this.tread&&f[n]<this.tread[1]?.42-(L0*(.42-f[n]/this.tread[1])-moving*dt)/span:2
+   this.step=u>=0&&u<1?(u*plant-n*.5+1)%1:(this.step+moving*plant/span*dt)%1
+  }
+  this.tread=[span,plant]
+  // Feet settle one after the other when a run ends, the one in the air first.
+  this.rising=on>=this.gait;this.gait=fresh?on:this.rising?Math.min(on,this.gait+8*dt):Math.max(on,this.gait-4.6*dt);if(this.gait>.98)this.lead=this.step<plant*.5+.25?1:-1
   // Hips turn towards travel, and backpedal instead of spinning round. Standing still, the feet stay
   // planted while you look around, then shuffle to catch up.
   let way=Math.atan2(dir.x,-dir.z);const back=Math.abs(way)>1.85;if(back)way=wrap(way+Math.PI)
   this.lag=wrap(this.lag-spun);if(speed>.35){this.lag+=(way*.5-this.lag)*(1-Math.exp(-10*dt));this.shuffle=0}
   else{if(Math.abs(this.lag)>.75)this.shuffle=1;if(this.shuffle){this.lag*=Math.exp(-7*dt);this.shuffle=Math.abs(this.lag)>.07?this.shuffle+dt*9:0}}
   this.lag=clamp(this.lag,-1.15,1.15)
-  const beat=TAU*this.step,dip=this.land<.42?Math.sin(this.land/.42*Math.PI)*(1-this.land)*.13:0,bob=mix(.012,-.026,fast)*Math.cos(2*beat-TAU*plant)*on*(1-c*.6)
+  const beat=TAU*this.step,dip=this.land<.42?Math.sin(this.land/.42*Math.PI)*(1-this.land)*.13:0,bob=mix(.013,-.034,pace)*Math.cos(2*beat-TAU*plant)*on*(1-c*.6)
   // Hips and spine. A long weapon turns the body side-on so both arms reach it.
   const ready=bare?0:1,turn=long?-.56:kind==='pistol'?-.3:bare?.05*rock*still:-.34,lean=mix((bare?.035:long?.255:.21)+.15*fast*(back?-.2:1),.5,c)-clamp(this.push.z*.011,-.16,.16)-aim*(bare?.12:.3)*(1-this.toil)+dip*1.2-.1*this.flinch-.05*this.kick
   const hip=V((bare?.026:.018)*rock*still*(1-c*.6),mix(bare?.852:.806,.42,c)-.02*fast+bob+.03*air-dip-.012*Math.abs(this.lag)-.006*Math.abs(rock)*still,mix(.02,.15,c)+Math.max(0,lean)*(bare?.09:.2));if(show)hip.x+=show.shift
-  const qh=turned(Y,turn*.35-this.lag*.8+.13*Math.cos(beat+Math.PI)*on*(back?-1:1)*(1-c*.6),Z,.055*Math.sin(beat-TAU*plant*.5)*on*(1-c)+(bare?.045:.028)*rock*still*(1-c),X,-lean*(bare?.35:.5))
-  const qc=turned(Y,turn-(bare?.14:long?.045:.06)*Math.cos(beat+Math.PI)*on-this.lag*.12+this.sway*.012,Z,-this.move.x*.013-clamp(this.push.x*.008,-.12,.12)-.05*this.flinch-(bare?.03:.022)*rock*still+(long?.035:0),X,-lean-.006*breath,...(show?[Y,show.turn,X,show.bow,Z,show.tip]:[]))
-  const place=this.trunk(hip,qh,qc,turned(Y,long?-.05:0,X,aim*.8-(long?.15:kind==='pistol'?.09:0)*(1-this.busy)-.14*this.flinch-.3*dip,Z,long?-.2*(1-this.busy*.6):0));if(show)this.nod(turned(Y,show.look[0],X,show.look[1],Z,show.look[2]))
+  const qh=turned(Y,turn*.35-this.lag*.8+(.13+.07*pace)*Math.cos(beat+Math.PI)*on*(back?-1:1)*(1-c*.6),Z,.055*Math.sin(beat-TAU*plant*.5)*on*(1-c)+(bare?.045:.028)*rock*still*(1-c),X,-lean*(bare?.35:.5))
+  const qc=turned(Y,turn-(bare?.14:long?.045:.06)*Math.cos(beat+Math.PI)*on*(1+.35*pace)-this.lag*.12+this.sway*.012,Z,-this.move.x*.013-clamp(this.push.x*.008,-.12,.12)-.05*this.flinch-(bare?.03:.022)*rock*still+(long?.035:0),X,-lean-.006*breath,...(show?[Y,show.turn,X,show.bow,Z,show.tip]:[]))
+  const place=this.trunk(hip,qh,qc,turned(Y,long?-.05:0,X,aim*.8-(long?.15:kind==='pistol'?.09:0)*(1-this.busy)-.14*this.flinch-.3*dip-.2*this.busy*(q.reload?bump3(1-q.reload/GUNS[q.gun].reload):0),Z,long?-.2*(1-this.busy*.6):0));if(show)this.nod(turned(Y,show.look[0],X,show.look[1],Z,show.look[2]))
   // Weapon, held relative to the shoulders and always pointing where the player looks.
   const w=this.weapon,hand=this.gun.hand,rise=V(0,.0045*breath+(show?.shrug||0),0),SL=place(at('shoulder',-1)).add(rise),SR=place(at('shoulder',1)).add(rise);let left,right
   hand.position.set(0,0,0);hand.quaternion.identity()
@@ -252,7 +272,7 @@ export class Body{
    const world=p=>p.clone().applyQuaternion(w.quaternion).add(w.position);right=world(rightWrist)
    const move=feed&&t>0?transfer(feed,t,GUNS[q.gun].reload):null
    this.gun.load?.(move)
-   const carrying=move&&!meta.twin&&move.k>.5
+   const carrying=move&&!meta.twin&&move.k>.5,shells=kind==='long'&&meta.shell&&!move
    if(meta.twin)hand.position.x=-.2
    else if(!meta.hold){
     // The empty hand is held up in front, palm in. It pulls a grenade's pin, then points where the throw goes.
@@ -264,11 +284,23 @@ export class Body{
     else hand.position.sub(feed.home)
    }else if(b>.01&&t>0){
     const m=mag?V((mag[2]||0)/100-.02,mag[1]/100+.02,-mag[0]/100):V(-.02,-.1,-.05),h=V(meta.hold[2]==='wrap'?-.02:0,meta.hold[1]/100,-meta.hold[0]/100),belt=V(-.14,-.34,.02)
-    hand.position.copy(track(t,[[0,ZERO],[.15,m.clone().sub(h)],[.22,m.clone().sub(h).add(V(-.02,-.09,0))],[.38,belt],[.46,belt],[.6,m.clone().sub(h)],[.78,ZERO]]))
+    // One shell after another, from the vest just below.
+    if(shells){const port=V(-.02,meta.shell[1]/100-.03,-meta.shell[0]/100).sub(h),low=port.clone().add(V(-.05,-.17,.07));hand.position.copy(track(t,[[0,low],[.5,port],[.68,port],[1,low]]))}
+    else hand.position.copy(track(t,[[0,ZERO],[.15,m.clone().sub(h)],[.22,m.clone().sub(h).add(V(-.02,-.09,0))],[.38,belt],[.46,belt],[.6,m.clone().sub(h)],[.78,ZERO]]))
    }
    if(meta.hold||meta.twin)left=world((carrying?gripWrist.clone().applyQuaternion(hand.quaternion):leftWrist.clone()).add(hand.position))
+   // Letting go of the weapon for the magazine, or coming back, is one movement of the same hand.
+   if(meta.hold){
+    const r=this.reached,i=q2.copy(w.quaternion).invert();if(!fresh&&!!(carrying||shells&&t>0)!==this.carried){r.t=0;r.slip.copy(r.left).sub(left);r.twist.copy(r.turn).multiply(hand.quaternion.clone().invert())}
+    this.carried=!!(carrying||shells&&t>0);r.t+=dt;const k=1-smooth(r.t/.16)
+    if(k>0){left.addScaledVector(r.slip,k);hand.quaternion.premultiply(new T.Quaternion().slerp(r.twist,k));hand.position.copy(left).sub(w.position).applyQuaternion(i).sub((carrying?gripWrist:leftWrist).clone().applyQuaternion(hand.quaternion))}
+    r.left.copy(left);r.turn.copy(hand.quaternion)
+   }
    // Slide a far support hand back along the weapon if the arm would come up short.
-   const span=SL.distanceTo.bind(SL),full=L.arm+L.fore;for(let i=0;(meta.hold||meta.twin)&&!carrying&&i<14&&span(left)>(long&&i<9?full*.89:full-.006);i++){hand.position.z+=.012;left=world(leftWrist.clone().add(hand.position))}
+   const span=SL.distanceTo.bind(SL),full=L.arm+L.fore
+   // A weapon that would be out of reach comes closer. Its grip can't move along it as a handguard's can.
+   {const pull=(S,to)=>{const d=S.distanceTo(to)-full+.008;if(d>0){const m=S.clone().sub(to).setLength(Math.min(d,.16));w.position.add(m);left.add(m);right.add(m)}};pull(SR,right);if(meta.hold&&meta.hold[2]!=='cup'&&!carrying&&!(show?.off>0))pull(SL,left)}
+   for(let i=0;(meta.twin||meta.hold?.[2]==='cup')&&!carrying&&i<14&&span(left)>(long&&i<9?full*.89:full-.006);i++){hand.position.z+=.012;left=world(leftWrist.clone().add(hand.position))}
    // On the menu the free hand can let go to do something else.
    if(show?.off>0){const k=show.off;left.lerp(place(show.hand.clone()),k).add(V(-.05,-.05,-.05).multiplyScalar(Math.sin(k*Math.PI)))}
   }
@@ -278,7 +310,7 @@ export class Body{
    // Elbows swing to where the wrist stays straight, as long as that is somewhere an elbow can go.
    const free=bare||s<0&&!meta.hold&&!meta.twin,off=s<0?show?.off||0:0,axis=()=>s>0?rightAxis.clone().applyQuaternion(w.quaternion):leftAxis.clone().applyQuaternion(hand.quaternion).applyQuaternion(w.quaternion)
    const pole=bare?V(s*.35,-.25,1):s<0?V(-.4,-.95,.12):V(kind==='nade'&&this.pull>.3&&!q.low?.9:.46,-.9,.26);if(!free)pole.addScaledVector(axis(),-1.5*(1-off))
-   const [E,H]=this.reach(S,W,L.arm,L.fore,pole);this.limb(i,S,E,H,run('shoulder','elbow',s),run('elbow','wrist',s),qc)
+   const [E,H]=this.reach(S,W,L.arm,L.fore,this.swivel(s,S,W,pole));this.limb(i,S,E,H,run('shoulder','elbow',s),run('elbow','wrist',s),qc)
    if(free)this.rest(s,E,H,bare?V(s,.05,-.3):off?V(-.7,.35,-.6).lerp(show.palm,off):V(-.7,.35,-.6));else if(off)this.rest(s,E,H,show.palm,off)
    this.wrist(s,H,axis(),s>0?info.rightBack.clone().applyQuaternion(w.quaternion):info.leftBack.clone().applyQuaternion(hand.quaternion).applyQuaternion(w.quaternion))
   }
@@ -287,38 +319,43 @@ export class Body{
   const twist=turned(Y,-this.lag),heading=back?-1:1
   for(const s of [-1,1]){
    const f=(this.step+(s>0?.5:0))%1,down=f<plant,u=down?f/plant:(f-plant)/(1-plant),a=REST[THIGH(s)].clone().sub(REST[HIPS]).applyQuaternion(qh).add(hip)
-   const stand=V(s*mix(bare?.12:.178,.13,c),.095,bare?s*.045:s*mix(long?.19:.15,.1,c)-.02).applyQuaternion(twist),kneel=s<0?V(-.13,.095,-.2):V(.15,.13,.33),foot=stand.lerp(kneel,c*(1-on*.6))
+   const stand=V(s*mix(bare?.12:.178,.13,c),.095,bare?s*.045:s*mix(long?.19:.15,.1,c)-.02).applyQuaternion(twist),kneel=s<0?V(-.13,.095,-.2):V(.15,.17,.33),foot=stand.lerp(kneel,c*(1-on*.6))
    // Along the ground while planted, then up and forward. Heels strike first and toes leave last.
-   const along=down?span*(.42-u):span*(-.58+smooth(u)),lift=down?.075*smooth((u-.66)/.34)*(1-c*.5):mix(mix(.085,.2,fast),.06,c)*Math.sin(Math.PI*u**.8)+.075*(1-smooth(u*2.2))*(1-c*.5)
-   const g=dir.clone().multiplyScalar(along).add(V(s*mix(.095,.06,fast),.095+lift,.02));foot.lerp(V(mix(g.x,foot.x+g.x*.8,c),g.y,mix(g.z,foot.z*.4+g.z,c)),on)
+   const along=down?span*(.42-u):span*(-.58+smooth(u)),lift=down?.075*smooth((u-.66)/.34)*(1-c*.5):mix(mix(.085,.27,pace*(back?.45:1)),.06,c)*Math.sin(Math.PI*u**mix(.8,.62,pace))+.075*(1-smooth(u*2.2))*(1-c*.5),toes=back?.05*(down?1-smooth(u/.16):smooth((u-.6)/.4))*(1-c*.5):0
+   const own=this.rising?smooth(this.gait):smooth(clamp(this.gait*1.8-(s===this.lead?.8:0),0,1)),g=dir.clone().multiplyScalar(along).add(V(s*mix(.095,.06,fast),.095+lift+toes,.02));foot.lerp(V(mix(g.x,foot.x+g.x*.8,c),g.y,mix(g.z,foot.z*.4+g.z,c)),own);foot.y+=.24*own*(1-own)*(1-c*.6)
+   foot.y+=(s>0?.05:.035)*Math.sin(Math.PI*c)*(1-on)
    if(this.shuffle)foot.y+=.05*Math.max(0,Math.sin(this.shuffle+(s>0?Math.PI:0)))
    foot.lerp(V(s*.12,hip.y-.7+(s>0?.1:0),.08+s*.12),air)
-   const roll=(down?.3*(1-smooth(u/.16))-.62*smooth((u-.62)/.38):mix(-.62,.3,smooth(u*1.15)))*on*heading*(1-c*.5)*(1-air)
+   const roll=(down?.3*(1-smooth(u/.16))-.62*smooth((u-.62)/.38):mix(-.62-(back?0:.75)*pace*Math.abs(dir.z)*Math.sin(Math.PI*Math.min(1,u*1.5)),.3,smooth(u*1.15)))*own*heading*mix(.55,1,Math.abs(dir.z))*(1-c*.5)*(1-air)
+   // However the boot is tipped, its lowest edge stays on the ground.
+   foot.y=Math.max(foot.y,.093*Math.cos(roll)+(roll<0?.12*Math.sin(-roll):.075*Math.sin(roll)))
    this.feet[s>0?1:0].copy(foot);this.leg(s,a,foot,V(s*mix(.14,.35,c),0,-1).applyQuaternion(twist),qh,turned(Y,-s*.17-this.lag+turn*.25*(1-on)-(s>0&&!bare?.24*still*(1-c):0),X,roll-(s>0?1:0)*c*(1-on)*.85-.4*air),Math.max(0,-roll)*.8+(s>0?.7*c*(1-on):0))
   }
   return this
  }
  // A player who was just killed: the knees give way, then the body goes down and stays there.
  collapse(q,dt,range){
-  if(!this.dead){this.way=(q.id*7+q.d*3)%5<2?-1:1;this.start=this.feet.map(f=>f.clone());this.twist=((q.id*5+q.d)%7/7-.5)*.9;const a=this.bones[HIPS];this.from=a.position.clone()}
+  if(!this.dead){this.way=(q.id*7+q.d*3)%5<2?-1:1;this.start=this.feet.map(f=>f.clone());this.twist=((q.id*5+q.d)%7/7-.5)*.9;const a=this.bones[HIPS];this.from=a.position.clone();this.hands=[-1,1].map(s=>this.bones[PALM(s)].position.clone());this.aimed=this.weapon.quaternion.clone();this.clasp=this.gun.hand.quaternion.clone();this.bent=[HIPS,CHEST,HEAD].map(i=>this.bones[i].quaternion.clone())}
   this.dead+=dt;this.sight(q,range);if(this.dead>1.7&&this.rested===range>8)return
-  this.gun.load?.(null);this.gun.hand.quaternion.identity();if(this.box)this.box.visible=false
+  this.gun.load?.(null);this.gun.hand.quaternion.copy(this.clasp);if(this.box)this.box.visible=false
   this.rested=this.dead>1.7?range>8:null
   const t=this.dead,d=this.way,k=smooth(t/.38),n=smooth((t-.2)/.62),settle=t>.82?.02*Math.sin((t-.82)*17)*Math.exp(-(t-.82)*7):0
   this.root.position.y+=(q.y-this.root.position.y)*(1-Math.exp(-14*dt))
+  const loose=smooth(t/.3),was=(i,q)=>q.slerp(this.bent[i],1-loose)
   const hip=V(this.from.x+.1*this.twist*n,mix(mix(this.from.y,.53,k),d>0?.14:.145,n)+settle,mix(this.from.z+.08*k,d*.3,n)),face=turned(Y,this.twist*n),flat=1.5*n
-  const qh=turned(Y,this.twist*n,X,d*flat-.15*k*(1-n)),qc=turned(Y,this.twist*1.25*n,X,d*(1.53*n+.06)-.42*k*(1-n),Z,.08*n),place=this.trunk(hip,qh,qc,turned(Y,this.twist*1.2*n+.55*n,X,d*(d>0?1.45:1.2)*n-.35*k*(1-n)))
+  const qh=was(0,turned(Y,this.twist*n,X,d*flat-.15*k*(1-n))),qc=was(1,turned(Y,this.twist*1.25*n,X,d*(1.53*n+.06)-.42*k*(1-n),Z,.08*n)),place=this.trunk(hip,qh,qc,was(2,turned(Y,this.twist*1.2*n+.55*n,X,d*(d>0?1.45:1.2)*n-.35*k*(1-n))))
   for(const s of [-1,1]){
-   const i=s>0?1:0,a=REST[THIGH(s)].clone().sub(REST[HIPS]).applyQuaternion(qh).add(hip),end=V(s*(.16+.05*s),d>0?.075:.1,-d*(s>0?.4:.3)).applyQuaternion(face)
-   const foot=this.start[i].clone().setY(mix(this.start[i].y,.095,k)).lerp(end,n);this.leg(s,a,foot,V(s*(.25+.7*n),d>0?.9*n:-.2*n,-1).applyQuaternion(face),qh,turned(Y,this.twist*n-s*(.2+.35*n),X,d>0?.75*n:-1.35*n))
+   const i=s>0?1:0,a=REST[THIGH(s)].clone().sub(REST[HIPS]).applyQuaternion(qh).add(hip),end=V(s*(.16+.05*s),d>0?.125:.19,-d*(s>0?.4:.3)).applyQuaternion(face)
+   const foot=this.start[i].clone().setY(mix(this.start[i].y,.095,k)).lerp(end,n);foot.y+=(d>0?.05:.12)*Math.sin(Math.PI*n);this.leg(s,a,foot,V(s*(.25+.7*n),d>0?.9*n:-.2*n,-1).applyQuaternion(face),qh,turned(Y,this.twist*n-s*(.2+.35*n),X,d>0?.75*n:-2.3*n))
   }
   const S=[-1,1].map(s=>place(at('shoulder',s))),hang=s=>V(s*.16,-.42,-.16),ends=[-1,1].map((s,i)=>{const o=V(s*(s>0?.4:.33),0,d*(s>0?.16:-.2)).applyQuaternion(face).add(S[i]);o.y=.05;return hang(s).add(S[i]).lerp(o,n)}),info=this.gun.info,{rightWrist,rightAxis,leftAxis}=info,w=this.weapon
-  ends.forEach(e=>{e.y=Math.max(.045,e.y)})
-  const [EL,HL]=this.reach(S[0],ends[0],L.arm,L.fore,V(-.6,.2*n,.5)),[ER,HR]=this.reach(S[1],ends[1],L.arm,L.fore,V(.6,.2*n,.5))
+  // The arms let go over the first moments, from wherever they were.
+  ends.forEach((e,i)=>{e.lerp(this.hands[i],1-loose);e.y=Math.max(.045,e.y)});this.dt=dt
+  const [EL,HL]=this.reach(S[0],ends[0],L.arm,L.fore,this.swivel(-1,S[0],ends[0],V(-.6,.2*n,.5))),[ER,HR]=this.reach(S[1],ends[1],L.arm,L.fore,this.swivel(1,S[1],ends[1],V(.6,.2*n,.5)))
   this.limb(ARM(-1),S[0],EL,HL,run('shoulder','elbow',-1),run('elbow','wrist',-1),qc);this.limb(ARM(1),S[1],ER,HR,run('shoulder','elbow',1),run('elbow','wrist',1),qc);const bare=this.kind==='empty'
   // The weapon ends up on its side, still in the open hand. Empty hands lie in line with the arms.
-  if(bare)this.rest(1,ER,HR,V(.3,1,0));else{w.quaternion.copy(turned(Y,-.7*n+this.twist*n,X,-.9*k*(1-n),Z,-1.45*n));w.position.copy(HR).sub(rightWrist.clone().applyQuaternion(w.quaternion));if(n>.5)w.position.y=Math.max(w.position.y,mix(w.position.y,.045,(n-.5)*2))}
-  this.rest(-1,EL,HL,V(-.3,1,0));this.wrist(1,HR,rightAxis.clone().applyQuaternion(w.quaternion),info.rightBack.clone().applyQuaternion(w.quaternion));this.wrist(-1,HL,leftAxis.clone().applyQuaternion(this.gun.hand.quaternion).applyQuaternion(w.quaternion),info.leftBack.clone().applyQuaternion(this.gun.hand.quaternion).applyQuaternion(w.quaternion))
+  if(bare)this.rest(1,ER,HR,V(.3,1,0),loose);else{w.quaternion.copy(turned(Y,-.7*n+this.twist*n,X,-.9*k*(1-n),Z,-1.45*n)).slerp(this.aimed,1-loose);w.position.copy(HR).sub(rightWrist.clone().applyQuaternion(w.quaternion));if(n>.5)w.position.y=Math.max(w.position.y,mix(w.position.y,.045,(n-.5)*2))}
+  this.rest(-1,EL,HL,V(-.3,1,0),loose);this.wrist(1,HR,rightAxis.clone().applyQuaternion(w.quaternion),info.rightBack.clone().applyQuaternion(w.quaternion));this.wrist(-1,HL,leftAxis.clone().applyQuaternion(this.gun.hand.quaternion).applyQuaternion(w.quaternion),info.leftBack.clone().applyQuaternion(this.gun.hand.quaternion).applyQuaternion(w.quaternion))
  }
 }
 

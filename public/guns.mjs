@@ -4,7 +4,7 @@ import {SKINS,skinArt} from './skins.mjs'
 import {weapon} from './arsenal.mjs'
 import {GUNS} from './weapons.mjs'
 import {Rig} from './rig.mjs'
-import {hand,flex,swayer,wrist,frame,place,close,reach,upright,relaxed,gather,GLOVE,PALM,SKIN} from './gloves.mjs'
+import {facing,hand,flex,swayer,wrist,frame,place,close,reach,upright,relaxed,gather,GLOVE,PALM,SKIN} from './gloves.mjs'
 export const modelOf=skin=>SKINS[skin]?.model||''
 let mats
 function wood(){
@@ -140,7 +140,7 @@ export function materials(){
  mats={
   solid:make({bumpMap:map,bumpScale:.35},.5,true),gun:make({bumpMap:map,bumpScale:.35},.5,true,true),wood:make({metalness:0,roughness:.44,map:wood()},.6,false,true),
   glow:new T.MeshBasicMaterial({vertexColors:true}),cloth:new T.MeshLambertMaterial({vertexColors:true,map:weave()}),
-  skin:new T.MeshStandardMaterial({vertexColors:true,roughness:.58,map}),far:new T.MeshLambertMaterial({vertexColors:true})
+  skin:new T.MeshStandardMaterial({vertexColors:true,roughness:.54,map,bumpMap:map,bumpScale:.22}),far:new T.MeshLambertMaterial({vertexColors:true})
  }
  return mats
 }
@@ -300,12 +300,54 @@ function around(w,u,v,names,x=0,most=2.5){
  if(p.length<4)return {F:1.6,B:1.6,W:1.2}
  return {F:clamp(Math.max(...p.map(q=>q[0]))-u,1.2,3.6),B:clamp(u-Math.min(...p.map(q=>q[0])),1.2,3.6),W:clamp(Math.max(...p.map(q=>Math.abs(q[1]-x))),.7,most)}
 }
+// The true outline of a grip at each height, in the leaning frame the hand is in, so fingers rest on it instead of in it.
+// at is the hand's origin, tilt its lean. Each level holds the front, back and half width. A trigger guard doesn't count.
+function outline(w,at,tilt,names,most=2.6){
+ const c=Math.cos(tilt),s=Math.sin(tilt),ox=(at[2]||0),rows=[],low=-6.5,step=.5
+ for(let n=0;n<20;n++)rows.push([])
+ for(const [name,list] of Object.entries(w.parts))if(names.includes(name))for(const {geo} of list){
+  const p=geo.attributes.position.array,x=geo.index.array,q=new Float32Array(p.length)
+  for(let i=0;i<p.length;i+=3){const u=-p[i+2]*100-at[0],v=p[i+1]*100-at[1];q[i]=u*c+v*s;q[i+1]=v*c-u*s;q[i+2]=p[i]*100-ox}
+  for(let i=0;i<x.length;i+=3){
+   const t=[x[i]*3,x[i+1]*3,x[i+2]*3],a=Math.min(q[t[0]+1],q[t[1]+1],q[t[2]+1]),b=Math.max(q[t[0]+1],q[t[1]+1],q[t[2]+1])
+   for(let n=Math.max(0,Math.ceil((a-low)/step));n<20&&low+n*step<b;n++){
+    const h=low+n*step,cut=[];for(let j=0;j<3;j++){const A=t[j],B=t[(j+1)%3],d=q[A+1]-h,e=q[B+1]-h;if(d<0!==e<0){const k=d/(d-e);cut.push([q[A]+(q[B]-q[A])*k,q[A+2]+(q[B+2]-q[A+2])*k])}}
+    if(cut.length===2&&cut.every(([u,x])=>Math.abs(u)<6&&Math.abs(x)<4))rows[n].push(cut)
+   }
+  }
+ }
+ const found=rows.map(cuts=>{
+  // Only what is joined to the middle counts, seen from the side.
+  const runs=[];for(const [a,b] of cuts.map(([p,q])=>[Math.min(p[0],q[0]),Math.max(p[0],q[0])]).sort((p,q)=>p[0]-q[0])){const l=runs.at(-1);if(l&&a<l[1]+.12)l[1]=Math.max(l[1],b);else runs.push([a,b])}
+  const run=runs.find(([a,b])=>a<.4&&b>-.4&&b-a>1);if(!run)return null
+  return {F:run[1],B:-run[0],W:Math.max(...cuts.flat().filter(([u])=>u>=run[0]&&u<=run[1]&&Math.abs(u-(run[0]+run[1])/2)<(run[1]-run[0])*.4).map(q=>Math.abs(q[1])),.5)}
+ })
+ // The guard joins the grip for a level or two, and the frame flares out above it. Neither is where fingers go.
+ const mid=k=>{const l=found.slice(4,14).filter(Boolean).map(f=>f[k]).sort((a,b)=>a-b);return l[l.length>>1]},M={F:mid('F'),B:mid('B'),W:mid('W')};if(M.F===undefined)return null
+ // The first level where the outline jumps forward is the bottom of the trigger guard.
+ const g=found.findIndex((f,n)=>n>8&&f&&f.F>M.F+1.1),guard=g<0?9:low+g*step
+ let last=null;const full=found.map((f,n)=>f&&{F:clamp(f.F,.6,M.F+.45),B:clamp(f.B,.4,M.B+1),W:Math.min(f.W,n>13?most:M.W+.6)});for(const n of [...full.keys()])full[n]??=last,last=full[n]??last;for(let n=19;n>=0;n--)full[n]??=full[n+1]
+ const read=(v,k)=>{const n=clamp((v-low)/step,0,18.999),i=n|0;return full[i][k]+(full[i+1][k]-full[i][k])*(n-i)}
+ return {...M,guard,wide:v=>read(v,'W'),hit:([u,v,x])=>{const F=read(v,'F'),B=read(v,'B'),W=read(v,'W'),c=Math.min(.7,W*.6),a=Math.abs(u-(F-B)/2)-(F+B)/2+c,b=Math.abs(x)-W+c;return Math.sqrt(Math.max(a,0)**2+Math.max(b,0)**2)+Math.min(Math.max(a,b),0)-c}}
+}
+// The same for a handguard, sliced along its length. Heights count up from its underside at the hand.
+function rail(w,u0,bottom,names){
+ const rows=[];for(let d=-4;d<=8;d+=1){
+  const p=slice(w,'u',u0+d,names).filter(q=>Math.abs(q[1]-bottom)<9);if(p.length<4){rows.push(null);continue}
+  const lo=Math.min(...p.map(q=>q[1]))-bottom,near=p.filter(q=>q[1]-bottom<lo+3.4)
+  rows.push({lo,W:Math.max(...near.map(q=>Math.abs(q[0]))),hi:Math.max(...p.filter(q=>Math.abs(q[0])>.9).map(q=>q[1]),bottom+lo+1)-bottom})
+ }
+ const mid=rows[4]||rows.find(Boolean);if(!mid)return null;for(let i=5;i<rows.length;i++)rows[i]??=rows[i-1];for(let i=3;i>=0;i--)rows[i]??=rows[i+1]
+ const read=(u,k)=>{const n=clamp(u+4,0,rows.length-1.001),i=n|0;return (rows[i]||mid)[k]+((rows[i+1]||mid)[k]-(rows[i]||mid)[k])*(n-i)}
+ return ([u,v,x])=>{const W=clamp(read(u,'W'),.7,3),lo=Math.max(read(u,'lo'),-.6),hi=read(u,'hi'),c=Math.min(.7,W*.5,(hi-lo)*.4),a=Math.abs(x)-W+c,b=Math.abs(v-(lo+hi)/2)-(hi-lo)/2+c;return Math.sqrt(Math.max(a,0)**2+Math.max(b,0)**2)+Math.min(Math.max(a,b),0)-c}
+}
 const fits=new Map()
 // Measures a weapon where the hands go, so gloves close around its surface instead of cutting into it.
 export function fit(id,model=''){
  const key=id+model;if(fits.has(key))return fits.get(key)
  const w=weapon(id,model),{meta}=w,o={right:around(w,meta.grip?.[0]||0,meta.grip?.[1]??-5,['body','mag','lever'],0,meta.kind==='nade'?3.3:2.5)},h=meta.hold
  if(meta.kind==='knife')o.right.W=Math.min(o.right.W,1.4)
+ else if(meta.grip&&meta.kind!=='nade'){const found=outline(w,meta.grip,meta.grip[2]||0,['body','mag','lever']);if(found){Object.assign(o.right,found);o.right.long=GUNS[id].slot===1;o.right.key=key+'R'}}
  const lever=w.parts.trigger
  if(lever){
   const b=new T.Box3();for(const e of lever){e.geo.computeBoundingBox();b.union(e.geo.boundingBox)}
@@ -319,10 +361,10 @@ export function fit(id,model=''){
   const W=clamp(width(cuts.flat()),1.3,3)
   // Stop the thumb before the front edge of a short pump or a tapered stock.
   const thumb=[4.3,3.4,2.6].find(d=>width(cut(d))>=W*.85)??2
-  o.left={bottom,W,thumb}
- }else if(h?.[2]==='wrap')o.left={F:o.right.F+1.18,B:o.right.B+.4,W:o.right.W+1.24,over:true,pistol:true}
+  o.left={bottom,W,thumb,hit:rail(w,h[0],bottom,['body','pump','fore',...(id==='bizon'?['mag']:[])]),key:key+'L'}
+ }else if(h?.[2]==='wrap'){const inner=o.right.hit;o.left={F:o.right.F+1.18,B:o.right.B+.4,W:o.right.W+1.24,over:true,pistol:true,key:key+'L',lift:o.right.trigger?Math.min(clamp(o.right.trigger[1]-.95,-.3,1.5),Math.max(o.right.trigger[1]-2.3,(o.right.guard??9)-1.4)):0};if(inner)o.left.hit=p=>inner(p)-1.15}
  // On a front grip the hand comes in from the left, so the arm shows beside the gun.
- else if(h)o.left={...around(w,h[0],h[1]),yaw:-.42}
+ else if(h){const found=outline(w,h,0,['body','fore','pump','grip'],2.4);o.left={...around(w,h[0],h[1]),...found,yaw:-.42,key:key+'L'}}
  if(meta.kind==='nade')o.right.nade=true
  if(meta.mag&&meta.kind!=='revolver')o.feed=magazine(w,o.left)
  else if(meta.mag)o.mag=around(w,meta.mag.at[0],meta.mag.at[1],['mag'],meta.mag.at[2]||0)
@@ -374,7 +416,7 @@ export function transfer(f,t,seconds,brace=false){
   goal.copy(at).addScaledVector(exit,.18*(1-smooth(t,.455,.615)))
   twist.identity()
  }
- const offset=goal.clone().sub(at.clone().applyQuaternion(twist))
+ const offset=goal.clone().sub(at.clone().applyQuaternion(twist)),held=twist.clone()
  if(free&&t<.33){
   const dt=Math.max(0,t-.1)*seconds
   offset.copy(exit).multiplyScalar(2.6*dt*dt+.02*smooth(t,.08,.12))
@@ -391,7 +433,9 @@ export function transfer(f,t,seconds,brace=false){
  if(!f.palm)hand.z-=arc*.041
  hand.addScaledVector(exit,.018*(smooth(t,.619,.645)-smooth(t,.645,.675)))
  const rotation=new T.Quaternion().setFromAxisAngle(axisX,f.wrap)
- rotation.slerp(twist.clone().multiply(new T.Quaternion().setFromAxisAngle(axisX,f.angle)),k)
+ rotation.slerp(held.multiply(new T.Quaternion().setFromAxisAngle(axisX,f.angle)),k)
+ // A hand on its way hangs from the wrist a little, and turns over as it reaches.
+ rotation.multiply(new T.Quaternion().setFromEuler(new T.Euler(-.2*arc,.12*arc,-.26*arc)))
  const curl=top?close*smooth(out,0,.48):free?close*(1-smooth(t,.554,.597)):close
  return {offset,twist,hand,rotation,close,curl,k}
 }
@@ -399,12 +443,12 @@ const axisX=new T.Vector3(1,0,0)
 const cached=new Map()
 function glove(key,make,bare){
  if(bare)key+='bare'
- if(!cached.has(key)){const {o,side}=make();cached.set(key,{r:group(hand(o,side,bare?'bare':'glove')),wrist:wrist(o,side)})}
- const c=cached.get(key),g=c.r.clone();g.userData.wrist=c.wrist;g.userData.bare=!!bare;return g
+ if(!cached.has(key)){const {o,side}=make();cached.set(key,{r:group(hand(o,side,bare?'bare':'glove')),wrist:wrist(o,side),face:facing(o,side)})}
+ const c=cached.get(key),g=c.r.clone();g.userData.wrist=c.wrist;g.userData.face=c.face;g.userData.bare=!!bare;return g
 }
 // A hand of its own whose fingers can move. flexed(g,pose) bends it.
-export function live(o,side,bare){const p=hand(o,side,bare?'bare':'glove'),g=group(p);Object.assign(g.userData,{pieces:p,side,wrist:wrist(o,side),bare:!!bare});return g}
-export function flexed(g,o){const u=g.userData;flex(u.pieces,o,u.side);u.wrist=wrist(o,u.side)}
+export function live(o,side,bare){const p=hand(o,side,bare?'bare':'glove'),g=group(p);Object.assign(g.userData,{pieces:p,side,wrist:wrist(o,side),face:facing(o,side),bare:!!bare});return g}
+export function flexed(g,o){const u=g.userData;flex(u.pieces,o,u.side);u.wrist=wrist(o,u.side);u.face=facing(o,u.side)}
 // A live hand that only drifts between the first pose and two others. g.userData.sway(shares) moves it.
 export function drifting(poses,side){const g=live(poses[0],side);g.userData.sway=swayer(g.userData.pieces,poses,side);return g}
 // Bake the three poses once. The wrist follows the same blend as the mesh.
@@ -414,41 +458,44 @@ export function loader(meta,size){
  // once there is space on both sides.
  const flat=f.free||f.top
  const tight=flat?shapes.support(-1,{...f.size,flat:false}).o:shapes[f.palm?'support':'grasp'](-1,f.size).o
- const open=flat?shapes.support(-1,f.size).o:{...tight,q:relaxed(.39)}
+ const open=flat?shapes.support(-1,f.size).o:{...tight,q:relaxed(.66)};gather(open,.9)
  const poses=[hold,open,tight],g=drifting(poses,-1)
- const wrists=poses.map(o=>wrist(o,-1)),u=g.userData
+ const wrists=poses.map(o=>wrist(o,-1)),faces=poses.map(o=>facing(o,-1)),u=g.userData;u.face={turn:faces[0].turn.clone(),mid:faces[0].mid.clone()}
  g.blend=(k,c)=>{
   if(u.k===k&&u.c===c)return
   u.k=k;u.c=c
   u.sway([k-c,c])
   u.wrist.copy(wrists[0]).multiplyScalar(1-k).addScaledVector(wrists[1],k-c).addScaledVector(wrists[2],c)
+  // The palm stays a fixed way from the wrist, however the hand is turned.
+  u.face.turn.copy(faces[0].turn).slerp(faces[2].turn,k);u.face.mid.set(0,0,-.076).applyQuaternion(u.face.turn).add(u.wrist)
  }
  return g
 }
 export const poseOf=(name,...a)=>shapes[name](1,...a).o
-const tag=o=>Object.values(o).flat().map(n=>typeof n==='number'?n.toFixed(1):n).join()
+const tag=o=>o.key||Object.values(o).flat().map(n=>typeof n==='number'?n.toFixed(1):n).join()
 // A hand closed around something upright, with the palm on its own side. side is 1 for right, -1 for left.
 // F, B and W are the front, back and half width being held. trigger [u,v] gives the first finger a job.
 // over wraps the other hand on a pistol, thumb pointing forward.
 // Each gives a pose for the right hand, mirrored for the left. See gloves.mjs.
 const shapes={
- grasp:(side,{F=1.6,B=1.6,W=1.2,trigger,over,pistol,yaw:turn,nade}={})=>{
+ grasp:(side,{F=1.6,B=1.6,W=1.2,trigger,over,pistol,yaw:turn,nade,hit:shape,lift=0,guard=9,wide,long=false}={})=>{
   // The palm runs from behind the grip along its side, and the fingers close around the front.
   // A pistol sits deeper, with the web of the hand behind it and the wrist in line with the barrel.
-  const knuckle=pistol?F-(over?2.86:3.04):Math.max(F-3.25,-B-1.5),deep=!pistol&&knuckle-3>-B-.5,yaw=turn??(pistol?over?-.23:.29:deep?.05:.24),hit=upright(F,B,W),{f,r,b}=frame([Math.cos(yaw),pistol&&over?.02:.14,Math.sin(yaw)],[0,1,0]),x=W+(deep?1.62:1.2),v=trigger?clamp(trigger[1]-1.66,-.52,.54):pistol&&over?-.82:-.25
-  const o={f,r,b,at:[knuckle-9.1*f[0],v-9.1*f[1],x-9.1*f[2]],q:relaxed()};gather(o)
+  // Where the trigger is far off, the whole hand sits further forward.
+  const back=pistol?F-(over?2.86:3.04):Math.max(F-3.25,-B-1.5),knuckle=back+(long&&trigger?clamp(trigger[0]-back-8.4,0,2):0),deep=!pistol&&back-3>-B-.5,yaw=turn??(pistol?over?-.23:.29:deep?.05:.24),hit=shape||upright(F,B,W),{f,r,b}=frame([Math.cos(yaw),pistol&&!long?over?-.16:-.13:.14,Math.sin(yaw)],[0,1,trigger&&!deep?-.15:0]),side3=wide?Math.max(W,wide(3.1)):W,x=(wide&&!over?Math.max(...[-2,-1,0,1,2].map(wide)):W)+(deep?1.78:pistol?1.2:1.36),v=trigger?Math.min(pistol?clamp(trigger[1]-.95,-.3,1.5):clamp(trigger[1]-1.66,-.52,.54),Math.max(-1.6,trigger[1]-(long?1.75:2.3),guard-(pistol?1.4:1.7))):pistol&&over?lift-.95:-.25
+  const o={f,r,b,at:[knuckle-9.1*f[0],v-9.1*f[1],x-9.1*f[2]],q:relaxed()};gather(o,1.35)
   close(o,hit,{from:trigger?1:0,limit:[1.45,1.8,1.25]});const top=trigger?3:3.5
-  if(over)reach(o,4,pistol?[F+1.42,3.76,W+.49]:[F-1.6,2.9,W+.9],pistol?[F-1,3.8,W+.7]:[F-4,2.7,W+1.2]);else if(nade)reach(o,4,[F*.15,1.7,-W-.85],[-B*.9,2.5,-W*.7-.9],hit);else reach(o,4,pistol?[F+.83,3.1,-W-.91]:[F+.3,top,-W-.95],pistol?[F-1.6,3.4,-W-1.1]:[-B*.35,top+.5,-W-1],pistol?upright(F,B-1.6,W-.3):hit)
+  if(over)reach(o,4,pistol?[F+1.42,3.76,W+.49]:[F-1.6,2.9,W+.9],pistol?[F-1,3.8,W+.7]:[F-4,2.7,W+1.2]);else if(nade)reach(o,4,[F*.15,1.7,-W-.85],[-B*.9,2.5,-W*.7-.9],hit);else reach(o,4,pistol?[F+.83,3.1,-side3-.91]:[F+.05,top-1.5,-W-.72],pistol?[F-1.6,3.4,-side3-1.1]:[-B*.3,top-.25,-side3-.85],pistol?upright(F,B-1.6,side3-.1):hit)
   if(trigger)reach(o,0,[trigger[0]+.52,trigger[1],-.36],[trigger[0]+.48,trigger[1]+.14,1.36],p=>hit([p[0],0,p[2]])+Math.max(0,p[1]-2.2)*.8)
   return {o,side}
  },
  // A hand under a handguard: palm below, thumb along its own side, fingertips up the far side.
  // The origin sits on the underside of the gun.
- support:(side,{W=2,thumb=4.3,flat=false}={})=>{
+ support:(side,{W=2,thumb=4.3,flat=false,hit:shape}={})=>{
   // Roll the palm around the lower edge. The knuckles cross the centre line
   // on slim fore-ends so even the index finger can curl up the opposite face.
-  const {f,r,b}=frame([.65,.13,-.75],[.75,.34,.65]),c=Math.min(.9,W*.6),hit=([,v,x])=>{const p=Math.abs(x)-W+c,q=-v+c;return Math.hypot(Math.max(p,0),Math.max(q,0))+Math.min(Math.max(p,q),0)-c},m=[-1.25,-1.81,W*.29-1.54]
-  const o={f,r,b,at:m.map((n,i)=>n-9.1*f[i]),q:relaxed()};gather(o,.8);close(o,hit,{limit:[1.32,1.53,1.02]})
+  const {f,r,b}=frame([.65,.13,-.75],[.75,.34,.65]),c=Math.min(.9,W*.6),hit=!flat&&shape||(([,v,x])=>{const p=Math.abs(x)-W+c,q=-v+c;return Math.hypot(Math.max(p,0),Math.max(q,0))+Math.min(Math.max(p,q),0)-c}),m=[-1.25,-1.81,W*.29-1.54]
+  const o={f,r,b,at:m.map((n,i)=>n-9.1*f[i]),q:relaxed()};gather(o,1.4);close(o,hit,{limit:[1.32,1.53,1.02]})
   if(flat){
    // Keep the fingers below the pistol hand as the floorplate meets the grip.
    close(o,hit,{limit:[.22,.27,.21],least:[-.12,.02,.02]})
@@ -481,38 +528,62 @@ const shapes={
 }
 export const grasp=(side,o={})=>glove('grasp'+side+tag({F:1.6,B:1.6,W:1.2,...o,trigger:o.trigger||0,over:0})+!!o.over,()=>shapes.grasp(side,o))
 export const support=(side,o={})=>glove('support'+side+tag({W:2,...o}),()=>shapes.support(side,o))
+// A hand for a short job, such as pulling a slide. Its fingers open out of a fist, and close again before it goes.
+export function helper(name,side){const {o}=shapes[name](side),q=[.72,.8,.88,.96].map((n,i)=>[(i-1.5)*.05,n,n*1.35,n*.7]);q.push([-.2,.62,.45,.4]);const g=drifting([o,{...o,q},o],side);g.userData.job=true;return g}
 export const pose=(name,side,bare=false)=>glove(name+side,()=>shapes[name](side),bare)
 // The dyed stripes of a checked shirt.
 const PLAIN=[1,1,1],RED=[.72,.42,.34],GREY=[.62,.58,.54],sleeves=new Map()
-// Forearm pointing along +z from the wrist, with creased cloth.
-// rolled leaves the arm bare up to a turned-back shirt cuff.
-export function forearm(color,bare=false,rolled=false){
+// Forearm pointing along +z from the wrist, with creased cloth. x points out of the back of a right hand and y to its thumb.
+// rolled leaves the arm bare up to a turned-back shirt cuff. side -1 mirrors it for the left arm.
+const hump=(x,at,w)=>Math.exp(-(((x-at)/w)**2)),lobe=(a,at)=>Math.max(0,Math.cos(a-at)),turnOf=(a,at)=>Math.atan2(Math.sin(a-at),Math.cos(a-at))
+// How far the surface is from the bone, d cm up from the wrist: flat at the wrist, then filling out into two muscles.
+const limb=(d,a)=>{
+ const k=clamp(d/15,0,1),full=k*k*(3-2*k),flat=1-clamp(d/10,0,1)
+ return (2.02+1.78*full)*(1+.27*flat*Math.sin(a)**2)+.46*hump(d,14,6)*lobe(a,.95)**2+.38*hump(d,11.5,5)*lobe(a,3.9)**2+.2*hump(d,1.4,1.1)*lobe(a,-.85)**6
+  +.1*hump(d,4,4)*(hump(turnOf(a,3),0,.13)+.7*hump(turnOf(a,3.42),0,.12))-.1*hump(d,9,6)*hump(turnOf(a,2.2),0,.3)+.035*vein(d,a)
+}
+const vein=(d,a)=>Math.max(hump(turnOf(a,1.75+.3*Math.sin(d*.42)),0,.1)*hump(d,9,7),.8*hump(turnOf(a,.35-.05*d+.2*Math.sin(d*.7)),0,.09)*hump(d,6,5))
+// Cloth hangs in sharp folds that run round the arm at a slant.
+const pleat=x=>(1-Math.abs(Math.sin(x)))**2,folds=(d,a)=>.3*pleat(d*.46+1.15*Math.cos(a-1)+.45*Math.cos(2*a+.6))+.2*pleat(d*.83-1.35*Math.cos(a+.7)+1)+.06*Math.sin(d*.5+2*a)
+export function forearm(color,bare=false,rolled=false,side=1){
  const key=color+(bare?'bare':'')+(rolled?'rolled':'')
  if(!sleeves.has(key)){
-  const r=new Rig(),us=[];for(let u=-2.4;u>-40;u-=u>-20?.75:2.6)us.push(u)
+  const r=new Rig(),us=[];for(let u=-2.4;u>-40;u-=u>-20?.5:2.2)us.push(u)
   if(rolled){
-   const arm=(u,a)=>{const d=-u-1;return (u>.5?1.5:2.15+Math.min(d,13)*.075+.16*Math.sin(Math.max(0,d)*.16))*(1+.12*Math.sin(a)**2)}
-   r.lathe('skin',0x8f6c58,[1.4,.6,-.4,-1.6,-3,-5,-7,-9,-11,-13,-15,-17,-19,-22],arm,20).lathe('cloth',0x25282b,[.9,.6,-.2,-1.5,-1.9,-2.1],(u,a)=>(u>.7||u<-2?2.1:2.62)+.03*Math.cos(9*a),22)
-   if(bare)r.lathe('skin',SKIN,[1.2,.8,0,-1.6,-3.6,-6],(u,a)=>(u>1?.8:u>.5?1.4:1.75-u*.1)*(1+.2*Math.sin(a)**2),18)
-   const us=[-16.4,-16.5];for(let u=-17;u>-20.6;u-=.6)us.push(u);us.push(-20.7,-21);for(let u=-22;u>-40;u-=1.1)us.push(u)
-   r.lathe('cloth',color,us,(u,a)=>{const d=-u-16.4;return (d<.05?3.3:d<4.2?4.1+.14*Math.sin(d*3.6+a):3.86+d*.03+.2*Math.sin(d*1.1+Math.sin(a*2+d*.2)*1.7))*(1+.05*Math.sin(a)**2)},26)
+   const up=[1.4,.6];for(let u=-.2;u>-22;u-=u>-3?.6:.95)up.push(u)
+   r.lathe('skin',0x8f6c58,up,(u,a)=>u>.5?1.5:limb(Math.max(0,-u-1),a),46).lathe('cloth',0x25282b,[.9,.6,-.2,-1.5,-1.9,-2.1],(u,a)=>(u>.7||u<-2?2.1:2.62)+.03*Math.cos(9*a)+.16*Math.sin(a)**2,24)
+   const us=[-16.4,-16.5];for(let u=-16.8;u>-20.6;u-=.5)us.push(u);us.push(-20.7,-21);for(let u=-21.7;u>-40;u-=.8)us.push(u)
+   // Two turns of the cuff, a little uneven, then the loose sleeve above it.
+   r.lathe('cloth',color,us,(u,a)=>{const d=-u-16.4;return d<.05?4:d<4.2?4.72+.1*hump(d,.5,.5)-.13*hump(d,2.1+.25*Math.cos(a+.5),.22)+.12*Math.sin(2*a+d*.4)+.3*folds(d+4,a):4.45+Math.min(d,14)*.03+1.15*folds(d,a)},34)
   }
   if(bare&&!rolled)r.lathe('skin',SKIN,[1.2,.8,0,-1.6,-3.6,-6],(u,a)=>(u>1?.8:u>.5?1.4:1.75-u*.1)*(1+.2*Math.sin(a)**2),18)
   if(!bare&&!rolled){
    // Gather the fabric under the glove and stitch two welts around the cuff.
-   r.lathe('cloth',color,[-.38,-.78,-1.4,-2.6,-3.4,-3.72],(u,a)=>(u>-.6?2.38:u<-3.5?2.92:3.28)+.09*Math.cos(8*a),24)
-   r.lathe('cloth',new T.Color(color).multiplyScalar(.72).getHex(),[-1.5,-1.62,-2.7,-2.82],(u,a)=>(u>-1.55||u<-2.8?3.2:3.4)+.05*Math.cos(8*a),24).rect('cloth',new T.Color(color).multiplyScalar(.55).getHex(),-2.6,-1.72,-1.1,1.1,.3,{x:3.36,r:.2,b:.08})
+   r.lathe('cloth',color,[-.38,-.78,-1.4,-2.6,-3.4,-3.72],(u,a)=>(u>-.6?2.38:u<-3.5?2.92:3.24)+.05*Math.cos(8*a)+.12*Math.sin(a)**2,28)
+   r.lathe('cloth',new T.Color(color).multiplyScalar(.72).getHex(),[-1.5,-1.62,-2.7,-2.82],(u,a)=>(u>-1.55||u<-2.8?3.16:3.34)+.04*Math.cos(8*a)+.12*Math.sin(a)**2,28).rect('cloth',new T.Color(color).multiplyScalar(.55).getHex(),-2.6,-1.72,-1.1,1.1,.3,{x:3.36,r:.2,b:.08})
   }
-  if(!rolled)r.lathe('cloth',color,bare?us:[1.7,1.3,.6,-.4,-1.4,...us],(u,a)=>{const d=-u-2.4;return u>1.5?.6:u>1?1.5:u>0?2.2:(d<.1?2.5:d<1?3.05:3.2)+d*.06+(d>1?.24*Math.sin(d*1.2+Math.sin(a*2+d*.2)*1.7)*Math.exp(-d*.05)+.09*Math.sin(d*2.7+a*3)+.1*Math.sin(d*.55+a):0)},18)
+  if(!rolled)r.lathe('cloth',color,bare?us:[1.7,1.3,.6,-.4,-1.4,...us],(u,a)=>{const d=-u-2.4;return u>1.5?.6:u>1?1.5:u>0?2.2:(d<.1?2.5:d<1?3.02:3.14)+Math.min(d,17)*.082+(d>.8?clamp(d/3,.35,1)*folds(d,a)*1.05:0)},34)
   const parts=r.build().parts.body
-  // Folds are darker in their valleys.
-  for(const {cls,geo} of parts)if(cls==='cloth'){
+  // Folds are darker in their valleys. Skin is paler underneath, ruddier over muscle, with faint veins.
+  for(const {cls,geo} of parts){
    const p=geo.attributes.position.array,c=geo.attributes.color.array
-   for(let i=0;i<p.length;i+=3){const d=p[i+2]*100-2.4,a=Math.atan2(p[i+1],p[i]);if(d<1.6||rolled&&d<14.4)continue;const check=rolled?[Math.cos(a*9),Math.cos(d*2.1)].map(v=>v>.5?RED:v<-.82?GREY:PLAIN):[PLAIN,PLAIN],f=(1+.3*Math.sin(d*1.2+Math.sin(a*2+d*.2)*1.7)*Math.exp(-d*.04)+.12*Math.sin(d*2.7+a*3));for(let k=0;k<3;k++)c[i+k]=Math.min(1,c[i+k]*f*check[0][k]*check[1][k])}
+   for(let i=0;i<p.length;i+=3){
+    const z=p[i+2]*100,a=Math.atan2(p[i+1],p[i])
+    if(cls==='skin'){
+     if(z<0)continue
+     const d=Math.max(0,z-1),v=vein(d,a),red=.5+.5*Math.sin(d*.9+2*Math.sin(a*2+d*.21))*Math.sin(a*3-d*.37),under=lobe(a,3.6),k=[1.03+.05*red+.08*under-.16*v,.98-.045*red+.1*under-.09*v,.97-.05*red+.11*under-.03*v]
+     for(let n=0;n<3;n++)c[i+n]=Math.min(1,c[i+n]*k[n]*(z>14.6?clamp((17.2-z)/2.6,.35,1):1))
+     continue
+    }
+    if(cls!=='cloth')continue
+    const d=z-2.4;if(d<1.6||rolled&&d<14)continue
+    const e=rolled?z-16.4:d,check=rolled?[Math.cos(a*9),Math.cos(d*2.1)].map(v=>v>.5?RED:v<-.82?GREY:PLAIN):[PLAIN,PLAIN],f=clamp(.74+1.25*folds(e,a),.6,1.22)*(rolled&&e>4&&e<4.9?.62:1)
+    for(let k=0;k<3;k++)c[i+k]=Math.min(1,c[i+k]*f*check[0][k]*check[1][k])
+   }
   }
   sleeves.set(key,group(parts))
  }
- return sleeves.get(key).clone()
+ const g=sleeves.get(key).clone();g.scale.x=side;return g
 }
 // Renders weapons for the menus into ordinary 2D canvases, muzzle to the left.
 export class Studio{
