@@ -18,8 +18,8 @@ const SKY={
  snow:{cover:1,over:.9,dim:.5,fill:1.06,thick:1.7,wind:.3,snow:1,fall:1500},
  fog:{cover:1,over:1,dim:.4,fill:1,thick:2.6,wind:.1}
 }
-// Shared by every material on a map: rain darkens and shines it, snow settles on top, and burst breaks it up.
-export const ground={wet:{value:0},snow:{value:0},laid:{value:0},burst:{value:0},shine:{value:hex(0x8fa3b8)},shade:{value:null},bounce:{value:null},strength:{value:1},blaze:{value:new T.Vector4()}}
+// Shared by every material on a map: rain darkens and shines it and snow settles on top.
+export const ground={wet:{value:0},snow:{value:0},laid:{value:0},shine:{value:hex(0x8fa3b8)},shade:{value:null},bounce:{value:null},strength:{value:1},blaze:{value:new T.Vector4()}}
 // How closed in each spot on a map is, seen from above: red is how much stands near it, green how tall that is.
 // Made from the collision boxes, so every map gets soft corners without extra lights.
 const shades={}
@@ -62,14 +62,9 @@ export function weathered(root){
   const before=m.onBeforeCompile,plain=before===T.Material.prototype.onBeforeCompile,lit=!m.isMeshBasicMaterial
   m.onBeforeCompile=(s,r)=>{
    if(!plain)before.call(m,s,r)
-   Object.assign(s.uniforms,{wet:ground.wet,snow:ground.snow,laid:ground.laid,burst:ground.burst,shine:ground.shine,shade:ground.shade,bounce:ground.bounce,strength:ground.strength,blaze:ground.blaze})
-   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 cell;uniform float burst;varying vec3 vSpot;vec3 toss(vec3 p){return fract(sin(vec3(dot(p,vec3(12.1,31.7,7.3)),dot(p,vec3(26.9,18.3,41.1)),dot(p,vec3(5.7,61.3,17.9))))*4375.85)*2.-1.;}')
+   Object.assign(s.uniforms,{wet:ground.wet,snow:ground.snow,laid:ground.laid,shine:ground.shine,shade:ground.shade,bounce:ground.bounce,strength:ground.strength,blaze:ground.blaze})
+   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSpot;')
     .replace('#include <begin_vertex>',`#include <begin_vertex>
-    if(burst>0.&&dot(cell,cell)>0.){
-     vec3 h=toss(cell),k=normalize(h+.001),w=transformed-cell;float a=burst*(.05+.07*abs(h.y)),c=cos(a),n=sin(a);
-     w=w*c+cross(k,w)*n+k*dot(k,w)*(1.-c);
-     transformed=cell+w+(normalize(cell-vec3(0.,-26.,0.))*(1.+.8*h.x)+h*.35)*burst;
-    }
     vSpot=(modelMatrix*vec4(transformed,1.)).xyz;`)
    if(lit)s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float wet,snow,laid,strength;uniform vec3 shine;uniform vec4 blaze;uniform sampler2D shade,bounce;varying vec3 vSpot;\nfloat grit(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}\n// The same noise with its slope, so snow gets its bumps from one look-up per size. x is the height, yz the slope.\nvec3 mound(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.),d=30.*f*f*(f*(f-2.)+1.);vec4 h=fract(sin(vec4(dot(i,vec2(12.7,31.1)),dot(i+vec2(1,0),vec2(12.7,31.1)),dot(i+vec2(0,1),vec2(12.7,31.1)),dot(i+1.,vec2(12.7,31.1))))*4375.5);float a=h.y-h.x,b=h.z-h.x,c=h.x-h.y-h.z+h.w;return vec3(h.x+a*u.x+b*u.y+c*u.x*u.y,d*vec2(a+c*u.y,b+c*u.x));}\n// Boot prints: trails that wander across the ground, left and right foot in turn. p.y runs along the trail.\nvec3 trail(vec2 p,float seed){\n float lane=floor(p.x/5.),h=fract(sin(lane*31.7+seed)*4375.5),part=fract(sin(lane*17.3+floor((p.y+h*9.)/11.)*7.7+seed)*4375.5);if(part<.2)return vec3(0.);\n float turn=p.y*.31+h*40.,mid=(lane+.3+.4*h)*5.+sin(turn)*.9,step1=floor(p.y/.37),foot=mod(step1,2.)*2.-1.,j=fract(sin(step1*12.9+lane*3.1+seed)*4375.5)-.5;\n vec2 d=vec2(p.x-mid-foot*.12-j*.05,(fract(p.y/.37)-.5)*.37-j*.04);d.x-=d.y*.28*cos(turn);\n vec2 e=d/vec2(.062-.014*smoothstep(-.02,.06,-d.y),.142);float r=length(e);if(r>1.4)return vec3(0.);\n float wall=smoothstep(.55,.85,r)*(1.-smoothstep(1.,1.25,r));\n return vec3(.25*smoothstep(.9,1.1,r)*(1.-smoothstep(1.1,1.4,r))-(1.-smoothstep(.6,1.05,r)),wall*normalize(e+.0001));\n}')
     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>

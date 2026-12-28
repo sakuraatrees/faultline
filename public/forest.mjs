@@ -297,7 +297,10 @@ export function forest(root,map,{turned,siteMarks,contacts,lights,spill,sky}){
  bridge(wood,wood,[15.4,6.45,-2.8],[14.1,6.15,-14.4],1.15);bridge(wood,wood,[15.2,6.15,-15.9],[24.4,6.65,-18.7],.95);bridge(wood,wood,[-20.6,5.7,-7.1],[-14.9,6.25,-14.6],.9);bridge(wood,wood,[-12.8,6.25,-15.5],[12.8,6.15,-15.5],2)
  }
  siteMarks(paint,map.sites,0xe0632f);contacts(root,map.boxes.filter(b=>!['mound','slab','tree','bigtree'].includes(b.k)))
- rock.mesh(root,surfaced(),true,{kind:'rock',size:1/.3,smooth:.35});bark.mesh(root,surfaced(),true,{kind:'bark',size:1.6});earth.mesh(root,surfaced(),false,{kind:'soil'});land.mesh(root,surfaced(),false,{kind:'soil'})
+ rock.mesh(root,surfaced(),true,{kind:'rock',size:1/.3,smooth:.35});bark.mesh(root,surfaced(),true,{kind:'bark',size:1.6});earth.mesh(root,surfaced(),false,{kind:'soil'})
+ const floor=land.mesh(root,surfaced(),false,{kind:'soil'})
+ // The live event remeshes the floor with the same colours on individual slabs.
+ if(!map.own)root.userData.soil={floor,tint}
  leaf.mesh(root,foliage(tufts));blade.mesh(root,foliage(reed),false)
  batch(wood);batch(stone,true,false,{kind:'stone'});batch(paint,true,false,{kind:'metal'})
  // Leaves drift down through the light.

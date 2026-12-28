@@ -96,6 +96,9 @@ sockets.on('connection',(s,req)=>{
    if(!s.dev)return
    if(m.air)r?.weather(m.air)
    else if(m.finale)r?.finale()
+   else if(m.flight!==undefined){
+    if(!r?.callJets(m.flight))send(s,{type:'devNote',message:'Flight unavailable. Check the round timer and active jets.'})
+   }
    else if(s.locker&&lockers.grant(s.locker,m.skin,m.box,m.n,m.wear===true))shareLocker(s.locker)
    return
   }

@@ -182,6 +182,10 @@ skin there to put it on at once, and click it again to take it off. You can
 also set the time of day and the weather for everyone in the match.
 Start live event works on GT FOREST. It plays a short scene for everyone,
 then ends the match and returns all players to the main menu.
+On Stadium, Jet flyover sends a four-jet formation. Gun run warns both
+teams before firing along the red strip. Each button closes the menu so
+you can watch. Wait for the current flight to finish before calling another.
+Gun runs need a live round with at least 11 seconds left, or Practice.
 
 The Dev page in the main menu works from the host's local or Radmin
 address. Click a skin to give it to yourself, or add cases. Friends don't

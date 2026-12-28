@@ -3,13 +3,15 @@ import {clamp} from './sim.mjs'
 import {GUNS,GROUPS} from './weapons.mjs'
 import {SKINS,TIERS,CASES,roll} from './skins.mjs'
 import {TIMES,WEATHER,airs,EVENT} from './climate.mjs'
+import {MAPS} from './maps.mjs'
+import {flightAllowed} from './sorties.mjs'
 import {$,symbol} from './ui.mjs'
 import {Studio} from './guns.mjs'
 const WIN=38,CARD=172
 const caseArt=({color,bow})=>'<svg viewBox="0 0 120 84" aria-hidden="true"><path fill="#0b1117" d="M8 26 24 8h72l16 18v48H8Z"/><path fill="'+color+'" opacity=".82" d="M12 28 26 12h68l14 16Z"/><path fill="'+color+'" opacity=".5" d="M12 32h96v38H12Z"/><path fill="#0b1117" opacity=".55" d="M22 32h6v38h-6Zm70 0h6v38h-6ZM12 48h96v4H12Z"/><path fill="#f4f3eb" d="M50 41h20v18H50Z"/><path fill="'+color+'" d="m53 57 5-14h5l-5 14Zm7 0 5-14h3l-5 14Z"/>'+(bow?'<path fill="'+bow+'" d="M54 12h12v58H54ZM12 45h96v9H12ZM60 12C52-3 34-2 37 6c2 6 14 6 23 6 9 0 21 0 23-6 3-8-15-9-23 6Z"/>':'')+'</svg>'
 export class Inventory{
- constructor(send,sound,toast){
-  Object.assign(this,{send,sound,toast,data:null,filter:'',shown:null,busy:false})
+ constructor(send,sound,toast,resume){
+  Object.assign(this,{send,sound,toast,resume,data:null,filter:'',shown:null,busy:false})
   for(const [id,box] of Object.entries(CASES)){
    const el=document.createElement('div');el.className='case';el.style.setProperty('--r',box.color)
    el.innerHTML=caseArt(box)+'<div><label>'+box.name+' <b class="count"></b></label><small>'+box.how+'</small><div class="odds">'+box.odds.map((p,i)=>p?'<span style="color:'+TIERS[i].color+'" title="'+TIERS[i].name+'">'+p+'%</span>':'').join('')+'</div></div><button class="outline">Open</button>'
@@ -42,7 +44,11 @@ export class Inventory{
   if(this.dev)return
   this.dev={kind:'pistol',find:'',game:false};$('devTab').hidden=false;$('shopTabs').hidden=false
   for(const [box,list,key] of [[$('devTime'),TIMES,'time'],[$('devSky'),WEATHER,'weather']])for(const [id,name] of Object.entries(list)){const b=document.createElement('button');b.textContent=name;b.dataset.id=id;b.onclick=()=>{this.send({type:'dev',air:{...this.dev.air,[key]:id}});this.sound('click')};box.append(b)}
-  $('devEvent').onclick=()=>this.send({type:'dev',finale:true});this.tools(null)
+  $('devEvent').onclick=()=>this.send({type:'dev',finale:true})
+  for(const [button,flight] of [['devJets','show'],['devGuns','guns']]){
+   $(button).onclick=()=>{this.send({type:'dev',flight});this.sound('click');this.resume()}
+  }
+  this.tools(null)
   for(const [id,box] of Object.entries(CASES))if(!box.free){
    const el=document.createElement('div');el.className='case';el.innerHTML=caseArt(box)+'<div><label>'+box.name+' <b class="count"></b></label></div>'
    for(const n of [1,10]){const b=document.createElement('button');b.className='outline';b.textContent='+'+n;b.setAttribute('aria-label','Add '+n+' '+box.name);b.onclick=()=>{this.send({type:'dev',box:id,n});this.sound('click')};el.append(b)}
@@ -56,7 +62,11 @@ export class Inventory{
  bench(box,game){this.dev.game=game;if($('devBox').parentElement!==box)box.append($('devBox'));if(!game)this.tools(null);this.stock()}
  // Sky and live event buttons follow the match you are in.
  tools(r){
-  const key=r?r.map+r.phase+r.air.time+r.air.weather:'';if(this.dev.key===key)return;this.dev.key=key;this.dev.air=r?.air
+  const stadium=MAPS[r?.map]?.theme==='stadium',busy=r?.jetUntil?Math.max(1,Math.ceil(r.jetUntil-r.t)):0
+  const fly=stadium&&!busy&&flightAllowed('show',r.phase,r.left),guns=stadium&&!busy&&flightAllowed('guns',r.phase,r.left)
+  const key=r?r.map+r.phase+r.air.time+r.air.weather+busy+fly+guns:'';if(this.dev.key===key)return;this.dev.key=key;this.dev.air=r?.air
+  $('devJets').disabled=!fly;$('devGuns').disabled=!guns
+  $('flightNote').textContent=!stadium?'Stadium only':busy?'In flight · '+busy+'s':r.phase==='buy'?'Gun run after buy phase':fly||guns?'Stadium':'Next round'
   for(const [box,k,has] of [[$('devTime'),'time','times'],[$('devSky'),'weather','weather']])for(const b of box.children){b.disabled=!r||!airs(r.map)[has].includes(b.dataset.id);b.setAttribute('aria-pressed',r?.air[k]===b.dataset.id)}
   const off=!r||r.map!==EVENT.map;$('devEvent').disabled=off||r.phase==='event';$('devNote').textContent=!r?'Join a match first':off?'GT FOREST only':'Ends the match'
  }

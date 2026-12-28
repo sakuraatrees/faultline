@@ -120,7 +120,7 @@ $('full').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():doc
 for(const k of ['pointerdown','keydown'])document.addEventListener(k,()=>mixer.start())
 addEventListener('focus',()=>mixer.focus(true));addEventListener('blur',()=>mixer.focus(false))
 $('name').value=get('name')||'Ranger'
-const inventory=new Inventory(send,ui,toast)
+const inventory=new Inventory(send,ui,toast,resume)
 const loadout=new Loadout(inventory,send,ui,toast)
 const aim=new Crosshair(prefs.cross,v=>{prefs.cross=v;store()},toast)
 const keyed=id=>hint(prefs.binds,id)
@@ -505,6 +505,7 @@ function connect(){
     $('ip').textContent=m.url?m.url.slice(7):location.host;rooms();break
    case 'locker':inventory.update(m);break
    case 'dev':inventory.workshop();maker.host=true;break
+   case 'devNote':toast(m.message);break
    case 'maps':maker.update(m.list);break
    // The map about to be played, if it isn't one of the game's own.
    case 'map':{const {def}=read(m.map);if(def&&!MAPS[m.id])enlist(build(def,m.id));break}

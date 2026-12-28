@@ -40,6 +40,15 @@ export function flight(e,ship,t){
 }
 // The next visit. calm keeps the guns quiet.
 export function sortie(rng=Math.random,calm=false){
- const n=rng(),act=!calm&&n<.27?'guns':n<.6?'show':'pass',dir=rng()<.5?-1:1
+ const n=rng(),act=!calm&&n<.27?'guns':n<.6?'show':'pass'
+ return mission(act,rng)
+}
+// The host picks only the kind of flight. Its route is still rolled by the server.
+export function mission(act,rng=Math.random){
+ const dir=rng()<.5?-1:1
  return {act,dir,x:Math.round((rng()-.5)*(act==='guns'?13:26)*10)/10,lean:Math.round((rng()-.5)*(act==='guns'?.3:.36)*100)/100}
+}
+export function flightAllowed(act,phase,left){
+ if(act==='show'&&phase==='buy')return true
+ return (act==='show'||act==='guns')&&(phase==='live'||phase==='armed')&&left>=SORTIES[act].time
 }

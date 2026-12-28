@@ -199,6 +199,10 @@ body:has(#shop:not([hidden])) #toast{bottom:3.5%}
 @media(max-aspect-ratio:6/5),(max-width:1000px){.buyMenu{flex:none}.shopEnd{flex:none}#aim{padding-right:.9em}.slide{min-width:0}.slide input{width:0}}
 
 #devBox{display:flex;flex-direction:column;flex:1;min-height:0}#devTools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:1em 1.4em;margin-bottom:1em}#devTools .label{display:block;margin-bottom:.45em}#devTools .cta{height:2.3em;font-size:1.2em;padding:0 1.1em}#devTools .cta:disabled{opacity:.4}
+#devFlights{display:flex;gap:.7em;align-items:center;margin-bottom:1em;flex-wrap:wrap}
+#devFlights button{padding:0 1.25em;height:2.45em;font-size:1em}
+#devJets:enabled{color:#9edfff;background:#225278}#devGuns:enabled{color:#ffd3bc;background:#89391f}
+#devFlights button:enabled:hover{filter:brightness(1.25)}
 #devTime button:disabled,#devSky button:disabled{opacity:.35}#shopTabs{align-self:flex-end}#shopTabs button{padding:0 1.3em}
 .shop.dev{height:min(92vh,64em)}.shop.dev .clock,.shop.dev .cash,.shop.dev .fuse,.shop.dev #carry>*{display:none}#devShop{flex:1;min-height:0;display:flex}#devShop[hidden],.buyMenu[hidden]{display:none}#devShop .filters{margin:1em 0 .8em}
 @media(max-width:1000px){.shop.dev{height:94vh}#devShop{flex:none;display:block}#devShop[hidden]{display:none}.devBar{flex-wrap:wrap}}

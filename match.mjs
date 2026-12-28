@@ -6,7 +6,7 @@ import {kick,recover,resetAim} from './public/recoil.mjs'
 import {chart,follow} from './public/paths.mjs'
 import {Cloud,SMOKE,flames,burning,FIRE} from './public/clouds.mjs'
 import {randomKit} from './public/skins.mjs'
-import {SORTIES,RUN,impacts,inLine,line,sortie} from './public/sorties.mjs'
+import {SORTIES,RUN,impacts,inLine,line,sortie,mission,flightAllowed} from './public/sorties.mjs'
 const pick=a=>a[Math.floor(Math.random()*a.length)]
 const names=['Flint','Cipher','Rook','Pulse','Sable','Lynx','Ghost','Vega','Orbit','Talon']
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),rnd=(a=1)=>(Math.random()*2-1)*a,F=v=>Math.round(v*1000)/1000+0
@@ -386,6 +386,11 @@ export class Match{
    this.event('hit',{id:-1,gun:'frag',victim:q.id,damage:0,...(q.hp?{}:{kill:true,charge:true})})
   }
  }
+ // Don't replace a flight in progress, especially one that has warned of incoming fire.
+ callJets(act){
+  if(this.map.theme!=='stadium'||this.jets||!flightAllowed(act,this.phase,this.until-this.time))return false
+  this.scramble(mission(act));return true
+ }
  // Jets over the Stadium. One visit at a time, and nothing flies when no round is on.
  patrol(){
   if(this.map.theme!=='stadium')return
@@ -719,6 +724,7 @@ export class Match{
   const players=this.people.map(p=>({id:p.id,name:p.name,team:p.team,bot:p.bot,alive:p.alive,hp:p.hp,armor:p.armor,helmet:p.helmet,kit:p.kit,gun:p.gun,skin:finish(p,p.gun),gloves:p.skins.hands||'',bag:p.bag,nades:p.nades,back:p.bot?[]:[...new Set(p.bought.map(b=>b.id))].filter(id=>this.returnable(p,id)),pin:F(p.pin),low:p.low,blind:F(p.blind),
    cash:p.cash,k:p.k,d:p.d,a:p.a,x:F(p.x),y:F(p.y),z:F(p.z),vy:F(p.vy),ground:p.ground,duck:p.duck,sit:F(p.sit),slow:F(p.slow),jolt:F(p.jolt),jumped:p.jumped,
    yaw:F(p.yaw),pitch:F(p.pitch),rx:F(p.rx),ry:F(p.ry),cone:F(cone(p)),zoom:p.zoom,reload:F(p.reload),use:F(p.use),seq:p.seq||0,ping:p.ping||0,vx:p.bot?0:F(p.vx),vz:p.bot?0:F(p.vz)}))
+  if(this.map.theme==='stadium')r.jetUntil=this.jets?F(this.jets.at+SORTIES[this.jets.act].time):0
   return {type:'state',r,players,events:this.events.splice(0)}
  }
 }
