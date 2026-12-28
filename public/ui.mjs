@@ -79,8 +79,8 @@ export function radar(c,players,me,r,map,guide=false,danger=null){
 }
 export function initUI(){
  document.querySelectorAll('[data-i]').forEach(e=>e.innerHTML=icon(e.dataset.i))
- document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  for(let t of document.querySelectorAll('nav button')){
+ document.querySelectorAll('#menu nav button').forEach(b=>b.onclick=()=>{
+  for(let t of document.querySelectorAll('#menu nav button')){
    $(t.dataset.tab).hidden=t!==b;t.classList.toggle('active',t===b)
   }
   $('menu').dataset.page=b.dataset.tab;$('side').hidden=!['home','play'].includes(b.dataset.tab)

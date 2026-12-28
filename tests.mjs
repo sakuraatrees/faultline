@@ -14,8 +14,9 @@ import {fit,poseOf,transfer} from './public/guns.mjs'
 import {MAPS,mapIds} from './public/maps.mjs'
 import {read,pack,text,build,inspect,copyOf,start,LIMIT,THEMES} from './public/mapfile.mjs'
 import {Atlas} from './atlas.mjs'
-import {spawn} from 'node:child_process'
+import {spawn,execFileSync} from 'node:child_process'
 import {createRequire} from 'node:module'
+import {fileURLToPath} from 'node:url'
 import {hand,relaxed,frame,close,upright,mixPose} from './public/gloves.mjs'
 import {readLink,songUrl,validSong} from './public/songs.mjs'
 import {CLIMATE,TIMES,WEATHER,climate,validAir,EVENT,festive} from './public/climate.mjs'
@@ -856,5 +857,19 @@ test('Shared maps are checked, saved, owned and removed, and bots can play them'
   used=id;assert.equal(atlas.remove(id,atlas.owner(b)),false);assert.equal(atlas.remove(id,atlas.owner(a)),true);assert.ok(MAPS[id],'kept while a match is on it');assert.ok(atlas.packet(id));used='';atlas.sweep();assert.equal(MAPS[id],undefined);assert.ok(readdirSync(dir).includes(id+'.removed'))
   const next=await atlas.add(map,{token:a,by:'Ann',share:true}),swap=await atlas.add({...map,name:'Second'},{token:a,by:'Ann',share:true,replace:next.id});assert.deepEqual(atlas.list('').map(m=>m.name),['Second'])
   writeFileSync(join(dir,'c'+'0'.repeat(12)+'.json'),'{"map":{"faultline":1}}');const again=new Atlas(dir);assert.deepEqual(again.list('').map(m=>m.id),[swap.id],'bad files are skipped');atlas.worker?.terminate()
+ }finally{rmSync(dir,{recursive:true,force:true})}
+})
+test('The website version builds with nothing private in it, and every part of Node it needs has a stand-in',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'site-'))
+ try{
+  execFileSync(process.execPath,[new URL('web/build.mjs',import.meta.url).pathname.replace(/^\/(?=\w:)/,'').replaceAll('%20',' '),dir])
+  const files=readdirSync(dir);for(const f of files)assert.ok(!/^(music\.json|data|data-dev|lockers|\.|tests|Play|CLAUDE)/i.test(f),f+' is private')
+  assert.match(readFileSync(join(dir,'link.mjs'),'utf8'),/SOLO=true/);assert.match(readFileSync(new URL('public/link.mjs',import.meta.url),'utf8'),/SOLO=false/)
+  const has=new Set([...readFileSync(join(dir,'node.mjs'),'utf8').matchAll(/export (?:const|class|function) (.*)/g)].flatMap(m=>[...m[0].matchAll(/(?:(?:const|class|function) |,)(\w+)(?==|\(|\{| )/g)].map(q=>q[1])))
+  for(const f of files.filter(f=>f.endsWith('.mjs'))){
+   const code=readFileSync(join(dir,f),'utf8');if(f!=='body.mjs')assert.ok(!/from ['"]node:/.test(code),f)
+   for(const m of code.matchAll(/import \{([^}]+)\} from '\.\/node\.mjs'/g))for(const n of m[1].split(','))assert.ok(has.has(n.trim()),f+' needs '+n)
+   for(const m of code.matchAll(/from '\.\/([^']+)'/g))assert.ok(files.includes(m[1]),f+' needs '+m[1])
+  }
  }finally{rmSync(dir,{recursive:true,force:true})}
 })

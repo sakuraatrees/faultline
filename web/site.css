@@ -1,0 +1,7 @@
+/* Only on the website: room for the site menu, which goes away during a match. */
+#menu>header{padding-left:11.5rem}
+body:has(#menu[hidden]) #sitenav,body:has(#trailer[open]) #sitenav,body:has(#overlay:not([hidden])) #sitenav,body:has(#drop:not([hidden])) #sitenav{display:none}
+#sitenav,#sitenav *{letter-spacing:0;text-transform:none}
+#sitenav{top:8px;left:12px;font-size:14px}
+#sitenav button{min-height:38px}
+#sitenav button:hover svg{fill:currentColor}

@@ -12,6 +12,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - After the work is done and the tests pass, commit it with a short message saying what changed. If you must stop with something broken, say so in the message.
 - Push every game update to GitHub once it is committed and the tests pass (`git push origin main`). The user has approved this for all updates. Never force-push.
 - Never make a release or a version tag until the user asks for one.
+- There are two versions of every update. This folder is the full game with multiplayer, for Radmin. The website at 2018ye.xyz/games/faultline gets a singleplayer version made by `node web/build.mjs`, which writes to `../site/games/faultline`. Run it after every update. Never copy other files from here to the site, and never edit the built files there. Ask before deploying the site.
 - Delete temporary test files before committing, and check the staged list.
 - `.gitignore` keeps out `music.json`, `data/` and `data-dev/`. Never force-add them or print secrets from `music.json`. Git therefore doesn't back up inventories: before changing how `locker.mjs` saves or reads them, copy `data/` to a new folder beside the game.
 - To undo work, prefer `git revert`, or `git restore` on named files. Don't rewrite history, use `reset --hard` or `clean`, or add another remote unless the user asks.
@@ -21,6 +22,7 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 
 - Tests: `node --test tests.mjs`
 - One test: `node --test --test-name-pattern "Rifle spray" tests.mjs`
+- Website version: `node web/build.mjs` (or give it another folder), then serve `../site` to try it
 - Syntax check a client module: `node --check public/game.mjs`
 - Dev server: the `faultline-dev` entry in `.claude/launch.json` (port 8788, inventories in `data-dev`)
 - Real host: `Play.cmd` (port 8787), stopped by `Stop Host.cmd`. Friends may be playing on it, so don't use or stop it for testing.
@@ -31,6 +33,8 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 
 - `match.mjs`: authoritative rules. `Match` holds rounds, economy, damage, recoil, lag compensation and bot AI.
 - `server.mjs`: static files, WebSocket protocol, input validation, tick loop. One shared `Match` per mode (`duel`, `squad`, `bots`), plus a private one for each player in `practice`.
+- `web/`: what the website version needs. `build.mjs` makes it, `host.mjs` runs the real `server.mjs` in a browser worker, `node.mjs` stands in for Node's modules there, and `link.mjs` replaces `public/link.mjs`. `trailer.mp4` is a smaller copy of the trailer, since the site pays for bandwidth.
+- `public/link.mjs`: how the page reaches its host, and `SOLO`, which is true only on the website.
 - `locker.mjs`: inventories and loadouts. Opens cases, equips skins, pays round rewards, saves `data/lockers.json`.
 - `atlas.mjs`: player maps on this host. Checks uploads, saves shared ones in `data/maps`, keeps test plays in memory. `mapwork.mjs` is its worker thread: the full check, bot routes and the bot trial.
 - `public/mapfile.mjs`: shared. The `.faultline` format: `THEMES` and their pieces, `read` (strict), `pack`, `build` (file to playable map), `inspect` (can it be played) and the starters.
@@ -186,6 +190,9 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - Reload animation times and sound `cues` in `viewmodel.mjs` are matching fractions of the weapon's reload time. `fit` in `guns.mjs` measures the magazine grip. Both views use `transfer` so the glove follows the magazine as it turns. Keep the magazine seated from .615 onward.
 - Smoke colour per time of day is `smoke` in `TIME` in `sky.mjs`. From inside, `Haze.veil` covers the world but not your hands. Keep it fully solid, or people could see out.
 - Files mix CRLF and LF line endings. `sed -i` in Git Bash strips CRLF, so check `git diff --stat` afterwards.
+- The website runs the same `server.mjs`, so a new `node:` import in it, `locker.mjs`, `atlas.mjs`, `mapwork.mjs` or `jukebox.mjs` needs a stand-in in `web/node.mjs`. A test checks this. Keep `match.mjs` free of Node.
+- Addresses in `public` must be relative (`body-raider.avif`, not `/body-raider.avif`), since the website isn't at the top of its domain. Scope menu styles to `#menu`, because the site's own menu is on that page too.
+- On the website, inventories live in the visitor's browser (`fl.locker`), nobody is a host, so there is no DEV page, and song search has no keys. Hide or cross out anything that needs other people with `SOLO` or the `solo` class.
 - When controls or rules change, update README.txt and the guide in `public/index.html` and `ui.mjs`.
 
 ## Style

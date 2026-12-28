@@ -22,10 +22,14 @@ import {Mouse} from './mouse.mjs'
 import {Ambience} from './ambience.mjs'
 import {Unpacker,Playback,Trigger,footfall} from './net.mjs'
 import {SORTIES,RUN} from './sorties.mjs'
+import {SOLO,dial} from './link.mjs'
 initUI()
 const hud=new Hud($('hud')),keys=new Set(),modes={duel:'1v1',squad:'5v5',bots:'Bot match',practice:'Practice'}
 let mode=new URLSearchParams(location.search).get('mode')
-if(!Object.hasOwn(modes,mode))mode='duel'
+// The website version has no multiplayer, so those modes are crossed out.
+const shut=id=>SOLO&&(id==='duel'||id==='squad')
+document.body.classList.toggle('solo',SOLO)
+if(!Object.hasOwn(modes,mode)||shut(mode))mode=SOLO?'bots':'duel'
 const get=k=>{try{return localStorage.getItem('fl.'+k)}catch{return null}}
 function save(k,v){try{localStorage.setItem('fl.'+k,v)}catch{}}
 let prefs={}
@@ -190,7 +194,7 @@ let mapPick=get('map')
 if(!Object.hasOwn(MAPS,mapPick||'')&&!/^c[a-f0-9]{12}$/.test(mapPick||''))mapPick='mix'
 // The Maps page. Test plays go through practice, and you come back to the editor afterwards.
 const maker=new Maker({send,ui,toast,token:()=>token,author:()=>$('name').value.trim(),left(){if(world)world.sky.key=''},play(id){if(joining||!server)return;maker.scout?.rest();if(world)world.sky.key='';choose('practice');deploy(id)}})
-for(const b of document.querySelectorAll('nav button'))b.addEventListener('click',()=>maker.shown(b.dataset.tab==='maker'))
+for(const b of document.querySelectorAll('#menu nav button'))b.addEventListener('click',()=>maker.shown(b.dataset.tab==='maker'))
 // Player maps in the map picker.
 function ownMaps(open){$('maps').hidden=open;$('ownMaps').hidden=!open;if(open)ownList()}
 function ownList(){
@@ -212,8 +216,8 @@ for(let [id,name] of [...Object.values(MAPS).map(m=>[m.id,m.name]),['mix','Rotat
 {const b=document.createElement('button');b.className='ownTile';b.dataset.map='own';b.innerHTML='<i>'+icon('pen')+'</i><span>Player maps</span>';b.onclick=()=>{ownMaps(true);ui('tick')};$('maps').append(b)}
 function rooms(){
  let info=server?.rooms[mode],bots=mode==='bots',alone=mode==='practice',count=info?info.counts[0]+info.counts[1]:0,max=mode==='duel'?2:10
- $('seats').textContent=alone?'Just you':count+' / '+max+' playing';$('invite').hidden=alone
- for(const b of document.querySelectorAll('[data-mode]')){const i=server?.rooms[b.dataset.mode],n=i?i.counts[0]+i.counts[1]:0;b.lastElementChild.textContent=n?n+' playing':''}
+ $('seats').textContent=alone?'Just you':count+' / '+max+' playing';$('invite').hidden=alone||SOLO
+ for(const b of document.querySelectorAll('[data-mode]')){const i=server?.rooms[b.dataset.mode],n=i?i.counts[0]+i.counts[1]:0;b.lastElementChild.textContent=n?n+' playing':'';b.disabled=shut(b.dataset.mode);b.classList.toggle('shut',b.disabled)}
  $('deploy').disabled=!server||joining||count>=max
  $('deploy').querySelector('span').textContent=joining?'Joining':count>=max?'Full':count?'Join match':'Go'
  // Whoever opens an empty room picks its map.
@@ -226,8 +230,8 @@ function rooms(){
  // Every match on this host, and who is in it.
  $('rooms').replaceChildren(...Object.entries(modes).map(([id,name])=>{
   const i=server?.rooms[id],n=i?i.counts[0]+i.counts[1]:0,b=document.createElement('button');b.classList.toggle('on',n>0)
-  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(id==='practice'?'Just you':n?n+' / '+(id==='duel'?2:10)+' on '+i.name:'Empty')+'</small></span>'
-  b.onclick=()=>{if(!joining){choose(id);tab('play').click();ui('tick')}};return b
+  b.innerHTML=icon({duel:'duel',squad:'squad',bots:'bot',practice:'target'}[id])+'<span><b>'+name+'</b><small>'+(shut(id)?'Not on the website':id==='practice'?'Just you':n?n+' / '+(id==='duel'?2:10)+' on '+i.name:'Empty')+'</small></span>'
+  b.disabled=shut(id);b.classList.toggle('shut',b.disabled);b.onclick=()=>{if(!joining){choose(id);tab('play').click();ui('tick')}};return b
  }))
  $('team').disabled=false
  $('level').disabled=!!(bots&&count)
@@ -251,6 +255,7 @@ function choose(m){
  $('level').value=alone&&!prefs.practice.bots?'-1':get('level')||'1'
  rooms()
 }
+if(SOLO)for(const b of document.querySelectorAll('[data-mode]'))if(shut(b.dataset.mode)){const s=document.createElement('s'),span=b.querySelector('span');s.textContent=modes[b.dataset.mode];span.firstChild.replaceWith(s);span.querySelector('small').textContent='Multiplayer is not on the website.'}
 choose(mode)
 function clear(){
  keys.clear();latched.crouch=latched.walk=false;press=shoot=zoom=showBoard=false;level=0;click=null
@@ -336,7 +341,7 @@ for(const [k,[name,about]] of Object.entries(drills)){
  const b=document.createElement('button');b.className='switch';b.dataset.drill=k;b.setAttribute('role','switch');b.innerHTML='<span>'+name+'<small>'+about+'</small></span><i></i>';b.onclick=()=>drill(k);$('drills').append(b)
 }
 function drillState(){
- $('drills').hidden=!r.free;$('invitePlay').hidden=!!r.free;$('pauseLabel').textContent=r.free?'Practice':'Match in progress';$('leave').textContent=r.free?'Leave practice':'Leave match'
+ $('drills').hidden=!r.free;$('invitePlay').hidden=SOLO||!!r.free;$('pauseLabel').textContent=r.free?'Practice':'Match in progress';$('leave').textContent=r.free?'Leave practice':'Leave match'
  if(r.free)for(const b of $('drills').children){b.setAttribute('aria-checked',!!r.free[b.dataset.drill]);b.disabled=b.dataset.drill==='attack'&&!r.free.bots}
 }
 // The host also gets a Dev tab here, which opens at any time.
@@ -486,7 +491,7 @@ function state(m){
 }
 function connect(){
  if(location.protocol==='file:'){toast('Run Play.cmd to start the server first.',15000);return}
- ws=new WebSocket('ws://'+location.host+'/play')
+ ws=dial()
  ws.onopen=()=>{
   send({type:'hello',token})
   send({type:'ping',t:performance.now(),ms:ping})
@@ -501,7 +506,7 @@ function connect(){
   const m=JSON.parse(data)
   switch(m.type){
    case 'lobby':
-    server=m;$('dot').classList.add('ok');$('status').textContent=m.url?'Radmin VPN':'Local only'
+    server=m;$('dot').classList.add('ok');$('status').textContent=SOLO?'Singleplayer':m.url?'Radmin VPN':'Local only'
     $('ip').textContent=m.url?m.url.slice(7):location.host;rooms();break
    case 'locker':inventory.update(m);break
    case 'dev':inventory.workshop();maker.host=true;break

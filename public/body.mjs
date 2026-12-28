@@ -13,7 +13,7 @@ const J={hips:[0,.873,0],chest:[0,1.09,.006],head:[0,1.547,-.008],spine:[0,.99,.
 const at=(k,s=1)=>V(J[k][0]*s,J[k][1],J[k][2])
 const TEAM=['raider','warden'],node=typeof process!=='undefined'&&!!process.versions?.node
 async function read(name){
- const b=node?new Uint8Array(await (await import('node:fs/promises')).readFile(new URL(name,import.meta.url))).buffer:await (await fetch('/'+name)).arrayBuffer()
+ const b=node?new Uint8Array(await (await import('node:fs/promises')).readFile(new URL(name,import.meta.url))).buffer:await (await fetch(name)).arrayBuffer()
  const n=new DataView(b).getUint32(0,true),list=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)))
  return list.map(e=>{
   const get=(A,k,c)=>new A(b,4+n+e[k],c),p=new Float32Array(e.verts*3),u=new Float32Array(e.verts*2),P=get(Uint16Array,'p',e.verts*3),U=get(Uint16Array,'u',e.verts*2)
@@ -70,7 +70,7 @@ const paints=[]
 export const dressed=team=>node||paints[team]&&[paints[team].map,paints[team].normalMap].every(t=>t.image?.width>1)
 function material(team){
  if(paints[team])return paints[team]
- const load=(name,colour)=>{const t=node?new T.Texture():new T.TextureLoader().load('/body-'+TEAM[team]+name+'.avif');t.flipY=false;t.anisotropy=8;if(colour)t.colorSpace=T.SRGBColorSpace;return t}
+ const load=(name,colour)=>{const t=node?new T.Texture():new T.TextureLoader().load('body-'+TEAM[team]+name+'.avif');t.flipY=false;t.anisotropy=8;if(colour)t.colorSpace=T.SRGBColorSpace;return t}
  const m=paints[team]=new T.MeshStandardMaterial({map:load('',true),normalMap:load('-n'),normalScale:new T.Vector2(1,-1)})
  m.onBeforeCompile=o=>{
   o.vertexShader=o.vertexShader.replace('#include <common>','#include <common>\nattribute float shade;varying float vShade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvShade=shade;')

@@ -27,6 +27,12 @@ address changes, restart and copy a fresh invite. If a friend can't reach
 the page, check both VPN connections and whether Windows Firewall allows
 the Node.js host on the Radmin adapter for TCP port 8787.
 
+WEBSITE VERSION
+A singleplayer version runs on the website with no host: bot matches,
+practice, cases, loadouts and the map editor. 1v1, 5v5 and sharing maps
+are crossed out there. Its inventory is kept in that browser only and is
+separate from the one on this host. Clearing the site's data erases it.
+
 MODES
 1v1         Two humans only. One player waits for a rival. If someone
             leaves, the duel resets and waits. No bots ever join.

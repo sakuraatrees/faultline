@@ -1,4 +1,5 @@
 // The Maps page: your maps, everyone's maps on this host, and the editor.
+import {SOLO,post} from './link.mjs'
 import {MAPS,mapIds} from './maps.mjs'
 import {THEMES,LIMIT,STARTS,SPAWNS,read,pack,text,build,inspect,copyOf,start,fresh,cover,ranges,tidy} from './mapfile.mjs'
 import {Scout} from './scout.mjs'
@@ -40,7 +41,7 @@ export class Maker{
   const box=el('span','planBox');this.eye??=new IntersectionObserver(list=>{for(const e of list)if(e.isIntersecting){this.eye.unobserve(e.target);this.load(e.target.dataset.id).then(m=>e.target.replaceChildren(thumb(m))).catch(()=>{})}});box.dataset.id=id;this.eye.observe(box);return box
  }
  async post(job,extra={}){
-  try{const r=await fetch('maps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job,map:pack(this.def),token:this.token(),by:this.author(),...extra})});return await r.json()}
+  try{return await post({job,map:pack(this.def),token:this.token(),by:this.author(),...extra})}
   catch{return {errors:[{text:'The host did not answer. Try again.'}],tips:[]}}
  }
  page(){
@@ -57,7 +58,7 @@ export class Maker{
  }
  // The list of maps, and starting a new one.
  shelf(){
-  const h=this.home,top=el('div','pageTop');h.replaceChildren(top);top.append(el('h2','','MAPS'),el('span','note','Make a map, test it, then share it with everyone on this host.'),el('span','push'),button('Open file','outline',()=>this.file.click(),'folder'))
+  const h=this.home,top=el('div','pageTop');h.replaceChildren(top);top.append(el('h2','','MAPS'),el('span','note',SOLO?'Make a map and test it with bots.':'Make a map, test it, then share it with everyone on this host.'),el('span','push'),button('Open file','outline',()=>this.file.click(),'folder'))
   const cols=el('div','makeCols');h.append(cols)
   const fresh_=el('section','makeNew');cols.append(fresh_);fresh_.append(el('h3','','New map'),el('span','label','Theme'));const chips=el('div','chips');fresh_.append(chips)
   for(const [id,t] of Object.entries(THEMES)){const b=button(t.name,'chip',()=>{this.theme=id;this.ui('tick');this.shelf()});b.setAttribute('aria-pressed',this.theme===id);chips.append(b)}
@@ -66,7 +67,7 @@ export class Maker{
   for(const s of STARTS)offer(s.name,s.about,()=>start(s.id,this.theme));offer(MAPS[this.theme].name,'A copy of the real map to change.',()=>copyOf(this.theme))
   const lists=el('div','makeLists');cols.append(lists);const part=(name,none,items)=>{const s=el('section');s.append(el('h3','',name));if(!items.length)s.append(el('p','none',none));else{const g=el('div','mapCards');g.append(...items);s.append(g)}lists.append(s)}
   part('Your maps','Maps you make are kept in this browser.',this.mine.map(m=>{const {def}=read(m.map),c=el('div','mapCard');const go=button('','face',()=>{this.ui('click');this.begin(def,m)});go.append(thumb(build(def,'x')),el('b','',def.name),el('small','',THEMES[def.theme].name+(this.list.some(q=>q.id===m.shared&&q.mine)?', shared':'')));c.append(go,this.sure('Delete',()=>{this.mine=this.mine.filter(q=>q!==m);this.store();this.shelf()}));return c}))
-  part('On this host','Nobody has shared a map yet.',this.list.map(m=>{const c=el('div','mapCard'),go=button('','face',()=>{this.ui('click');this.play(m.id)});go.append(this.card(m.id),el('b','',m.name),el('small','','By '+m.by));go.title='Play in practice';const row=el('div','cardRow');row.append(button('Edit a copy','plainLink',()=>this.load(m.id).then(q=>{const def=structuredClone(q.def||read(pack(this.defOf(q))).def);this.begin(def)}).catch(()=>this.toast('Could not load that map.'))));if(m.mine||this.host)row.append(this.sure('Remove',()=>this.send({type:'unshare',id:m.id})));c.append(go,row);return c}))
+  if(!SOLO)part('On this host','Nobody has shared a map yet.',this.list.map(m=>{const c=el('div','mapCard'),go=button('','face',()=>{this.ui('click');this.play(m.id)});go.append(this.card(m.id),el('b','',m.name),el('small','','By '+m.by));go.title='Play in practice';const row=el('div','cardRow');row.append(button('Edit a copy','plainLink',()=>this.load(m.id).then(q=>{const def=structuredClone(q.def||read(pack(this.defOf(q))).def);this.begin(def)}).catch(()=>this.toast('Could not load that map.'))));if(m.mine||this.host)row.append(this.sure('Remove',()=>this.send({type:'unshare',id:m.id})));c.append(go,row);return c}))
  }
  // A map that arrived for a match, back as a definition.
  defOf(m){return {name:m.name,theme:m.theme,sites:m.sites.map(s=>[s.x,s.z]),posts:m.posts.map(p=>[p.x,p.z]),pieces:m.boxes.filter(b=>b.k!=='wall').map(b=>({k:b.k,x:b.x,z:b.z,w:b.turn%2?b.d:b.w,d:b.turn%2?b.w:b.d,h:b.h,v:b.v-(THEMES[m.theme].pieces[b.k].from||0),t:b.turn}))}}
@@ -80,7 +81,7 @@ export class Maker{
   const b=this.bench;b.replaceChildren();const bar=el('div','makeBar');b.append(bar)
   const name=el('input');name.maxLength=LIMIT.name;name.value=this.def.name;name.spellcheck=false;name.setAttribute('aria-label','Map name');name.onchange=()=>{const v=tidy(name.value)||'Untitled';name.value=v;if(v!==this.def.name){this.mark();this.def.name=v;this.changed()}};const field=el('label','field');field.append(name)
   this.undoB=button('','icon',()=>this.step(this.past,this.next),'undo');this.undoB.title='Undo (Ctrl+Z)';this.redoB=button('','icon redo',()=>this.step(this.next,this.past),'undo');this.redoB.title='Redo (Ctrl+Y)';for(const q of [this.undoB,this.redoB])q.setAttribute('aria-label',q.title)
-  this.playB=button('Test play','outline',()=>this.test(),'target');this.shareB=button('Share','cta',()=>this.share())
+  this.playB=button('Test play','outline',()=>this.test(),'target');this.shareB=button('Share','cta',()=>this.share());if(SOLO){this.shareB.classList.add('shut');this.shareB.title='Sharing needs multiplayer'}
   bar.append(button('All maps','outline',()=>{this.ui('tick');this.leave()},'back'),field,this.undoB,this.redoB,el('span','push'),button('Save file','outline',()=>this.save(),'save'),this.playB,this.shareB)
   const body=el('div','makeBody');b.append(body)
   // Pieces to place.
@@ -118,7 +119,7 @@ export class Maker{
   const r=this.report,{errors,tips}=this.check;r.replaceChildren(el('h3',errors.length?'bad':'good',errors.length?'Fix before playing':'Ready to play'))
   for(const [list,cls] of [[errors,'bad'],[tips,'tip']])for(const e of list){const b=button(e.text,'finding '+cls,()=>{this.flash=e.at;this.draw();setTimeout(()=>{this.flash=null;this.draw()},1800)});r.append(b)}
   const t=button('Bot trial','outline',()=>this.trial());t.disabled=!!errors.length||this.busy;t.title='Bots play about 40 quick rounds to see if the sides are even';r.append(t);if(this.result)r.append(el('p','verdict',this.result))
-  this.playB.disabled=this.shareB.disabled=!!errors.length||!!this.busy
+  this.playB.disabled=!!errors.length||!!this.busy;this.shareB.disabled=SOLO||this.playB.disabled
  }
  piece(i,q){
   const p=THEMES[this.def.theme].pieces[q.k],g=ranges(this.def.theme,q.k);i.append(el('h3','',p.name))

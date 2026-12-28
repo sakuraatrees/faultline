@@ -37,7 +37,7 @@ export class Atlas{
     const fail=()=>{if(this.worker===w)this.worker=null;w.terminate();for(const [k,j] of this.jobs)if(j.w===w){clearTimeout(j.timer);this.jobs.delete(k);j.done({errors:[{text:'The host could not check this map.'}],tips:[]})}}
     w.on('message',m=>{const j=this.jobs.get(m.n);if(!j)return;clearTimeout(j.timer);this.jobs.delete(m.n);if(!this.jobs.size)w.unref();j.done(m.ok||{errors:[{text:'The host could not check this map.'}],tips:[]})});w.on('error',fail);w.on('exit',fail);w.fail=fail
    }
-   const w=this.worker,timer=setTimeout(w.fail,PATIENCE*(1+this.jobs.size));timer.unref();this.jobs.set(n,{done,timer,w});w.ref();w.postMessage({n,job,raw,id})
+   const w=this.worker,timer=setTimeout(w.fail,PATIENCE*(1+this.jobs.size));timer.unref?.();this.jobs.set(n,{done,timer,w});w.ref();w.postMessage({n,job,raw,id})
   })
  }
  // Checks a map. With share it goes on everyone's list, without it can only be played by whoever asked.
