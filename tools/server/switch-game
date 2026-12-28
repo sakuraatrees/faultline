@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# One game runs at a time, on the same address. The one chosen here also starts after a reboot.
+#   switch-game             lists the games
+#   switch-game faultline   stops the running game and starts this one
+set -euo pipefail
+UNITS=/etc/systemd/system
+CONF=/etc/faultline.env
+
+unit(){ if [ "$1" = faultline ]; then echo faultline; else echo "game-$1"; fi; }
+games(){ local f; echo faultline; for f in "$UNITS"/game-*.service; do [ -e "$f" ] || continue; f=${f##*/game-}; echo "${f%.service}"; done; }
+live(){ local g; for g in $(games); do if systemctl is-enabled -q "$(unit "$g")" 2>/dev/null; then echo "$g"; return; fi; done; }
+# Waits up to 20 seconds for the game to answer.
+answers(){
+ local i port host
+ port=$(sed -n 's/^PORT=//p' "$CONF"); host=$(sed -n 's|^PUBLIC_URL=https://||p' "$CONF")
+ for i in $(seq 20); do
+  if systemctl is-active -q "$(unit "$1")" && curl -fsS -m 2 -o /dev/null -H "Host: $host" "http://127.0.0.1:$port/" 2>/dev/null; then return 0; fi
+  sleep 1
+ done
+ return 1
+}
+
+now=$(live); to=${1:-}
+case $to in
+ '')
+  for g in $(games); do if [ "$g" = "$now" ]; then echo "* $g (running)"; else echo "  $g"; fi; done
+  echo; echo 'Change it with: switch-game NAME'; exit 0;;
+ --live) echo "$now"; exit 0;;
+ # For add-game: restarts the running game and says whether it came back.
+ --restart) [ "$(id -u)" = 0 ] && systemctl restart "$(unit "$now")" && answers "$now"; exit;;
+esac
+[ "$(id -u)" = 0 ] || { echo 'Run this with sudo.'; exit 1; }
+games | grep -xF -- "$to" >/dev/null || { echo "There is no game called $to. These are here:"; games | sed 's/^/  /'; exit 1; }
+if [ "$to" = "$now" ] && systemctl is-active -q "$(unit "$to")"; then echo "$to is already running."; exit 0; fi
+
+if [ -n "$now" ]; then systemctl disable -q --now "$(unit "$now")"; fi
+systemctl reset-failed "$(unit "$to")" 2>/dev/null || true
+if systemctl enable -q --now "$(unit "$to")" && answers "$to"; then echo "$to is running at $(sed -n 's/^PUBLIC_URL=//p' "$CONF")"; exit 0; fi
+
+echo "$to did not start. Its last lines:"
+journalctl -u "$(unit "$to")" -n 15 --no-pager || true
+if [ -n "$now" ] && [ "$now" != "$to" ]; then
+ systemctl disable -q --now "$(unit "$to")" || true
+ if systemctl enable -q --now "$(unit "$now")" && answers "$now"; then echo "$now is running again."; else echo "$now did not start again either. See: journalctl -u $(unit "$now") -n 50"; fi
+fi
+exit 1

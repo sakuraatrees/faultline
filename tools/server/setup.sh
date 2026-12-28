@@ -111,8 +111,9 @@ END
 
 cat > /etc/cron.daily/faultline-backup <<END
 #!/bin/sh
-# Keeps two weeks of inventories and player maps.
+# Keeps two weeks of inventories and player maps, and of what other games save.
 umask 077
+[ ! -d /var/lib/games ] || tar -czf $KEEP/games-\$(date +%F).tgz -C /var/lib games
 tar -czf $KEEP/\$(date +%F).tgz -C $DATA . && find $KEEP -name '*.tgz' -mtime +14 -delete
 END
 chmod 755 /etc/cron.daily/faultline-backup
@@ -135,6 +136,9 @@ cd $APP
 old=\$(git rev-parse HEAD); git fetch -q origin main; new=\$(git rev-parse origin/main)
 [ "\$old" != "\$new" ] || { echo 'Already up to date.'; exit 0; }
 git log --format='  %s' "\$old..\$new"
+if ! systemctl is-enabled -q faultline; then
+ git checkout -q --detach "\$new"; echo 'Updated. Another game is running, so start it with: switch-game faultline'; exit 0
+fi
 if [ "\${1:-}" != -y ]; then
  read -rp 'This ends every match in progress. Update now? [y/N] ' yes
  [[ \$yes == [yY]* ]] || exit 0
@@ -148,13 +152,22 @@ if faultline-check; then echo 'The old version is running.'; else echo 'It did n
 exit 1
 END
 chmod 755 /usr/local/bin/faultline-check /usr/local/bin/faultline-update
+# These two come from the game's own folder, so faultline-update keeps them current.
+for f in switch-game add-game; do chmod 755 "$APP/tools/server/$f"; ln -sfn "$APP/tools/server/$f" "/usr/local/bin/$f"; done
 
 say 'Opening only SSH and the web'
 ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443 >/dev/null; ufw --force enable
 
 say 'Starting'
 systemctl daemon-reload
-systemctl enable -q faultline caddy
+systemctl enable -q caddy
+live=$(switch-game --live)
+if [ -n "$live" ] && [ "$live" != faultline ]; then
+ systemctl restart caddy
+ say "Done. $live is the game running now, so Faultline was left off. Start it with: switch-game faultline"
+ exit 0
+fi
+systemctl enable -q faultline
 systemctl restart faultline
 faultline-check || { journalctl -u faultline -n 30 --no-pager; stop 'the game did not start. The lines above say why.'; }
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || stop 'Caddy did not accept its settings.'
@@ -171,6 +184,7 @@ Your DEV page. Open this once in your own browser, and never share it:
   https://$DOMAIN/#dev=$(sed -n 's/^DEV_KEY=//p' "$CONF")
 
 Update the game     faultline-update
+Change games        switch-game
 See what it says    journalctl -u faultline -n 50
 Change settings     nano $CONF, then systemctl restart faultline
 Backups             $KEEP

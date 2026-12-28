@@ -19,4 +19,22 @@ The second part lists other websites whose pages may connect. The script ends wi
 - **Song search:** optional. Make `/opt/faultline/music.json` as README.txt describes, then `chown root:faultline` and `chmod 640` it.
 - **New DEV key:** delete the `DEV_KEY` line in the settings and run `setup.sh` again.
 
+## More games, one at a time
+
+All games share the one address, and only one runs. Starting another ends every match in the running one.
+
+```
+switch-game                      lists the games
+switch-game faultline            stops the running game and starts this one
+add-game mygame https://github.com/you/mygame.git
+add-game mygame /root/mygame     from a folder copied to the server
+```
+
+- If a game doesn't start, the one before it comes back.
+- Running `add-game` again puts in a newer copy. Its saved data and settings stay.
+- A game with a server must listen on the port in `PORT` and save only in the folder in `DATA_DIR`. If it needs its own start command, add it at the end: `add-game mygame /root/mygame 'node index.js'`. A folder with just an `index.html` is served as a web page.
+- Files are in `/opt/games`, saved data in `/var/lib/games` (backed up daily too) and settings in `/etc/games`. Logs: `journalctl -u game-mygame -n 50`.
+- Games share one address, so a browser treats them as one site and they can read each other's saved settings there. Only add games you trust.
+- A server set up before these commands existed gets them by running `setup.sh` once more.
+
 The website only needs a link to the server's address.

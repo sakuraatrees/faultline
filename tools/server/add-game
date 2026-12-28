@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Puts another game on the server, or a newer copy of one. It doesn't run until switch-game picks it.
+#   add-game NAME https://github.com/you/game.git
+#   add-game NAME /root/folder
+#   add-game NAME SOURCE 'node index.js'     when it can't tell how to start it
+# A game must listen on the port in PORT, and may only write to the folder in DATA_DIR.
+# A folder with just an index.html is served as a web page.
+set -euo pipefail
+umask 022
+HOME_DIR=/opt/games
+DATA=/var/lib/games
+CONF=/etc/games
+UNITS=/etc/systemd/system
+MAIN=/etc/faultline.env
+
+stop(){ echo "Stopped: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || stop 'run this with sudo.'
+name=${1:-}; from=${2:-}; start=${3:-}
+[[ $name =~ ^[a-z][a-z0-9-]{0,20}$ ]] || stop 'use: add-game NAME SOURCE, with a name in small letters, digits and dashes.'
+[ "$name" != faultline ] || stop 'Faultline updates with faultline-update.'
+[[ $start != *$'\n'* ]] || stop 'the start command must be one line.'
+app=$HOME_DIR/$name; user=game-$name; new=$HOME_DIR/.new; old=$HOME_DIR/.old
+
+install -d "$HOME_DIR" "$CONF"; install -d -m 711 "$DATA"; rm -rf "$new" "$old"
+trap 'rm -rf "$new"' EXIT
+case $from in
+ https://*) GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 -- "$from" "$new" || stop 'that could not be downloaded. A private one has to be copied here as a folder first.';;
+ /*) [ -d "$from" ] || stop "there is no folder $from"; cp -a -- "$from" "$new";;
+ *) stop 'the source is an https:// Git address or a full folder path such as /root/mygame';;
+esac
+
+# Each game has its own user, which can't read the others' files.
+id "$user" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$DATA/$name" --shell /usr/sbin/nologin "$user"
+install -d -o "$user" -g "$user" -m 700 "$DATA/$name"
+if [ -f "$new/package.json" ] && node -e 'process.exit(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1])).dependencies||{}).length?0:1)' "$new/package.json"; then
+ echo 'Installing what it needs'
+ # As the game's own user, since packages can run code while they install.
+ chown -R "$user:$user" "$new"
+ (cd "$new"; if [ -f package-lock.json ]; then way=ci; else way=install; fi; runuser -u "$user" -- env HOME="$DATA/$name" npm "$way" --omit=dev --no-audit --no-fund) || stop 'npm could not install its packages.'
+fi
+chown -R "root:$user" "$new"; chmod -R u+rwX,g+rX,g-w,o-rwx "$new"
+
+# How it starts: as told, as last time, or by what is in the folder.
+run=$CONF/$name.sh
+if [ -z "$start" ]; then
+ if [ -f "$run" ]; then start=$(sed -n 's/^exec //p' "$run")
+ elif [ -f "$new/package.json" ] && node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv[1])).scripts?.start?0:1)' "$new/package.json"; then start='npm start'
+ elif [ -f "$new/server.mjs" ]; then start='node server.mjs'
+ elif [ -f "$new/server.js" ]; then start='node server.js'
+ elif [ -f "$new/index.html" ]; then start="caddy run --adapter caddyfile --config $CONF/$name.caddy"
+ else stop "it isn't clear how to start this. Add the command: add-game $name $from 'node index.js'"; fi
+fi
+port=$(sed -n 's/^PORT=//p' "$MAIN")
+printf '#!/bin/bash\ncd %s || exit 1\nexec %s\n' "$app" "$start" > "$run"
+printf '{\n\tadmin off\n\tauto_https off\n\tpersist_config off\n}\nhttp://:%s {\n\tbind 127.0.0.1\n\troot * %s\n\tfile_server {\n\t\thide .*\n\t}\n}\n' "$port" "$app" > "$CONF/$name.caddy"
+# Settings are kept when a game is added again.
+env=$CONF/$name.env
+if [ ! -f "$env" ]; then
+ (umask 077; printf 'PORT=%s\nHOST=127.0.0.1\nDATA_DIR=%s\nPUBLIC_URL=%s\nNODE_ENV=production\n' "$port" "$DATA/$name" "$(sed -n 's/^PUBLIC_URL=//p' "$MAIN")" > "$env")
+fi
+
+cat > "$UNITS/game-$name.service" <<END
+[Unit]
+Description=$name game server
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=$user
+Group=$user
+WorkingDirectory=$app
+Environment=HOME=$DATA/$name
+EnvironmentFile=$env
+ExecStart=/bin/bash $run
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=$DATA/$name
+
+[Install]
+WantedBy=multi-user.target
+END
+
+if [ -d "$app" ]; then mv "$app" "$old"; fi
+mv "$new" "$app"; systemctl daemon-reload
+if [ "$(switch-game --live)" != "$name" ]; then rm -rf "$old"; echo "$name is ready. Start it with: switch-game $name"; exit 0; fi
+if switch-game --restart; then rm -rf "$old"; echo "$name is updated and running."; exit 0; fi
+echo "The new copy did not start. See: journalctl -u game-$name -n 50"
+if [ -d "$old" ]; then
+ rm -rf "$app"; mv "$old" "$app"
+ if switch-game --restart; then echo 'The old copy is running again.'; else echo 'The old copy did not start either.'; fi
+fi
+exit 1
