@@ -48,7 +48,8 @@ The game itself listens only on that machine, so never open its own port
 to the internet. Leave all of these unset for Radmin.
 
 WEBSITE VERSION
-A singleplayer version runs on the website with no host: bot matches,
+The website's menu links to the public server at play.2018ye.xyz.
+A singleplayer version can also be built to run with no host: bot matches,
 practice, cases, loadouts and the map editor. 1v1, 5v5 and sharing maps
 are crossed out there. Its inventory is kept in that browser only and is
 separate from the one on this host. Clearing the site's data erases it.

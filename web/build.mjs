@@ -4,7 +4,7 @@ import {readdir,readFile,writeFile,mkdir,rm,copyFile} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-const root=fileURLToPath(new URL('..',import.meta.url)),out=resolve(process.argv[2]||join(root,'../site/games/faultline')),MARK='built.txt'
+const root=fileURLToPath(new URL('..',import.meta.url)),out=resolve(process.argv[2]||join(root,'../faultline-singleplayer')),MARK='built.txt'
 const HOST=['server.mjs','rooms.mjs','match.mjs','locker.mjs','atlas.mjs','mapwork.mjs','jukebox.mjs'],OWN=['link.mjs','host.mjs','node.mjs','site.css']
 const old=existsSync(out)?await readdir(out):[]
 // Everything in the folder is replaced, so it must be empty or an earlier build.

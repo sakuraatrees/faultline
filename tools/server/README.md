@@ -19,4 +19,4 @@ The second part lists other websites whose pages may connect. The script ends wi
 - **Song search:** optional. Make `/opt/faultline/music.json` as README.txt describes, then `chown root:faultline` and `chmod 640` it.
 - **New DEV key:** delete the `DEV_KEY` line in the settings and run `setup.sh` again.
 
-Turning multiplayer on at the website is separate: set `SERVER` in `web/link.mjs`, then build and deploy the site.
+The website only needs a link to the server's address.

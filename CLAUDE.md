@@ -12,7 +12,9 @@ The game is tracked in Git and published at https://github.com/sakuraatrees/faul
 - After the work is done and the tests pass, commit it with a short message saying what changed. If you must stop with something broken, say so in the message.
 - Push every game update to GitHub once it is committed and the tests pass (`git push origin main`). The user has approved this for all updates. Never force-push.
 - Never make a release or a version tag until the user asks for one.
-- There are two versions of every update. This folder is the full game with multiplayer, for Radmin. The website at 2018ye.xyz/games/faultline gets a singleplayer version made by `node web/build.mjs`, which writes to `../site/games/faultline`. Run it after every update. Never copy other files from here to the site, and never edit the built files there. Ask before deploying the site.
+- The game runs in two places from this same code: on Radmin from this folder, and publicly at https://play.2018ye.xyz, a server set up with `tools/server/setup.sh`. A push doesn't update that server. The user does, by logging in and running `faultline-update`, so remind them after game updates.
+- The website 2018ye.xyz (`../site`) only links to that server, from its menu in `nav.js`. No game files go there. Ask before deploying the site.
+- The singleplayer version in `web/` is no longer published, but keep it working. `node web/build.mjs` writes it to `../faultline-singleplayer`.
 - Delete temporary test files before committing, and check the staged list.
 - `.gitignore` keeps out `music.json`, `data/` and `data-dev/`. Never force-add them or print secrets from `music.json`. Git therefore doesn't back up inventories: before changing how `locker.mjs` saves or reads them, copy `data/` to a new folder beside the game.
 - To undo work, prefer `git revert`, or `git restore` on named files. Don't rewrite history, use `reset --hard` or `clean`, or add another remote unless the user asks.
@@ -31,7 +33,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 
 - Tests: `node --test tests.mjs wire.tests.mjs`
 - One test: `node --test --test-name-pattern "Rifle spray" tests.mjs`
-- Website version: `node web/build.mjs` (or give it another folder), then serve `../site` to try it
+- Website version: `node web/build.mjs` (or give it another folder), then serve that folder to try it
 - Syntax check a client module: `node --check public/game.mjs`
 - Dev server: the `faultline-dev` entry in `.claude/launch.json` (port 8788, inventories in `data-dev`)
 - Real host: `Play.cmd` (port 8787), stopped by `Stop Host.cmd`. Friends may be playing on it, so don't use or stop it for testing.
@@ -206,7 +208,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - Addresses in `public` must be relative (`body-raider.avif`, not `/body-raider.avif`), since the website isn't at the top of its domain. Scope menu styles to `#menu`, because the site's own menu is on that page too.
 - On the website, inventories live in the visitor's browser (`fl.locker`), nobody is a host, so there is no DEV page, and song search has no keys. Hide or cross out anything that needs other people with `SOLO` or the `solo` class.
 - `PUBLIC_URL` puts `server.mjs` in public mode, behind a web server on the same machine. Every connection then looks local, so nothing may go by address: `who` reads the last forwarded address, and DEV needs `DEV_KEY`. Lobby codes are secrets, so never put them in `lobby` messages or logs.
-- `SERVER` in `web/link.mjs` is empty until a public server exists. Setting it turns multiplayer on at the website, which falls back to singleplayer when that server doesn't answer.
+- `SERVER` in `web/link.mjs` is empty, since the website links to the server instead. Setting it turns multiplayer on in the singleplayer version, which falls back to singleplayer when that server doesn't answer.
 - When controls or rules change, update README.txt and the guide in `public/index.html` and `ui.mjs`.
 
 ## Style
