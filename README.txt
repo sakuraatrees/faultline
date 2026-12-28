@@ -36,7 +36,8 @@ closes about a minute and a half after the last player leaves.
 
 PUBLIC SERVER
 The host can also run on a rented server behind a web server that handles
-https, such as Caddy. These settings turn that on:
+https, such as Caddy. tools/server/setup.sh sets all of it up on a fresh
+Ubuntu server, and the README beside it has the steps. The settings are:
 PUBLIC_URL  The server's address, such as https://play.example.com
 SITES       Other pages allowed to connect, separated by commas
 INVITE_URL  The page that invite links open

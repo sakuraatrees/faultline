@@ -59,6 +59,7 @@ The user wants Codex used alongside Claude, to save usage and raise quality. `AG
 - `public/audio.mjs`: `Mixer` plays every sound, places it around you and holds the volume groups. Also `footing`, `struck` and `passed`.
 - `public/sounds.mjs`: made by the builder, don't edit. Which clip sits where in each `sound-*.ogg`, and the `bed-*.ogg` loops.
 - `tools/sound`: mixes the sound files from recordings (`build.mjs`, recipes) and encodes them in a browser (`lab.mjs`). Not needed to run the game. Its README has the steps. `report.json` is measurements the tests read.
+- `tools/server/setup.sh`: turns a fresh Ubuntu server into a public host (Node, Caddy, systemd, daily backups, `faultline-update`). Its README has the steps. Keep it safe to run again, and with LF line endings.
 - `public/controls.mjs`: shared. Every action (`ACTIONS`), its default keys, and key names. `public/settings.mjs`: every setting (`TABS`), limits, presets, and the Settings panel.
 - `public/mouse.mjs`: `Mouse`, everything about freeing and capturing the mouse.
 - `public/recoil.mjs`: shared. Recoil patterns, how fast they settle, and `VIEW`, the share of the climb your view follows.
